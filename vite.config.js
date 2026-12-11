@@ -55,12 +55,16 @@ function readJsonBody(req) {
 export default defineConfig({
   base: './',
   build: {
+    chunkSizeWarningLimit: 600,   // three's core alone; everything else is far under
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Three's core is one module (about 690 kB minified) and cannot be cut smaller,
+          // so its loaders and the collision library ride in their own files beside it.
+          if (id.includes('node_modules/three-mesh-bvh')) return 'bvh'
+          if (id.includes('node_modules/three/examples/')) return 'three-addons'
           if (id.includes('node_modules/three')) return 'three'
           if (id.includes('node_modules/gsap')) return 'gsap'
-          if (id.includes('node_modules/three-mesh-bvh')) return 'bvh'
           if (id.includes('/islands/')) return 'islands'
           // the Pirate globe and its map data load in idle time, never at startup
           if (id.includes('/travel/TravelGlobe') || /node_modules\/(d3-|world-atlas|topojson-client|internmap)/.test(id)) return 'travel-globe'

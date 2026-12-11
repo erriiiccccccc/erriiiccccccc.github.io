@@ -3932,7 +3932,7 @@ button.about-quest:hover .about-q-go, button.about-quest:focus-visible .about-q-
 }
 
 /* Phones: the nameplate and the four cards are one row to swipe along the bottom, so he keeps the screen above it */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 480px) {
   .about-cards { inset: auto 0 calc(10px + env(safe-area-inset-bottom, 0px)) 0; display: flex; align-items: stretch; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
     pointer-events: auto; padding: 8px 5vw 4px; }
   .about-cards::-webkit-scrollbar { display: none; }
@@ -3952,6 +3952,22 @@ button.about-quest:hover .about-q-go, button.about-quest:focus-visible .about-q-
   .about-np { grid-template-columns: 48px minmax(0, 1fr) 44px; }
   .about-np-btn { width: 48px; height: 48px; }
   .about-np-next { width: 44px; height: 44px; }
+}
+/* A phone on its side: the same row, wider and flatter, so he still has the top of the screen */
+@media (max-height: 480px) and (min-width: 600px) {
+  .about-cards { padding: 6px 4vw 2px; }
+  .about-cards .about-dock, .about-card { width: min(62vw, 520px); }
+  .about-cards .about-dock { width: min(88vw, 740px); padding: 0.7rem 1.1rem; }
+  .about-dock-top { align-items: center; }
+  .about-name { font-size: 1.45rem; white-space: nowrap; }
+  .about-role { font-size: 0.78rem; line-height: 1.35; }
+  .about-card { padding: 10px 14px; }
+  .about-card-h { margin-bottom: 6px; }
+  .about-line { font-size: 1.2rem; margin-bottom: 6px; }
+  .about-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .about-rows > div { grid-template-columns: 1fr; gap: 2px; align-content: start; }
+  .about-quest-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .about-emo { min-height: 60px; }
 }
 @media (prefers-reduced-motion: reduce) { .about-card, .about-bubble, .about-bubble-next, .about-talk-go, .about-emo, .about-emo svg { animation: none !important; transition: none !important; } }
 body.reduced-motion :is(.about-card, .about-bubble, .about-bubble-next, .about-talk-go, .about-emo, .about-emo svg) { animation: none !important; transition: none !important; }

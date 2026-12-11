@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
@@ -1652,7 +1651,6 @@ const animCtrl  = new AnimationController()
 let   modelLoaded = false
 
 // ─── Load character model + animations ──────────────────────────────────────
-const fbxLoader      = new FBXLoader()
 const LOCO_BASE      = ASSET_BASE + 'locomotionNEW/'
 const gltfCharLoader = new GLTFLoader()
 
