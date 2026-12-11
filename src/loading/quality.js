@@ -46,6 +46,7 @@ export function resolveQuality(preset, opts = {}) {
       particleScale: 0.35,
       adaptiveDpr: false,
       glassBlur: 0,
+      glow: false,
     })
   } else if (preset === 'high') {
     s = baseSettings({
@@ -72,6 +73,7 @@ export function resolveQuality(preset, opts = {}) {
         particleScale: 0.4,
         adaptiveDpr: true,
         glassBlur: 0,
+      glow: false,
       })
     } else if (tier === 'high') {
       s = baseSettings({
@@ -118,6 +120,7 @@ function baseSettings(partial) {
     particleScale: 1,
     adaptiveDpr: false,
     glassBlur: 14, // CSS --glass-blur px; 0 = solid fill (cheap over WebGL)
+    glow: true, // soft light around bright things (scene/Glow.js); off on the low tier
     ...partial,
   }
 }

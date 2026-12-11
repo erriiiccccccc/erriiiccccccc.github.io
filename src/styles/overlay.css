@@ -3139,6 +3139,17 @@ body.cu-drawing #canvas { touch-action: none; }   /* a finger draws instead of p
   .cu-bigvinyl { width: 90px; height: 90px; grid-row: span 3; }
   .cu-wall { left: 3%; right: 3%; width: auto; top: auto; height: 50%; }
 }
+/* a phone on its side: the shelf is the full height of the screen, so everything on it is a size smaller */
+@media (max-height: 480px) and (min-width: 761px) {
+  .cu-col { gap: 6px; width: min(50%, 460px); }
+  .cu-col .cu-eyebrow { display: none; }
+  .cu-col .cu-h { font-size: 24px; }
+  .cu-recs { max-height: 34vh; padding-bottom: 12px; }
+  .cu-vinyl { width: 56px; height: 56px; }
+  .cu-recplay { grid-template-columns: 56px minmax(0, 1fr); gap: 12px; }
+  .cu-vol { grid-template-columns: 56px minmax(0, 1fr) 34px; }
+  .cu-pinned { padding: 4px 8px 8px 2px; margin-bottom: -8px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .cu-rec, .cu-vinyl, .cu-screen, .cu-studio, .cu-wall, .cu-tile, .cu-cover, .cu-viewonly, .cu-drawonly, .cu-fold > *, .cu-viewonly .cu-press, .cu-pen, .cu-tool { transition: none !important; }
   .cu-rec.playing .cu-disc, .cu-bigvinyl.spin .cu-disc, .cu-eq i { animation: none; }

@@ -14,6 +14,7 @@ import { TouchControls } from './character/TouchControls.js'
 import { AnimationController } from './character/AnimationController.js'
 import { Camera } from './scene/Camera.js'
 import { ShootingStars } from './scene/ShootingStars.js'
+import { Glow } from './scene/Glow.js'
 import { SkyDecor } from './scene/SkyDecor.js'
 import { IslandParticles } from './scene/IslandParticles.js'
 import { ISLANDS, prefetchAllIslands } from './data/content.js'
@@ -96,6 +97,10 @@ renderer.toneMappingExposure = 1.0
 // in production): those driver calls added to the first frame that showed each new material.
 renderer.debug.checkShaderErrors = !!import.meta.env.DEV
 applyGlassCss(qualitySettings)
+// Soft light around the bright parts of the finished frame (the sun, lava, the planet's rim).
+const glow = new Glow(renderer)
+glow.enabled = qualitySettings.glow
+glow.warm()   // its four small shaders compile now, before anything is on screen
 
 function showBootFatal(msg) {
   const label = document.getElementById('ldr-label')
@@ -272,6 +277,7 @@ function applyQualityPreset(preset) {
   skyDecor.setSkyTier(qualitySettings.skyTier)
   islandParticles.setScale(qualitySettings.particleScale)
   applyGlassCss(qualitySettings)
+  glow.enabled = qualitySettings.glow
 }
 
 settingsOverlay.onQualityChange = (q) => applyQualityPreset(q)
@@ -559,9 +565,17 @@ window.__PHF_LOAD_OWNED__ = true
 */
 const gltfLoader = new GLTFLoader()
 gltfLoader.setMeshoptDecoder(MeshoptDecoder)
-// (Not MeshoptDecoder.useWorkers(): it builds its worker from its own source text, which minification
-// renames, so in the production build the worker can't find its functions and the world never decodes.
-// It only saved about 30 ms at the end of the download.)
+// The world's geometry is unpacked off the main thread. The decoder builds its worker from its own
+// source text, which minification renames (in the bundled copy the worker can't find its functions and
+// the world never decodes), so an untouched copy is loaded from public/libs while the world downloads.
+// If that fails for any reason, the bundled decoder above does the same work on the main thread.
+const _meshoptOffThread = import(/* @vite-ignore */ new URL(ASSET_BASE + 'libs/meshopt_decoder.module.js', window.location.href).href)
+  .then(async (m) => {
+    await m.MeshoptDecoder.ready
+    m.MeshoptDecoder.useWorkers(2)
+    gltfLoader.setMeshoptDecoder(m.MeshoptDecoder)
+  })
+  .catch(() => {})
 const ktx2Loader = new KTX2Loader()
 ktx2Loader.setTranscoderPath(ASSET_BASE + 'basis/')
 ktx2Loader.detectSupport(renderer)
@@ -617,13 +631,21 @@ perfMark('world_download_start')
     let buffer
 
     if (reader) {
+      // With a known length the file is written straight into one buffer as it arrives. (Collecting the
+      // pieces and joining them at the end was a second 15 MB allocation and copy, in the same moment
+      // the unpacking starts.) If the length is missing or wrong, the pieces are kept and joined as before.
+      let whole = total > 0 ? new Uint8Array(total) : null
       const chunks = []
       let loaded = 0
       let sinceYield = 0
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
-        chunks.push(value)
+        if (whole && loaded + value.byteLength <= whole.byteLength) whole.set(value, loaded)
+        else {
+          if (whole) { chunks.push(whole.subarray(0, loaded)); whole = null }
+          chunks.push(value)
+        }
         loaded += value.byteLength
         sinceYield += value.byteLength
         if (total > 0) loadDirector?.setDownloadProgress(loaded, total)
@@ -637,10 +659,14 @@ perfMark('world_download_start')
       else loadDirector?.setDownloadProgress(loaded, loaded)
       loadDirector?.flush?.()
       await yieldToMain()
-      const merged = new Uint8Array(loaded)
-      let offset = 0
-      for (const c of chunks) { merged.set(c, offset); offset += c.byteLength }
-      buffer = merged.buffer
+      if (whole && loaded === whole.byteLength) buffer = whole.buffer
+      else {
+        if (whole) chunks.push(whole.subarray(0, loaded))
+        const merged = new Uint8Array(loaded)
+        let offset = 0
+        for (const c of chunks) { merged.set(c, offset); offset += c.byteLength }
+        buffer = merged.buffer
+      }
     } else {
       buffer = await res.arrayBuffer()
       loadDirector?.setDownloadProgress(1, 1)
@@ -648,6 +674,8 @@ perfMark('world_download_start')
       await yieldToMain()
     }
 
+    await _meshoptOffThread
+    await yieldToMain()
     const gltf = await new Promise((resolve, reject) => {
       gltfLoader.parse(buffer, ASSET_BASE, resolve, reject)
     })
@@ -2265,6 +2293,7 @@ if (import.meta.env.DEV) {
     },
     hop: (dir) => hopIsland(dir),
     shootingStars,
+    glow,
     sfx,
     worldJukebox,
     get jukebox() { return jukeboxProp },
@@ -3288,7 +3317,7 @@ function animate() {
   // Behind a full-screen panel (Mountain's Game Hub) nothing of the world shows, so it isn't drawn: on a
   // laptop that GPU time is what the panel's video needs. Everything above still ticks, so the world is
   // exactly where it should be on the first frame the panel starts to leave.
-  if (!ui.worldCovered) renderer.render(scene, camSystem.camera)
+  if (!ui.worldCovered) { renderer.render(scene, camSystem.camera); glow.render() }
 }
 
 // The first frame. The sky's and the loader's shaders compile on the GPU in the background before

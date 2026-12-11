@@ -42,3 +42,6 @@ nul
 _raw_backup/
 .vercel
 .env*
+
+# Pictures from the walk test (npm run walk)
+.walk/

@@ -1,0 +1,180 @@
+/**
+ * Walk test: a scripted visitor goes round the whole world and reports anything broken.
+ *
+ *   npm run walk              every size below
+ *   npm run walk -- 390x844   just the sizes named (comma separated)
+ *
+ * It starts its own dev server (the dev build exposes window.__ew, which lets the script warp instead
+ * of walking), then at each screen size: closes the intro, dives into all six islands, plays every
+ * project on Mountain, opens each Meadow close-up (Jukebox, Doodle Wall, Pip) and the Island Map.
+ *
+ * A run fails on: a page error, a console error, a request that failed or came back 4xx/5xx, a step
+ * that threw, a project whose clip did not play, or text inside a panel that is cut off or off screen.
+ * A picture of every step is saved in .walk/ for a look by eye.
+ *
+ * Runs on your machine only (it needs a real GPU and about three minutes); nothing here runs on GitHub.
+ * The contact form's send is stubbed, so no email goes out.
+ */
+import { chromium } from 'playwright'
+import { spawn, spawnSync } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+import { createServer } from 'node:net'
+import { mkdirSync, rmSync } from 'node:fs'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const OUT = join(root, '.walk')
+const ALL_SIZES = [[1536, 703], [1280, 585], [390, 844], [844, 390]]      // two laptops, a phone upright, a phone on its side
+const want = process.argv[2] ? process.argv[2].split(',') : null
+const SIZES = ALL_SIZES.filter(([w, h]) => !want || want.includes(`${w}x${h}`))
+if (!SIZES.length) { console.error('No such size. Known: ' + ALL_SIZES.map(s => s.join('x')).join(', ')); process.exit(1) }
+
+// Runs in the page: text inside any open panel that is cut off, or off screen with no way to scroll to it.
+const AUDIT = () => {
+  const vw = innerWidth, vh = innerHeight, bad = []
+  const roots = [...document.querySelectorAll('#world-panel, #about-overlay, .cu, [id^="cu-"], #map-overlay')].filter(r => r.offsetParent !== null || getComputedStyle(r).position === 'fixed')
+  const scrolls = (e) => {
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      const c = getComputedStyle(p)
+      if ((c.overflowY === 'auto' || c.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) return true
+      if ((c.overflowX === 'auto' || c.overflowX === 'scroll') && p.scrollWidth > p.clientWidth + 1) return true
+    }
+    return false
+  }
+  for (const r of roots) for (const e of r.querySelectorAll('*')) {
+    if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue
+    if (e.closest('.sr-only')) continue                                  // for screen readers: clipped on purpose
+    const cs = getComputedStyle(e)
+    if (cs.textOverflow === 'ellipsis') continue                         // a visitor's own title, shortened with an ellipsis by design
+    if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue
+    const b = e.getBoundingClientRect()
+    if (!b.width || !b.height) continue
+    let hidden = false
+    for (let p = e; p; p = p.parentElement) { const c = getComputedStyle(p); if (c.visibility === 'hidden' || +c.opacity < 0.05 || c.display === 'none') { hidden = true; break } }
+    if (hidden) continue
+    const label = (e.className?.toString().slice(0, 30) || e.tagName) + ' "' + e.textContent.trim().slice(0, 28) + '"'
+    if (cs.overflow !== 'visible' && (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 3)) bad.push('cut off: ' + label)
+    else if ((b.right > vw + 2 || b.left < -2 || b.bottom > vh + 2 || b.top < -2) && !scrolls(e)) bad.push(`off screen: ${label} [${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.right)},${Math.round(b.bottom)}]`)
+  }
+  return bad.slice(0, 12)
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = createServer()
+    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)) })
+    s.on('error', reject)
+  })
+}
+async function waitFor(url) {
+  for (let i = 0; i < 80; i++) { try { if ((await fetch(url)).ok) return } catch { /* not up yet */ } await sleep(500) }
+  throw new Error('Dev server did not start: ' + url)
+}
+
+const PORT = await freePort()
+const BASE = `http://127.0.0.1:${PORT}/`
+const server = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', shell: true, cwd: root })
+rmSync(OUT, { recursive: true, force: true })
+mkdirSync(OUT, { recursive: true })
+
+let problems = 0
+try {
+  await waitFor(BASE)
+  // Full Chromium, not the headless shell: the shell has no real GPU path and stalls about once a second.
+  const browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio', '--disable-blink-features=AutomationControlled'] })
+  for (const [w, h] of SIZES) {
+    const phone = Math.min(w, h) < 500, tag = `${w}x${h}`
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone })
+    const p = await ctx.newPage()
+    const errs = []
+    p.on('pageerror', e => errs.push('page error: ' + e.message.slice(0, 160)))
+    p.on('console', m => { if (m.type() === 'error') errs.push('console error: ' + m.text().slice(0, 160)) })
+    // A clip that is dropped because the visitor flicked to the next project is a cancelled request, not a fault.
+    p.on('requestfailed', r => { if (!/web3forms|google|flagcdn/.test(r.url()) && !(/\.(webm|mp4)(\?|$)/.test(r.url()) && /ABORTED/.test(r.failure()?.errorText || ''))) errs.push('request failed: ' + r.url().slice(-70)) })
+    p.on('response', r => { if (r.status() >= 400) errs.push(`HTTP ${r.status()}: ${r.url().slice(-70)}`) })
+    await p.addInitScript(() => { const f = window.fetch; window.fetch = (u, o) => /web3forms/.test(String(u)) ? Promise.resolve(new Response('{"success":true}')) : f(u, o) })
+
+    const step = async (name, fn) => {
+      const n0 = errs.length
+      try { await fn() } catch (e) { errs.push('step threw: ' + e.message.split('\n')[0].slice(0, 140)) }
+      const flags = await p.evaluate(AUDIT).catch(e => ['audit failed: ' + e.message.slice(0, 80)])
+      await p.screenshot({ path: join(OUT, `${tag}-${name}.png`) })
+      const found = [...errs.slice(n0), ...flags]
+      problems += found.length
+      console.log(`${found.length ? 'FAIL' : ' ok '} [${tag}] ${name}`)
+      for (const x of found) console.log('       ' + x)
+    }
+    const closePanel = async () => {
+      await p.keyboard.press('Escape'); await p.waitForTimeout(2200)
+      await p.evaluate(() => document.querySelector('#world-panel.is-open .wp-close, #about-overlay.is-open .about-close')?.click())
+      await p.waitForTimeout(1200)
+    }
+
+    await p.goto(BASE, { waitUntil: 'domcontentloaded' })
+    await p.waitForFunction(() => !!window.__ew && document.getElementById('intro-close')?.closest('.is-open'), null, { timeout: 180000 })
+    await p.waitForTimeout(800)
+    await p.evaluate(() => document.getElementById('intro-close').click())
+    await p.waitForTimeout(1500)
+    await p.evaluate(() => { const x = document.getElementById('intro-close'); if (x?.closest('.is-open')) x.click() })
+    await p.waitForTimeout(3500)
+    await step('00-world', async () => {})
+
+    const order = await p.evaluate(() => window.__ew.order)
+    let i = 1
+    for (const island of order) {
+      await step(`0${i++}-${island}`, async () => {
+        await p.evaluate(n => window.__ew.dive(n), island)
+        await p.waitForTimeout(island === 'meadow_island' ? 5000 : 7500)
+        if (island === 'meadow_island') await p.waitForSelector('#about-overlay.is-open', { timeout: 15000 })
+        else await p.waitForSelector('#world-panel.is-open', { timeout: 15000 })
+      })
+      if (island === 'mountain_island') {
+        await step('05b-project-clips', async () => {
+          const res = await p.evaluate(async () => {
+            const out = []
+            for (let k = 0; k < 12; k++) {
+              const tab = document.getElementById('gh-tab-' + k)
+              if (!tab) break
+              tab.click()
+              await new Promise(r => setTimeout(r, 2600))
+              const vids = [...document.querySelectorAll('.gh-media video')]
+              const live = vids.find(v => !v.paused)
+              out.push(live ? (live.classList.contains('is-on') ? 'playing' : 'playing but hidden') : vids.length ? 'paused' : 'cover')
+            }
+            return out
+          })
+          const bad = res.map((r, k) => [k + 1, r]).filter(([, r]) => r === 'paused' || r === 'playing but hidden')
+          if (!res.length) throw new Error('no project tiles found')
+          if (bad.length) throw new Error('project clips not playing: ' + bad.map(([k, r]) => `${k} ${r}`).join(', '))
+        })
+      }
+      await closePanel()
+    }
+
+    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key))
+    await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
+    for (const key of pois) {
+      await step(`10-closeup-${key}`, async () => { await p.evaluate(k => window.__ew.openPoi(k), key); await p.waitForTimeout(4500) })
+      await p.keyboard.press('Escape'); await p.waitForTimeout(2500)
+    }
+    if (!phone) {
+      await step('20-map', async () => { await p.keyboard.press('m'); await p.waitForTimeout(1800) })
+      await p.keyboard.press('Escape')
+    }
+    await ctx.close()
+  }
+  await browser.close()
+} catch (err) {
+  console.error(err)
+  problems++
+} finally {
+  // On Windows the server runs under a shell and npx, and killing the shell leaves it running, so the whole tree goes.
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' })
+    else server.kill('SIGTERM')
+  } catch { /* already gone */ }
+}
+
+console.log(problems ? `\nWALK FAILED: ${problems} problem(s). Pictures are in .walk/` : '\nWALK OK. Pictures are in .walk/')
+process.exit(problems ? 1 : 0)
