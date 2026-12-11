@@ -2266,6 +2266,7 @@ if (import.meta.env.DEV) {
       startTeleport(name)
     },
     hop: (dir) => hopIsland(dir),
+    shootingStars,
     sfx,
     worldJukebox,
     get jukebox() { return jukeboxProp },
@@ -3202,7 +3203,7 @@ function animate() {
 
   stars.update(time, 0)
   if (!uiDetailOpen) {
-    if (!reducedMotion) shootingStars.update(dt)
+    if (!reducedMotion) shootingStars.update(dt, camSystem.camera)
     skyDecor.update(dt, time, reducedMotion)
     islandParticles.update(dt, activeIslandName, charWorldY, reducedMotion, islandDirs)
   }
