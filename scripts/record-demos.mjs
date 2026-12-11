@@ -50,7 +50,8 @@ const FFMPEG = process.env.FFMPEG || (spawnSync('ffmpeg', ['-version'], { stdio:
 
 // ── Shot list ────────────────────────────────────────────────────────────────
 // { slug, url, steps?, ready?, plain? }. With no steps it runs the default tour()
-// below. Add your other site projects here so `npm run record` regenerates them all.
+// below. A `{ cut: true }` ... `{ cut: false }` pair of steps leaves what happens between them out of the video.
+// Add your other site projects here so `npm run record` regenerates them all.
 
 // Eric's World is a game, not a page to scroll: wait for the world, close the
 // intro, then walk about and dive onto the Pirate Ship. It needs the dev server
@@ -68,7 +69,34 @@ const GAME_TOUR = [
   { run: "__ew.dive('pirate_ship')" }, { wait: 5200 }, { press: 'Escape' }, { wait: 1800 },
 ]
 
+// The ELK pipeline was built inside Finexus, so there is nothing of Eric's own to record. This is
+// Elastic's public demo Kibana instead (its own banner stays in the picture and says so): a dashboard,
+// then the log search. Kibana scrolls an inner pane, not the window, and draws panels only once they
+// are on screen, so the whole dashboard is walked once before the take.
+const KIBANA = 'https://otel.demo.elastic.co/app/'
+const KIBANA_TIME = '_g=(filters:!(),refreshInterval:(pause:!t,value:60000),time:(from:now-24h,to:now))'
+const glide = (y, dur = 2200, sel = '#app-main-scroll, .app-main-scroll') => ({ run: `new Promise(r => {
+  const e = document.querySelector('${sel}') || document.scrollingElement
+  const s = e.scrollTop, d = ${y} - s, t0 = performance.now()
+  const k = n => { const p = Math.min(1, (n - t0) / ${dur}), q = p < .5 ? 2*p*p : 1 - Math.pow(-2*p + 2, 2) / 2; e.scrollTop = s + d*q; p < 1 ? requestAnimationFrame(k) : r() }
+  requestAnimationFrame(k)
+})` })
+async function kibanaReady(page){
+  await page.getByRole('button', { name: 'Reject' }).click({ timeout: 30000 }).catch(() => {})   // the cookie notice
+  await page.waitForTimeout(6000)
+  await page.goto(KIBANA + 'dashboards#/view/kubernetes_otel-7b103a47-6eda-47e5-a949-9855bd58aa13?' + KIBANA_TIME, { waitUntil: 'domcontentloaded', timeout: 60000 })
+  await page.waitForTimeout(18000)
+  for (const y of [700, 1400, 2100, 2800, 0]){ await runStep(page, glide(y, 600)); await page.waitForTimeout(2500) }
+}
+const KIBANA_TOUR = [
+  { wait: 2600 }, glide(560), { wait: 1700 }, glide(1400), { wait: 1700 },
+  { click: 'a[href*="/app/discover"]' }, { wait: 300 },
+  { cut: true }, { wait: 10000 }, { cut: false },          // the log search loading: left out of the video
+  { wait: 1600 }, { move: [760, 560], dur: 900 }, glide(420, 2600, '.euiDataGrid__virtualized'), { wait: 2200 },
+]
+
 const SHOTS = [
+  { slug: 'elk-pipeline',   url: KIBANA + 'dashboards', ready: kibanaReady, steps: KIBANA_TOUR },
   { slug: 'foundtech',      url: 'https://foundtech.com.my' },
   { slug: 'petaling-utama', url: 'https://pumwebsite.vercel.app/' },
   { slug: 'medmatch',       url: 'https://www.medmatch.institute/' },
@@ -288,7 +316,12 @@ async function record(shot){
   }
   const first = Math.max(0, frames.length - 1)
   const tStart = Date.now() / 1000
-  for (const s of (shot.steps || tour())) await runStep(page, s)
+  const cuts = []                                 // [from, to] stretches of the take to leave out
+  for (const s of (shot.steps || tour())){
+    if (s.cut === true) cuts.push([Date.now() / 1000, Infinity])
+    else if (s.cut === false) cuts[cuts.length - 1][1] = Date.now() / 1000
+    else await runStep(page, s)
+  }
   const tEnd = Date.now() / 1000
   await cdp.send('Page.stopScreencast').catch(() => {})
   await Promise.all(writes)
@@ -306,10 +339,11 @@ async function record(shot){
   // FPS-a-second grid (a link per tick, no copies), so the pace of the video is the pace of the take.
   const at = (f) => Math.min(tEnd, Math.max(tStart, f.t))
   const ticks = Math.max(2, Math.round((tEnd - tStart) * FPS))
-  for (let k = 0, i = 0; k < ticks; k++){
+  for (let k = 0, i = 0, n = 0; k < ticks; k++){
     const t = tStart + k / FPS
     while (i + 1 < take.length && at(take[i + 1]) <= t) i++
-    await link(join(tmp, take[i].file), join(tmp, 'o' + String(k).padStart(5, '0') + '.jpg'))
+    if (cuts.some(([a, b]) => t >= a && t < b)) continue
+    await link(join(tmp, take[i].file), join(tmp, 'o' + String(n++).padStart(5, '0') + '.jpg'))
   }
   console.log(`   ${take.length} frames drawn in ${(tEnd - tStart).toFixed(1)}s, encoding…`)
 

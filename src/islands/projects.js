@@ -105,8 +105,8 @@ function infoHtml(p) {
     p.href && !here && `<a class="gh-btn gh-btn--primary" href="${esc(p.href)}" target="_blank" rel="noopener noreferrer">Visit site ${svgIcon('external', 15)}</a>`,
     here && `<span class="gh-pill gh-pill--here">You're in it right now</span>`,
     p.repo && `<a class="gh-btn" href="${esc(p.repo)}" target="_blank" rel="noopener noreferrer">${svgIcon('github', 16)} Source</a>`,
-    p.demo && `<button type="button" class="gh-btn gh-btn--ghost" data-clean>${ICON.eye} Watch demo</button>`,
-    !p.href && !p.repo && `<span class="gh-pill">No public link</span>`,
+    p.demo && `<button type="button" class="gh-btn gh-btn--ghost" data-clean>${ICON.eye} ${esc(p.demoLabel || 'Watch demo')}</button>`,
+    !p.href && !p.repo && `<span class="gh-pill">${esc(p.note || 'No public link')}</span>`,
   ].filter(Boolean).join('')
   return `
     <div class="gh-badges">${badges}</div>

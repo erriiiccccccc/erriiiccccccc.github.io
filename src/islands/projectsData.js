@@ -21,7 +21,8 @@ const BASE = import.meta.env.BASE_URL || '/'
 // 'blender' isn't a recording: it's Eric's own render (donut.mp4, 1080 x 1440, 30 fps), made 16:10 for the
 // stage by keeping the render whole in the middle and widening its plain pink backdrop to the sides with
 // a soft feathered seam (ffmpeg, 2560 x 1600 at CRF 30 and 1280 x 800 at CRF 32; 10.5 MB -> 3.4 / 1.3 MB).
-const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender'])
+// 'elk-pipeline' isn't Eric's build either: see the note on it below.
+const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline'])
 
 const RAW = [
   {
@@ -112,6 +113,10 @@ const RAW = [
     blurb: 'Elasticsearch, Logstash and Kibana on Oracle Linux at Finexus, turning raw server logs into dashboards you can search. Simple, looking back. At the time it felt hecking cool.',
     tags: ['Elasticsearch', 'Kibana', 'Linux'],
     accent: '#64B5F6',
+    // The real one lives inside Finexus, so the clip is Elastic's own public demo Kibana (recorded by
+    // `npm run record elk-pipeline`, its banner left in). The button and the pill say so.
+    demoLabel: 'See Kibana',
+    note: "Clip: Elastic's public demo",
     cover: 'logs',
   },
   {
