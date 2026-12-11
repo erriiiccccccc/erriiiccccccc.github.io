@@ -21,8 +21,9 @@ const BASE = import.meta.env.BASE_URL || '/'
 // 'blender' isn't a recording: it's Eric's own render (donut.mp4, 1080 x 1440, 30 fps), made 16:10 for the
 // stage by keeping the render whole in the middle and widening its plain pink backdrop to the sides with
 // a soft feathered seam (ffmpeg, 2560 x 1600 at CRF 30 and 1280 x 800 at CRF 32; 10.5 MB -> 3.4 / 1.3 MB).
-// 'elk-pipeline' isn't Eric's build either: see the note on it below.
-const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline'])
+// 'elk-pipeline' isn't Eric's build either: see the note on it below. 'ada-hack' is drawn, not filmed:
+// a wall of Rubik's cubes made for this slide (scripts/ada-hack-clip.html, `npm run record ada-hack`).
+const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline', 'ada-hack'])
 
 const RAW = [
   {
@@ -102,6 +103,7 @@ const RAW = [
     tags: ['Hackathon', '24 hours'],
     accent: '#7C3AED',
     badge: 'Winner',
+    demoLabel: 'Watch the cubes',
     cover: 'mosaic',
   },
   {

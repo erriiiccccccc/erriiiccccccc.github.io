@@ -49,7 +49,7 @@ const CRF = +process.env.CRF || 30
 const FFMPEG = process.env.FFMPEG || (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0 ? 'ffmpeg' : bundled.path)
 
 // ── Shot list ────────────────────────────────────────────────────────────────
-// { slug, url, steps?, ready?, plain? }. With no steps it runs the default tour()
+// { slug, url, steps?, ready?, plain?, cap? }. With no steps it runs the default tour()
 // below. A `{ cut: true }` ... `{ cut: false }` pair of steps leaves what happens between them out of the video.
 // Add your other site projects here so `npm run record` regenerates them all.
 
@@ -103,6 +103,10 @@ const SHOTS = [
   { slug: 'ygo',            url: 'https://ygowebsite.vercel.app/' },
   { slug: 'sotwds',         url: 'https://sotwds.vercel.app/' },
   // only recorded when asked for by name, or when EW_URL says where the dev server is
+  // Ada Hack has nothing to film, so its clip is drawn: a wall of Rubik's cubes (scripts/ada-hack-clip.html), one 16 s loop
+  { slug: 'ada-hack',       url: (process.env.EW_URL || 'http://localhost:5173/') + 'scripts/ada-hack-clip.html?hold', plain: true, local: true, cap: [2200, 800],
+    ready: async (page) => { await page.waitForFunction(() => window.__clip?.ready, null, { timeout: 60000 }); await page.waitForTimeout(1200) },
+    steps: [{ run: '__clip.start()' }, { wait: 16000 }] },
   { slug: 'erics-world',    url: process.env.EW_URL || 'http://localhost:5173/', ready: gameReady, steps: GAME_TOUR, plain: true, local: true },
 ]
 
@@ -264,7 +268,8 @@ function ff(args, cwd){
   if (r.status !== 0) throw new Error('ffmpeg failed: ' + (r.stderr || r.error?.message || '').trim().split('\n').slice(-3).join(' | '))
 }
 // One pass at constant quality (no bitrate cap), long keyframe interval for a loop that's mostly easing.
-const vp9 = (crf) => ['-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(crf), '-g', String(FPS * 10), '-row-mt', '1', '-tile-columns', '2', '-deadline', 'good', '-cpu-used', '2', '-an',
+// `cap` (kbit/s) is for a picture too busy for constant quality alone: quality up to that rate, no further.
+const vp9 = (crf, cap) => ['-c:v', 'libvpx-vp9', ...(cap ? ['-b:v', cap + 'k', '-maxrate', Math.round(cap * 1.6) + 'k', '-bufsize', cap * 3 + 'k'] : ['-b:v', '0']), '-crf', String(crf), '-g', String(FPS * 10), '-row-mt', '1', '-tile-columns', '2', '-deadline', 'good', '-cpu-used', '2', '-an',
   '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
 // JPEG frames are full-range BT.601; video wants limited-range BT.709. Lanczos keeps text edges crisp when scaling.
 const fit = (w) => `scale=${w}:-2:flags=lanczos:in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p`
@@ -349,8 +354,8 @@ async function record(shot){
 
   const out = (name) => join(OUT, slug + name)
   const src = ['-framerate', String(FPS), '-i', 'o%05d.jpg']
-  ff([...src, '-vf', fit(W * DSF), ...vp9(CRF), out('.webm')], tmp)
-  ff([...src, '-vf', fit(1280), ...vp9(CRF + 2), out('-sm.webm')], tmp)
+  ff([...src, '-vf', fit(W * DSF), ...vp9(CRF, shot.cap?.[0]), out('.webm')], tmp)
+  ff([...src, '-vf', fit(1280), ...vp9(CRF + 2, shot.cap?.[1]), out('-sm.webm')], tmp)
   ff(['-i', take[0].file, '-q:v', '3', out('.jpg')], tmp)
   ff(['-i', take[0].file, '-vf', 'scale=480:-2:flags=lanczos', '-q:v', '4', out('-thumb.jpg')], tmp)
   if (process.env.KEEP) console.log('   frames kept in ' + tmp + ' (KEEP=1)')     // for measuring an encode against them
