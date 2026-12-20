@@ -106,6 +106,7 @@ const RAW = [
     tags: ['ROS 2', 'Nav2', 'Robotics', 'Hardware'],
     accent: '#8BC34A',
     demoLabel: 'Watch it scoop',
+    windowed: 22,     // seconds: the desktop recording plays as a window right of the words, then opens out for the photos
     note: 'Team project',
   },
   {

@@ -9,7 +9,9 @@
 //
 // Media: two stacked layers cross-fade. Only the project on screen has a
 // video element, the poster shows until it's actually playing, and neighbours'
-// posters are warmed so a flick never lands on black. Projects without a
+// posters are warmed so a flick never lands on black. A clip that opens on a
+// screen recording (`windowed`) plays that part as a window in the clear space
+// right of the words, then opens out to the whole stage. Projects without a
 // recording get a drawn, moving cover (projectCovers.js).
 // Reduced motion: posters instead of autoplay, no parallax, instant swaps.
 import { svgIcon } from '../ui/icons.js'
@@ -130,7 +132,7 @@ export function initProjects(root) {
 
   // The panel's header floats over the hub: keep our top controls clear of it.
   const head = gh.closest('.wp-card')?.querySelector('.wp-header')
-  const ro = new ResizeObserver(() => { if (head) gh.style.setProperty('--gh-top', `${head.offsetHeight}px`); fit() })
+  const ro = new ResizeObserver(() => { if (head) gh.style.setProperty('--gh-top', `${head.offsetHeight}px`); fit(); placeWin() })
   if (head) ro.observe(head)
   ro.observe(gh)
 
@@ -160,13 +162,16 @@ export function initProjects(root) {
     const k = PROJECTS.indexOf(p), tile = tiles[k]
     // Only while it's the project on screen: the one you just left keeps playing through its fade-out,
     // and would otherwise put its tile's bar back after select() has emptied it.
-    v.addEventListener('timeupdate', () => { if (v.duration && k === cur) tile.style.setProperty('--prog', (v.currentTime / v.duration).toFixed(3)) })
+    v.addEventListener('timeupdate', () => {
+      if (p.windowed) box.classList.toggle('is-win', v.currentTime < p.windowed)
+      if (v.duration && k === cur) { tile.style.setProperty('--prog', (v.currentTime / v.duration).toFixed(3)); syncWin() }
+    })
     box.appendChild(v)
     return v
   }
   function media(p) {
     const box = document.createElement('div')
-    box.className = 'gh-media'
+    box.className = p.windowed ? 'gh-media is-win' : 'gh-media'
     if (p.demo) {
       box.innerHTML = `<img src="${p.poster}" alt="" decoding="async">`
       if (!calm()) addVideo(box, p)                 // reduced motion: the still, until "Watch demo"
@@ -175,6 +180,30 @@ export function initProjects(root) {
     }
     return box
   }
+
+  // The window: as big as a 16:9 frame gets between the words, the top controls and the rail, either beside
+  // the counter or above it, whichever is bigger. Too small a gap (a short landscape phone) and the clip
+  // simply fills the stage as every other one does.
+  function placeWin() {
+    let best = null
+    if (PROJECTS[cur]?.windowed && !window.matchMedia('(max-width: 760px)').matches) {
+      const g = gh.getBoundingClientRect(), r = (s) => $(s).getBoundingClientRect(), c = r('.gh-count')
+      // the words' right edge from the layout, not their box, which is still sliding in
+      const x0 = r('.gh-mid').left - g.left + parseFloat(getComputedStyle(mid).paddingLeft) + info.offsetWidth + 48
+      const y0 = r('.gh-top').bottom - g.top + 16, bottom = r('.gh-dock').top - g.top - 16
+      for (const [x1, y1] of [[c.left - g.left - 24, bottom], [c.right - g.left, c.top - g.top - 16]]) {
+        let w = x1 - x0, h = w * 9 / 16
+        if (h > y1 - y0) { h = y1 - y0; w = h * 16 / 9 }
+        if (w >= 320 && w > (best?.w || 0)) best = { x: x0 + (x1 - x0 - w) / 2, y: y0 + (y1 - y0 - h) / 2, w, h }
+      }
+    }
+    gh.classList.toggle('win-off', !best)
+    if (!best) return
+    // in the media layer's own frame, which starts 16px outside the stage
+    const at = { '--wx': best.x + 16, '--wy': best.y + 16, '--ww': best.w, '--wh': best.h }
+    for (const k in at) gh.style.setProperty(k, Math.round(at[k]) + 'px')
+  }
+  const syncWin = () => gh.classList.toggle('is-win', !!layers[front].querySelector('.gh-media.is-win'))
 
   // ── Choosing a project ──────────────────────────────────────────────────────
   function select(i, { dir = 0, quiet = false, focus = false } = {}) {
@@ -196,11 +225,13 @@ export function initProjects(root) {
     old._t = setTimeout(() => { if (!old.classList.contains('on')) old.replaceChildren() }, calm() ? 0 : 800)
     front = 1 - front
     if (playing()) video()?.play().catch(() => {})
+    syncWin()
 
     info.innerHTML = infoHtml(p)
     info.setAttribute('aria-labelledby', `gh-tab-${i}`)
     info.classList.remove('is-in'); void info.offsetWidth; info.classList.add('is-in')
     fit()
+    placeWin()
 
     // the big number rolls in the direction you moved
     num.querySelectorAll('b').forEach(b => { b.className = `out ${dir > 0 ? 'out-up' : 'out-down'}`; setTimeout(() => b.remove(), 420) })
