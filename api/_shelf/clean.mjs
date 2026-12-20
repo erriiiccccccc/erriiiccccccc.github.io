@@ -3,7 +3,7 @@
 // exactly the way the live site does. No imports: the dev server loads this as it is.
 // (A folder starting with _ is never turned into a function of its own.)
 
-export const MAX_NAME = 24
+const MAX_NAME = 24
 
 /** A visitor's name or a record's title: letters, digits, spaces and a little punctuation. */
 export function cleanName(raw) {
@@ -15,7 +15,7 @@ export function cleanName(raw) {
 }
 
 // ── The Doodle Wall ─────────────────────────────────────────────────────────
-export const MAX_IMAGE_BYTES = 2_000_000     // decoded
+const MAX_IMAGE_BYTES = 2_000_000     // decoded
 
 const MAGIC = {
   png:  (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,

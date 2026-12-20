@@ -71,10 +71,9 @@ function glowTexture() {
 
 export class LoaderApproach {
   /**
-   * @param {{ renderer?: THREE.WebGLRenderer, prepare?: (obj: THREE.Object3D) => Promise<void>, camera: THREE.PerspectiveCamera, skyGroups: THREE.Object3D[], reducedMotion?: boolean, standInUrl: string }} o
-   *   prepare: compile an object's shaders in the background (gpuPrep); the picture waits for it
+   * @param {{ renderer?: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, skyGroups: THREE.Object3D[], reducedMotion?: boolean, standInUrl: string }} o
    */
-  constructor({ renderer, prepare, camera, skyGroups, reducedMotion = false, standInUrl }) {
+  constructor({ renderer, camera, skyGroups, reducedMotion = false, standInUrl }) {
     this.cam = camera
     this.reducedMotion = reducedMotion
     this.group = new THREE.Group()                // world space: the stand-in, the traffic, the dust
@@ -103,7 +102,7 @@ export class LoaderApproach {
     this._standIn.renderOrder = 1                 // over the stars and the sun's glow, which are drawn first
     this._standIn.visible = false
     this.group.add(this._standIn)
-    this._loadStandIn(standInUrl, renderer, prepare)
+    this._loadStandIn(standInUrl, renderer)
 
     if (reducedMotion) return
 
@@ -168,7 +167,7 @@ export class LoaderApproach {
    * The picture is decoded off the main thread (createImageBitmap) and sent to the GPU at once. As an
    * <img> it was decoded on the main thread at its first draw: a 75 ms stall in the middle of the flight.
    */
-  async _loadStandIn(url, renderer, prepare) {
+  async _loadStandIn(url, renderer) {
     try {
       let tex
       if (typeof createImageBitmap === 'function') {
