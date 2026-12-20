@@ -256,7 +256,7 @@ async function call(path, body, timeout, outer) {
     // ELM throttles short bursts (a few visitors at once): one retry after a beat, inside the same timeout
     if (res.status === 429) { await res.text().catch(() => {}); await new Promise(r => setTimeout(r, 700 + Math.random() * 600)); res = await send() }
   } finally { if (!body.stream || !res?.ok) clearTimeout(t) }
-  if (!res.ok) { clearTimeout(t); const why = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120); throw new Error(`provider ${res.status} ${why}`) }
+  if (!res.ok) { const why = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120); throw new Error(`provider ${res.status} ${why}`) }
   return { res, clear: () => clearTimeout(t) }
 }
 

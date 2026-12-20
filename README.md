@@ -1,77 +1,87 @@
-# Eric's World
+# Eric's World!
 
-Interactive 3D portfolio — walk around a tiny planet and explore my work.
+Eric Ng Min Chern's portfolio, built as a tiny walkable planet.
 
-**Live:** [erriiiccccccc.github.io](https://erriiiccccccc.github.io)
+**Live:** [www.ericng.my](https://www.ericng.my) (mirror: [erriiiccccccc.github.io](https://erriiiccccccc.github.io))
+
+## How it works
+
+Walk Eric round a tiny planet (WASD, or the joystick on a phone). The planet turns beneath him. Six islands
+sit around it: stand on one and press **E** (or tap the prompt) to dive into that part of the portfolio.
+
+| # | Island | Section |
+|---|--------|---------|
+| 01 | Meadow | About Me, plus the Jukebox (make and share loops) and the Doodle Wall (draw on a shared whiteboard) |
+| 02 | Lava | Experience |
+| 03 | Desert | Contact |
+| 04 | Arctic | Ask Hui Sin, an AI guide who answers questions about Eric |
+| 05 | Mountain | Projects |
+| 06 | Pirate Ship | Travel Log |
+
+On Meadow, stand by the Jukebox or the whiteboard and press **F** to open them.
 
 ## Stack
 
 | Tool | Role |
 |------|------|
-| [Three.js](https://threejs.org) | 3D scene, planet, character, lighting |
-| [Vite](https://vitejs.dev) | Dev server + bundler |
+| [Three.js](https://threejs.org) | the world, Eric, the sky |
+| [Vite](https://vitejs.dev) | dev server and bundler |
 | [GSAP](https://gsap.com) | UI transitions |
-| GitHub Actions | Auto-deploy to GitHub Pages on every push + daily rebuild |
-
-## How it works
-
-A 3D planet you walk around. WASD rotates the planet beneath a fixed character. Six islands sit around the equator — walk to one, wait for the ring to glow, then press **E** (or tap on mobile) to open that portfolio section.
-
-Meadow Island also has a telescope with a floating marker over it. Stand near it and press **F** (or tap the gold prompt) to open the Doodle Wall: a shared collage anyone can draw on.
+| Vercel | hosting, the functions in `api/`, Blob storage |
+| GitHub Actions | a daily rebuild to GitHub Pages, which refreshes the travel stats |
 
 ## Dev
 
 ```bash
 npm install
-npm run dev      # Vite dev server + fetches travel stats
-npm run build    # Production build → ./dist
-npm run preview  # Preview the dist build locally
+npm run dev      # Vite dev server (fetches travel stats first)
+npm run build    # production build into ./dist
+npm run preview  # serve the dist build locally
+npm test         # build, load smoke test, Hui Sin offline checks, the scripted walk
 ```
 
-## The Doodle Wall
+On localhost the dev server stands in for the functions in `api/`: the Doodle Wall and the Jukebox keep
+their posts in gitignored `.gallery-dev/` and `.jukebox-dev/` folders, checked by the same rules as the live
+functions (`api/_shelf/clean.mjs`). Hui Sin runs her real function, with the key from `.env.local`.
 
-Drawings are stored in [Vercel Blob](https://vercel.com/docs/vercel-blob) behind `api/gallery.mjs`.
-There is no database: each drawing's author and timestamp are encoded in its own blob
-pathname (`doodles/art/<id>__<base64url name>.png`), so listing the wall is one `list()` call.
-Reports are separate blobs under `doodles/flags/`; two flags and a drawing stops being listed.
+## The Doodle Wall and the Jukebox
 
-To turn it on:
+Both are stored in [Vercel Blob](https://vercel.com/docs/vercel-blob) with no database: everything a card
+needs is encoded in its own blob pathname, so listing a shelf is one `list()` call. Reports are separate
+blobs; two flags and an item stops being listed. See `api/_shelf/serve.mjs`.
 
-1. Vercel dashboard → Storage → create a **Blob** store and connect it to this project.
-   That injects `BLOB_READ_WRITE_TOKEN` automatically. Nothing else to configure.
-2. Redeploy.
+To turn them on, create a **Blob** store in the Vercel dashboard (Storage) and connect it to the project.
+That adds `BLOB_READ_WRITE_TOKEN`. Without it the endpoints answer `501` and each visitor gets a shelf kept
+in their own browser.
 
-Without the token the endpoint returns `501` and the client falls back to a browser-local
-wall, so the feature still works but drawings stay on that one device. `npm run dev` uses a
-local stand-in (a Vite middleware backed by a gitignored `.gallery-dev/index.json`), so the
-whole flow is testable without a Blob store.
-
-The GitHub Pages mirror has no serverless functions, so it calls the Vercel origin
-(`https://ericng.my/api/gallery`) cross-site. `api/gallery.mjs` sends the CORS headers for that.
+The GitHub Pages mirror has no functions of its own, so it calls the Vercel origin cross-site; the
+functions send the CORS headers for that.
 
 ## Project structure
 
 ```
 src/
-  main.js                 entry point — render loop, scene wiring, game state
-  character/              character mesh, walk animation, keyboard + touch controls
-  scene/                  starfield, shooting stars, lighting, camera modes
-  ui/                     island popup, detail panel, map/help/settings overlays
-                          plus the Doodle Wall + drawing pad
-  gallery/galleryApi.js   doodle wall client (Vercel Blob, localStorage fallback)
-  travel/                 travel stats widget (visits fetched from Google Maps KML)
-  data/content.js         island metadata + all portfolio HTML content
-  styles/overlay.css      all UI styles (glassmorphism panels, HUD, loader)
+  main.js              entry: render loop, game state, world loading
+  scene/               sky and props (starfield, sun, camera, lighting, the Jukebox, the whiteboard, Pip)
+  character/           Eric's animation controller, keyboard and touch controls
+  islands/             each island's panel
+  ui/                  the panels, About, the Meadow close-ups, map, help, intro, options
+  travel/              the Travel Log and its globe
+  jukebox/             loop patterns, the one AudioContext, the shelf client
+  gallery/             the Doodle Wall's shelf client
+  audio/sfx.js         every sound effect, synthesised
+  loading/             the loader's pacing, shader warm-up, quality presets
+  styles/overlay.css   every style for the HTML UI
 public/
-  world.glb               planet 3D model
-  locomotion/             character FBX animations (13 clips) + GLB model
+  world.glb            the planet (built from assets/source/world.glb by npm run optimize:world)
+  locomotionNEW/       Eric's character and his animation clips
+  projects/            the project clips
 api/
-  gallery.mjs             doodle wall: list / post / report (Vercel Blob)
+  gallery.mjs          the Doodle Wall: list, post, report
+  jukebox.mjs          the Jukebox: list, post, report, read one track
+  huisin.mjs           Hui Sin (her facts and prompts are in _huisin/)
   refresh-travel-stats.mjs
-scripts/
-  fetch-travel-stats.mjs  fetches visited-country data from Google Maps at build time
-  travel-utils.mjs        KML parser + point-in-polygon geo helpers
-.github/workflows/
-  deploy.yml              CI/CD — build + deploy to gh-pages branch
-legacy/                   archived old portfolio (flat HTML, do not touch)
+scripts/               the tests (smoke-load, walk, huisin-offline, huisin-evals), clip recording,
+                       the world optimiser, travel stats
+legacy/                the old flat portfolio, archived
 ```

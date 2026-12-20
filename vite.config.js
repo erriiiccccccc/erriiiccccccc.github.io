@@ -3,13 +3,15 @@ import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { fetchTravelStats } from './scripts/travel-utils.mjs'
+import { cleanName, cleanImage, cleanCover, cleanPattern, MAX_PATTERN_BYTES } from './api/_shelf/clean.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const OUT_PATH   = join(__dirname, 'public', 'travel-stats.json')
 
 // Dev stand-in for api/gallery.mjs (Vercel Blob). Drawings are kept as data
 // URLs in a gitignored JSON file so the whole doodle-wall flow is testable
-// with `npm run dev`, no Blob token needed.
+// with `npm run dev`, no Blob token needed. Posts are checked by the live
+// functions' own rules (api/_shelf/clean.mjs).
 const DEV_GALLERY_DIR  = join(__dirname, '.gallery-dev')
 const DEV_GALLERY_FILE = join(DEV_GALLERY_DIR, 'index.json')
 
@@ -40,13 +42,14 @@ function patternUrl(pattern) {
   return `data:application/json;base64,${Buffer.from(JSON.stringify(pattern), 'utf8').toString('base64')}`
 }
 
+/** The posted JSON, or null if it isn't JSON (the live functions answer that with a 400 too). */
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = []
     req.on('data', c => chunks.push(c))
     req.on('end', () => {
       try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}) }
-      catch (err) { reject(err) }
+      catch { resolve(null) }
     })
     req.on('error', reject)
   })
@@ -114,6 +117,7 @@ export default defineConfig({
 
           if (req.method === 'POST') {
             const body = await readJsonBody(req)
+            if (!body) return send(400, { error: 'expected a JSON body' })
             const isReport = /[?&]action=report\b/.test(req.url || '')
             const items = readDevGallery()
 
@@ -124,12 +128,11 @@ export default defineConfig({
               return send(200, { ok: true })
             }
 
-            if (!/^data:image\/(png|webp|jpeg);base64,/.test(String(body.image || ''))) {
-              return send(400, { error: 'expected a png/webp/jpeg data url' })
-            }
+            const image = cleanImage(body.image)
+            if (!image.ok) return send(image.status, { error: image.error })
             const item = {
               id:      `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-              name:    String(body.name || '').slice(0, 24),
+              name:    cleanName(body.name),
               at:      Date.now(),
               dataUrl: body.image,
             }
@@ -176,6 +179,7 @@ export default defineConfig({
 
           if (req.method === 'POST') {
             const body     = await readJsonBody(req)
+            if (!body) return send(400, { error: 'expected a JSON body' })
             const isReport = /[?&]action=report\b/.test(req.url || '')
             const items    = readDevJukebox()
 
@@ -186,17 +190,16 @@ export default defineConfig({
               return send(200, { ok: true })
             }
 
-            const pattern = body.pattern
-            if (!pattern || typeof pattern !== 'object' || !pattern.lanes) {
-              return send(400, { error: 'expected a pattern with at least one note' })
-            }
-            const title = String(body.title || '').trim().slice(0, 24)
-            if (!title) return send(400, { error: 'a record needs a name' })
+            const title   = cleanName(body.title)
+            const pattern = cleanPattern(body.pattern)
+            if (!title)   return send(400, { error: 'a record needs a name' })
+            if (!pattern) return send(400, { error: 'expected a pattern with at least one note' })
+            if (Buffer.byteLength(JSON.stringify(pattern), 'utf8') > MAX_PATTERN_BYTES) return send(413, { error: 'pattern too large' })
             const item = {
               id:   `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-              name: String(body.name || '').slice(0, 24),
+              name: cleanName(body.name),
               title,
-              cover: ['sunset', 'ocean', 'meadow', 'night', 'plum'].includes(body.cover) ? body.cover : 'sunset',
+              cover: cleanCover(body.cover),
               at:   Date.now(),
               bpm:  pattern.bpm,
               pattern,

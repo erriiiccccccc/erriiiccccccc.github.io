@@ -263,11 +263,6 @@ body {
 #ldr-retry:hover {
   background: rgba(124, 58, 237, 0.4);
 }
-.wp-loading {
-  opacity: 0.65;
-  font-size: 0.95rem;
-  letter-spacing: 0.04em;
-}
 
 @keyframes ldrFadeUp {
   from { opacity: 0; transform: translateY(10px); }
@@ -280,41 +275,6 @@ body {
   inset: 0;
   z-index: 3;
   pointer-events: none;
-}
-
-#landmark-badge {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: -120px;
-  background: rgba(0,0,0,0.55);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255,255,255,0.15);
-  border-radius: 24px;
-  padding: 0.4rem 1.1rem;
-  font-size: 0.9rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  transition: opacity 0.3s;
-  white-space: nowrap;
-}
-
-#hint-text {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: -88px;
-  font-size: 0.75rem;
-  color: rgba(255,255,255,0.6);
-  transition: opacity 0.3s;
-}
-#hint-text kbd {
-  background: rgba(255,255,255,0.12);
-  border-radius: 4px;
-  padding: 1px 5px;
-  font-family: inherit;
 }
 
 /* ── Bottom controls — minimal floating keycaps, no panel box ──────────────── */
@@ -712,26 +672,6 @@ html.glass-solid {
 .wp-content ul { padding-left: 1.2rem; }
 .wp-content li { margin-bottom: 0.3rem; }
 
-.wp-foot {
-  position: relative;
-  z-index: 2;
-  flex-shrink: 0;
-  text-align: center;
-  padding: 0.4rem 0 0.9rem;
-  font-size: 0.66rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--txt-faint);
-}
-.wp-foot kbd {
-  background: var(--glass-raise-2);
-  border: 1px solid var(--glass-stroke);
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-family: inherit;
-  color: var(--txt-soft);
-}
-
 /* ═══════════════════════════════════════════════════════════════════════════
    PANEL CHROME v2 + SHELLS
    One chrome on every island: the eyebrow says where you are ("02 / 06 ·
@@ -999,41 +939,9 @@ html.glass-solid #world-panel[data-shell="frost"] .wp-card {
   #world-panel[data-shell="mirage"] .wp-card { width: 100%; max-height: 90vh; max-height: 90dvh; border-radius: 20px; }
 }
 
-/* Muted footnote paragraph (e.g. "More on GitHub") */
-.wp-note { margin-top: 1.1rem; font-size: 0.8rem; color: var(--txt-mute); }
-.wp-note a {
-  color: var(--ic);
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  text-decoration: none;
-}
-.wp-note a:hover { text-decoration: underline; }
-
 /* ═══════════════════════════════════════════════════════════════════════════
    CONTENT PRIMITIVES — one cohesive kit shared by every island
    ═══════════════════════════════════════════════════════════════════════════ */
-
-/* Tag / chip — single pill style */
-.tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 1rem; }
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--glass-raise-2);
-  border: 1px solid var(--glass-stroke);
-  border-radius: var(--r-pill);
-  padding: 2px 10px;
-  font-size: 0.72rem;
-  color: var(--txt-soft);
-  white-space: nowrap;
-}
-.tag svg { flex-shrink: 0; }
-.tag--accent {
-  color: var(--ic);
-  background: transparent;
-  border-color: color-mix(in srgb, var(--ic) 55%, transparent);
-}
 
 /* Contact rows (desert) — two-line: label over handle */
 .contact-row {
@@ -1070,8 +978,6 @@ html.glass-solid #world-panel[data-shell="frost"] .wp-card {
 .contact-go    { display: flex; color: var(--txt-faint); transition: transform 0.2s, color 0.2s; }
 .contact-row:hover .contact-go { transform: translateX(3px); color: color-mix(in srgb, var(--ic) 75%, #fff); }
 
-/* Wider card variant for two-column / carousel layouts */
-.wp-card.wp--wide { width: min(1060px, 100%); max-height: min(88vh, 820px); }
 /* Projects — the Game Hub fills the whole cinema card; the header floats over it */
 .wp-card.wp--projects { width: min(1760px, 98vw); height: min(96vh, 1040px); max-height: 98vh; }
 .wp-card.wp--projects .wp-header { position: relative; z-index: 3; }
@@ -1961,45 +1867,6 @@ body.reduced-motion .st :is(*, *::before, *::after) { animation: none !important
       transparent 55%);
 }
 
-/* ─── OLD DESERT OVERLAY (revert here) ──────────────────────────────────────
-   The original procedural desert-dusk look: sunset gradient + .ca-glow sun
-   haze + .ca-scene dune silhouettes. To go back: restore the gradient
-   `background` on .contact-aside above, uncomment this block, and swap the
-   aside markup in src/islands/contact.js back to <div class="ca-glow">+DESERT_SCENE.
-
-.contact-aside {
-  background:
-    linear-gradient(165deg,
-      color-mix(in srgb, var(--ic) 30%, #2a1330) 0%,
-      color-mix(in srgb, var(--ic) 15%, #1a0e24) 50%,
-      #130a1d 100%);
-}
-.ca-glow {
-  position: absolute;
-  top: -70px;
-  right: -55px;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 50%,
-    rgba(255, 218, 150, 0.32) 0%,
-    color-mix(in srgb, var(--ic) 24%, transparent) 38%,
-    transparent 72%);
-  pointer-events: none;
-}
-.ca-scene {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.ca-dune          { fill: #1d1026; }
-.ca-dune--3       { fill: color-mix(in srgb, var(--ic) 22%, #1d1026); opacity: 0.9; }
-.ca-dune--2       { fill: color-mix(in srgb, var(--ic) 12%, #160c1f); }
-.ca-dune--1       { fill: #100817; }
-─────────────────────────────────────────────────────────────────────────── */
-
 .ca-body    { position: relative; z-index: 1; }
 .ca-eyebrow {
   display: inline-block;
@@ -2128,8 +1995,6 @@ body.reduced-motion .st :is(*, *::before, *::after) { animation: none !important
 .cf-status { font-size: 0.76rem; color: var(--txt-mute); text-align: center; min-height: 1em; }
 .cf-status--pending { color: var(--txt-soft); }
 .cf-status--error { color: #f87171; }
-
-.cf-success { text-align: center; padding: 1.4rem 1rem; }
 .cf-success-ic {
   width: 56px;
   height: 56px;
@@ -2141,16 +2006,6 @@ body.reduced-motion .st :is(*, *::before, *::after) { animation: none !important
   color: var(--ic);
   background: color-mix(in srgb, var(--ic) 16%, transparent);
   border: 1px solid color-mix(in srgb, var(--ic) 34%, transparent);
-}
-.cf-success h4 { color: #fff; margin-bottom: 0.3rem; }
-.cf-success p  { color: var(--txt-soft); font-size: 0.84rem; }
-.cf-notice {
-  padding: 0.85rem 1rem;
-  border-radius: var(--r-sm);
-  background: var(--glass-raise);
-  border: 1px dashed var(--glass-stroke);
-  color: var(--txt-soft);
-  font-size: 0.82rem;
 }
 
 .contact-row:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -2274,7 +2129,6 @@ body.reduced-motion .st :is(*, *::before, *::after) { animation: none !important
 }
 @media (prefers-reduced-motion: reduce) { .contact-split :is(*, *::before, *::after) { animation: none !important; transition: none !important; } }
 body.reduced-motion .contact-split :is(*, *::before, *::after) { animation: none !important; transition: none !important; }
-
 
 /* ── Custom layouts: small screens ─────────────────────────────────────────── */
 @media (max-width: 720px) {
@@ -2472,35 +2326,6 @@ body.reduced-motion .contact-split :is(*, *::before, *::after) { animation: none
 }
 .help-section  { }
 .help-hidden   { display: none; }
-
-.help-grid { display: flex; flex-direction: column; gap: 0.5rem; }
-.help-row {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  font-size: 0.84rem;
-  color: rgba(255,255,255,0.78);
-}
-.help-row kbd {
-  background: rgba(255,255,255,0.09);
-  border: 1px solid rgba(255,255,255,0.18);
-  border-bottom-width: 2px;
-  border-radius: 6px;
-  padding: 3px 9px;
-  font-family: inherit;
-  font-size: 0.76rem;
-  color: #fff;
-  white-space: nowrap;
-  min-width: 84px;
-  text-align: center;
-  flex-shrink: 0;
-}
-.help-icon {
-  font-size: 1.15rem;
-  min-width: 30px;
-  text-align: center;
-  flex-shrink: 0;
-}
 .help-tip {
   margin-top: 1.3rem;
   font-size: 0.76rem;
@@ -2532,10 +2357,6 @@ body.reduced-motion .contact-split :is(*, *::before, *::after) { animation: none
   flex: 1;
   font-size: 0.86rem;
   color: rgba(255,255,255,0.78);
-}
-.settings-note {
-  font-size: 0.68rem;
-  color: rgba(255,255,255,0.22);
 }
 /* Volume: a slim track that fills in the accent colour up to the thumb */
 .svol {
@@ -3772,31 +3593,6 @@ body:has(#about-overlay.is-open) #hud-buttons { opacity: 0; pointer-events: none
 }
 .about-icon svg, .about-cta svg { flex-shrink: 0; }
 
-/* Dock bottom row — tagline + world meta ───────────────────────────────────── */
-.about-dock-bottom {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  padding-top: 0.72rem;
-  align-items: center;
-}
-.about-tagline {
-  font-size: 0.78rem;
-  line-height: 1.5;
-  color: var(--txt-soft);
-  margin: 0;
-  max-width: 62ch;
-}
-.about-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.72rem;
-  color: var(--txt-mute);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.about-meta b { color: var(--ic); font-weight: 700; }
-.about-meta-dot { opacity: 0.4; }
-
 /* ═══════════════════════════════════════════════════════════════════════════
    ABOUT: CHARACTER SELECT. Cards either side of Eric (who he is and what he
    can do on the left, where to go and what's playing on the right), and a
@@ -3998,14 +3794,8 @@ body.reduced-motion :is(.about-card, .about-bubble, .about-bubble-next, .about-t
   }
   .about-actions { width: 100%; }
   .about-cta { margin-left: auto; }
-  .about-dock-bottom {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
-  }
   .about-name { font-size: 1.3rem; }
   .about-brand { padding: 0.4rem 1rem 0.5rem; border-radius: 13px; }
   .about-brand-img { height: 28px; }
   .about-hint { font-size: 0.62rem; top: clamp(74px, 12vh, 104px); }
-  .about-meta { font-size: 0.66rem; }
 }
