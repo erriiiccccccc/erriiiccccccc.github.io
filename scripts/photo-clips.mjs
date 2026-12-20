@@ -11,11 +11,17 @@
 // (1920 and not 2560: phone photos and a 720-line video have nothing more to give.)
 //
 // What a clip can be made of:
-//   film    a phone video kept whole in the middle, its own colours, blurred to a soft wash, filling the sides
+//   film    a phone video kept whole in the middle, its own colours, blurred to a soft wash, filling the sides.
+//           A video wider than the clip is cut to fit instead: `x` says which part to keep (0 the left,
+//           1 the right). `from` is where to start. A screen recording, where the things worth seeing are
+//           small windows on a big desktop, takes `panes`: each one a piece cut out of the recording
+//           ([x, y, w, h]) and where it goes in the clip ([x, y, w, h]), over a plain `bg` colour.
 //   strips  three tall strips side by side. A strip is a list of photos, each fading to the next a beat
 //           after the strip before it, or one upright phone video. On a phone held upright the stage
 //           shows the middle strip, whole. Photo strips end on the picture they start on.
 //   both    the film first, then the strips.
+// thumbAt (seconds into the clip) picks the frame for the hub tile; the poster is always the first frame.
+// crf ([large, small]) trades sharpness for size on a long clip of shaky footage; the default is 31 and 33.
 // --reuse publishes again from the masters already made (assets/source/projects/<id>/_*.mp4).
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -32,8 +38,15 @@ const GAP = 6                                   // the dark line between strips
 // A photo is a file name, or [file name, where its middle sits across the photo (0 to 1)].
 // A wide photo drifts sideways through its strip instead of being cut to a sliver.
 const CLIPS = {
-  // Left to right: the photos, the scoop, the lap of the arena. The scoop sits in the middle for phones.
-  scoopbot: { total: 27, strips: [
+  // The screen recording from the team's deck first, cut down to what matters and made big: the robot's
+  // two cameras stacked on the left, the map it draws as it drives on the right (the terminal windows
+  // are left out). Then, left to right: the photos, the scoop, the lap of the arena. The scoop sits in
+  // the middle for phones.
+  scoopbot: { film: { video: 'slide12.mp4', from: 2, bg: '0x2e2e2e', panes: [
+    { cut: [638, 62, 638, 479], at: [0, 0, 800, 600] },
+    { cut: [1281, 62, 638, 479], at: [0, 600, 800, 600] },
+    { cut: [960, 606, 760, 474], at: [806, 252, 1114, 695] },
+  ] }, total: 27, thumbAt: 24, crf: [36, 38], strips: [
     ['back.jpg', 'map.jpg', 'front.jpg'],
     { video: 'v2.mp4', from: 3.9 },
     { video: 'v1.mp4', from: 0 },
@@ -56,22 +69,39 @@ const TV = 'scale=in_range=auto:out_range=tv:flags=lanczos,format=yuv420p'
 const kb = (f) => Math.round(statSync(f).size / 1024)
 
 /** From one finished master to the four files. */
-function publish(id, master) {
+function publish(id, master, { thumbAt, crf = [31, 33] }) {
   const out = (s) => join(OUT, id + s)
-  ff(['-i', master, '-vf', TV, ...vp9(31), out('.webm')])
-  ff(['-i', master, '-vf', 'scale=1280:-2:flags=lanczos,' + TV, ...vp9(33), out('-sm.webm')])
+  ff(['-i', master, '-vf', TV, ...vp9(crf[0]), out('.webm')])
+  ff(['-i', master, '-vf', 'scale=1280:-2:flags=lanczos,' + TV, ...vp9(crf[1]), out('-sm.webm')])
   ff(['-i', out('.webm'), '-frames:v', '1', '-q:v', '3', out('.jpg')])
-  ff(['-i', out('.jpg'), '-vf', 'scale=480:-2:flags=lanczos', '-q:v', '4', out('-thumb.jpg')])
+  ff([...(thumbAt ? ['-ss', String(thumbAt), '-i', out('.webm')] : ['-i', out('.jpg')]), '-frames:v', '1', '-vf', 'scale=480:-2:flags=lanczos', '-q:v', '4', out('-thumb.jpg')])
   console.log(`  ✓ ${id}.webm ${kb(out('.webm'))} KB · -sm.webm ${kb(out('-sm.webm'))} KB · .jpg ${kb(out('.jpg'))} KB · -thumb.jpg ${kb(out('-thumb.jpg'))} KB`)
 }
 const MASTER = ['-c:v', 'libx264', '-crf', '12', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-r', String(FPS), '-an']
 
-const seconds = (file) => +spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout
+const probe = (file, what) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', what, '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout.trim()
+const seconds = (file) => +probe(file, 'format=duration')
 
-function film(id, file) {
+function film(id, spec) {
+  const { video, from = 0, x = 0.5, panes, bg } = typeof spec === 'string' ? { video: spec } : spec
   const master = join(SRC, id, '_film.mp4')
+  const src = join(SRC, id, video)
+  if (panes) {
+    const chains = [`[0:v]fps=${FPS},split=${panes.length}${panes.map((_, i) => `[i${i}]`).join('')}`, `color=c=${bg}:s=${W}x${H}:r=${FPS}[o0]`]
+    panes.forEach(({ cut, at }, i) => {
+      chains.push(`[i${i}]crop=${cut[2]}:${cut[3]}:${cut[0]}:${cut[1]},scale=${at[2]}:${at[3]}:flags=lanczos,setsar=1[p${i}]`)
+      chains.push(`[o${i}][p${i}]overlay=${at[0]}:${at[1]}:shortest=1[o${i + 1}]`)
+    })
+    ff(['-ss', String(from), '-i', src, '-filter_complex', chains.join(';') + `;[o${panes.length}]format=yuv420p[v]`, '-map', '[v]', ...MASTER, master])
+    return master
+  }
+  const [w, h] = probe(src, 'stream=width,height').split(',').map(Number)
+  if (w / h >= W / H) {     // wider than the clip: cut it to fit, no wash needed
+    ff(['-ss', String(from), '-i', src, '-vf', `fps=${FPS},scale=-2:${H}:flags=lanczos,crop=${W}:${H}:(iw-${W})*${x}:0,setsar=1,format=yuv420p`, ...MASTER, master])
+    return master
+  }
   const feather = 110       // how far the video's side edges melt into the wash
-  ff(['-i', join(SRC, id, file), '-filter_complex', [
+  ff(['-ss', String(from), '-i', src, '-filter_complex', [
     `[0:v]fps=${FPS},split[a][b]`,
     `[a]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},scale=2:30,scale=${W}:${H}:flags=bicubic,gblur=sigma=30,eq=brightness=-0.05:saturation=0.9[bg]`,
     `[b]scale=-2:${H}:flags=lanczos,format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*min(1,min(X,W-1-X)/${feather})'[fg]`,
@@ -131,7 +161,7 @@ const want = process.argv.slice(2).filter(a => !a.startsWith('--'))
 for (const [id, c] of Object.entries(CLIPS)) {
   if (want.length && !want.includes(id)) continue
   console.log(`▶ ${id}`)
-  if (reuse) { publish(id, join(SRC, id, c.film && c.strips ? '_both.mp4' : c.film ? '_film.mp4' : '_strips.mp4')); continue }
+  if (reuse) { publish(id, join(SRC, id, c.film && c.strips ? '_both.mp4' : c.film ? '_film.mp4' : '_strips.mp4'), c); continue }
   const f = c.film && film(id, c.film), s = c.strips && strips(id, c.strips, c.total)
-  publish(id, f && s ? both(id, f, s) : f || s)
+  publish(id, f && s ? both(id, f, s) : f || s, c)
 }
