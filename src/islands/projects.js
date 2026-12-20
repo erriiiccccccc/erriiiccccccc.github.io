@@ -157,8 +157,10 @@ export function initProjects(root) {
     const lite = navigator.connection?.saveData || stage.clientWidth * Math.min(window.devicePixelRatio || 1, 2) < 1400
     v.src = lite ? p.demoSm : p.demo
     v.addEventListener('playing', () => v.classList.add('is-on'), { once: true })
-    const tile = tiles[PROJECTS.indexOf(p)]
-    v.addEventListener('timeupdate', () => { if (v.duration) tile.style.setProperty('--prog', (v.currentTime / v.duration).toFixed(3)) })
+    const k = PROJECTS.indexOf(p), tile = tiles[k]
+    // Only while it's the project on screen: the one you just left keeps playing through its fade-out,
+    // and would otherwise put its tile's bar back after select() has emptied it.
+    v.addEventListener('timeupdate', () => { if (v.duration && k === cur) tile.style.setProperty('--prog', (v.currentTime / v.duration).toFixed(3)) })
     box.appendChild(v)
     return v
   }

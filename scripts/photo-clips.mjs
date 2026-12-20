@@ -38,14 +38,12 @@ const GAP = 6                                   // the dark line between strips
 // A photo is a file name, or [file name, where its middle sits across the photo (0 to 1)].
 // A wide photo drifts sideways through its strip instead of being cut to a sliver.
 const CLIPS = {
-  // The screen recording from the team's deck first, cut down to what matters and made big: the robot's
-  // two cameras stacked on the left, the map it draws as it drives on the right (the terminal windows
-  // are left out). Then, left to right: the photos, the scoop, the lap of the arena. The scoop sits in
+  // The screen recording from the team's deck first, the whole desktop (Eric's pick): the terminals
+  // scrolling on the left, the robot's two cameras and the map it draws as it drives on the right. It is
+  // 16:9, so it sits in the 16:10 clip with a thin band of the panel's own dark above and below. Then, left to right: the photos, the scoop, the lap of the arena. The scoop sits in
   // the middle for phones.
-  scoopbot: { film: { video: 'slide12.mp4', from: 2, bg: '0x2e2e2e', panes: [
-    { cut: [638, 62, 638, 479], at: [0, 0, 800, 600] },
-    { cut: [1281, 62, 638, 479], at: [0, 600, 800, 600] },
-    { cut: [960, 606, 760, 474], at: [806, 252, 1114, 695] },
+  scoopbot: { film: { video: 'slide12.mp4', from: 2, bg: '0x0c0a12', panes: [
+    { cut: [0, 0, 1920, 1080], at: [0, 60, 1920, 1080] },
   ] }, total: 27, thumbAt: 24, crf: [36, 38], strips: [
     ['back.jpg', 'map.jpg', 'front.jpg'],
     { video: 'v2.mp4', from: 3.9 },
