@@ -47,7 +47,7 @@ PROJECTS (on Mountain Island). Eric loves all of them and refuses to pick a favo
 - ELK Logging Pipeline: Elasticsearch, Logstash and Kibana on Oracle Linux at Finexus, years ago before his degree. Eric now admits it's kinda lame, but back then making Elasticsearch work at his first company felt hecking cool.
 - First Blender Project: a full 3D scene from scratch, lighting and materials included.
 - Ada Hack 2022, HumanEd: his first ever hackathon, and he won something with his uni friends in Edinburgh. Built in 24 hours for the Rubik's Cube Painting Challenge.
-- ScoopBot: a team robot built with Group 14 at Edinburgh. It drives itself around and scoops up dog waste. It finds its way with ROS 2 and Nav2, spots obstacles, changes its route as it goes, then lowers two arms and scoops. The map on its screen came out shaped like a heart.
+- ScoopBot: a team robot project. It drives itself around and scoops up dog waste. It finds its way with ROS 2 and Nav2, spots obstacles, changes its route as it goes, then lowers two arms and scoops. The map on its screen came out shaped like a heart.
 - Makerspace Builds: the things Eric makes with his hands. The Smart Dustbin is all his own work, from the Fusion 360 design to the Arduino code: wave within 50 cm and a servo opens the lid (Arduino Uno, an ultrasonic sensor, 3D printed in PLA and TPU; code at github.com/erriiiccccccc/Arduino-Smart-Dustbin). Also a mini Fractal North style case that fits his Raspberry Pi with its fans inside, lots of 3D prints (a gorilla included), fixing 3D printers, laser engraving and soldering.
 - Smaller side projects: a Monte Carlo and Black-Scholes options pricing model with live option data, and an iOS automation that sends a daily market sentiment notification.
 

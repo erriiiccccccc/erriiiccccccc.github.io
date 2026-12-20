@@ -102,7 +102,7 @@ const RAW = [
     role: 'Team Project',
     year: '2025',
     outcome: 'A robot that drives itself around and scoops up dog waste, so you never have to.',
-    blurb: 'Built with Group 14 at Edinburgh. ScoopBot finds its own way with ROS 2 and Nav2, spots obstacles, changes its route as it goes, then lowers two arms and scoops. The map on its screen came out shaped like a heart.',
+    blurb: 'ScoopBot finds its own way with ROS 2 and Nav2, spots obstacles, changes its route as it goes, then lowers two arms and scoops. The map on its screen came out shaped like a heart.',
     tags: ['ROS 2', 'Nav2', 'Robotics', 'Hardware'],
     accent: '#8BC34A',
     demoLabel: 'Watch it scoop',

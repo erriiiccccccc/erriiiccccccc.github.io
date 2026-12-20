@@ -3,7 +3,7 @@
 // tiles runs along the bottom, and the arrow keys flick between them. Every
 // project leads with its outcome line.
 //
-//   ← →        previous / next project (also: wheel, swipe, the rail, 1 to 9)
+//   ← →        previous / next project (also: wheel, swipe, the rail)
 //   L          The Index: every project as one typographic list
 //   Watch demo hides the words so the demo has the screen; Esc brings them back
 //
@@ -361,7 +361,6 @@ export function initProjects(root) {
       else if (k === 'ArrowLeft') step(-1)
       else if (k === 'Home') select(0, { dir: -1 })
       else if (k === 'End') select(N - 1, { dir: 1 })
-      else if (/^[1-9]$/.test(k) && +k <= N) select(+k - 1)
       else did = false
     } else {
       if (k === 'ArrowDown') moveRow(1)
