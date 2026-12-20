@@ -509,10 +509,13 @@ sfx.onStart = () => {
 
 function setLoaderProgress(p, label) {
   const shown = Math.min(100, Math.max(0, Math.floor(p)))
-  _loaderShown = shown
-  if (sfx.live && !sceneStarted) popTo(shown, 45)
-  if (ldrPct)     ldrPct.textContent     = shown + '%'
-  if (ldrBarFill) ldrBarFill.style.width = shown + '%'
+  // (called every frame, also after the loader has gone: the page is only touched when the number moves)
+  if (shown !== _loaderShown) {
+    _loaderShown = shown
+    if (sfx.live && !sceneStarted) popTo(shown, 45)
+    if (ldrPct)     ldrPct.textContent     = shown + '%'
+    if (ldrBarFill) ldrBarFill.style.width = shown + '%'
+  }
   if (label && ldrLabel && label !== _lastStageLabel && !loadDirector?.isFatal) {
     _lastStageLabel = label
     ldrLabel.style.opacity = '0'
@@ -2624,6 +2627,7 @@ function revealRealPlanet() {
 
 function startScene() {
   loaderApproach.clear()
+  ui.endWarm()
   sceneStarted = true
   loadDirector?.markLive()
   perfMark('loader_dismiss')

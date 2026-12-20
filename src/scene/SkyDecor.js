@@ -63,14 +63,17 @@ export class SkyDecor {
       c.group.visible = false
       this.group.add(c.group)
     }
+    // They fade in, so they're made transparent first: three.js builds a different shader for a
+    // transparent material, and the one compiled below has to be the one they're drawn with.
+    const fading = this._hideDeferred()
     // compile their shaders and upload their textures before any of them is drawn (set by main.js)
     if (this.prepare) await this.prepare([this.asteroids, this.flyers, this.comet, this.aurora].map(c => c.group))
     this._applyTierVisibility()
-    this._fadeInDeferred()
+    this._fadeIn(fading)
   }
 
-  _fadeInDeferred() {
-    // every material of the extras, with the opacity it should end at
+  /** Every material of the extras made transparent at opacity 0. @returns {Map} material → the opacity it ends at */
+  _hideDeferred() {
     const fading = new Map()
     for (const c of [this.asteroids, this.flyers, this.comet, this.aurora]) {
       c.group.traverse(obj => {
@@ -82,6 +85,10 @@ export class SkyDecor {
         }
       })
     }
+    return fading
+  }
+
+  _fadeIn(fading) {
     const start = performance.now()
     const step = () => {
       const t = Math.min(1, (performance.now() - start) / 900)

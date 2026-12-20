@@ -69,6 +69,13 @@ export class UI {
       </div>
     `
     this._subTitle = null
+    // Painted once under the loader at 0.1% (it rounds to nothing on screen), so its first real appearance is cheap: a
+    // fully transparent element is never painted, and its first paint (the letters, the wash, the key)
+    // cost 0.13 s mid-walk. endWarm() puts it away as the world opens.
+    this._sub.className = 'is-warming tc-spawn'
+    this._sub.setAttribute('aria-hidden', 'true')
+    this._sub.querySelector('.tc-word').innerHTML = letterSpans('The Doodle Wall')
+    this._sub.querySelector('.tc-cap').textContent = 'F'
     document.body.appendChild(this._sub)
     this._sub.addEventListener('click', () => { this.onSubPopupTap?.() })
     this._sub.addEventListener('touchend', e => {
@@ -157,7 +164,15 @@ export class UI {
    * Secondary prompt for a point of interest sitting on the active island.
    * @param {{ title: string, sub: string, color: string, keycap: string }} cfg
    */
+  /** The world is opening: the secondary prompt's warm-up copy goes (see the constructor). */
+  endWarm() {
+    if (!this._sub.classList.contains('is-warming')) return
+    this._sub.className = 'hidden'
+    this._sub.removeAttribute('aria-hidden')
+  }
+
   showSubPopup({ title, sub, color, keycap }) {
+    this.endWarm()
     const p = this._sub
     const fresh = title !== this._subTitle || p.classList.contains('hidden')
     if (title !== this._subTitle) {

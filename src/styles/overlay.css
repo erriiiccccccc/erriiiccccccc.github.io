@@ -354,6 +354,8 @@ body {
 #island-popup { bottom: 74px; width: min(680px, 94vw); }
 #sub-popup    { bottom: calc(74px + clamp(112px, 12vw, 150px)); z-index: 11; }
 #island-popup.hidden, #sub-popup.hidden { opacity: 0; pointer-events: none; }
+/* painted under the loader so its first real appearance is cheap (UI.js): at 0.1% even white adds a quarter of one colour step, so nothing shows, but it is still painted */
+#sub-popup.is-warming { opacity: .001; pointer-events: none; }
 
 .tc-wash {
   position: absolute;

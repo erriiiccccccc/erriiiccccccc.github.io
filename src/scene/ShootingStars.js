@@ -65,6 +65,14 @@ export class ShootingStars {
       depthWrite:  false,
       blending:    THREE.AdditiveBlending,
     })
+    // Never drawn: a trail with the real layout, so the start-up warm-up compiles the trails' shader
+    // (otherwise the first shooting star compiled it on the spot, mid-play).
+    const seed = new THREE.BufferGeometry()
+    seed.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SEGS * 3), 3))
+    seed.setAttribute('alpha',    new THREE.BufferAttribute(new Float32Array(SEGS), 1))
+    const warm = new THREE.Line(seed, this._trailMat)
+    warm.visible = false
+    this.group.add(warm)
 
     // One Points object for every sprite: a slot is a glint or a meteor's glowing head.
     const geo = new THREE.BufferGeometry()
