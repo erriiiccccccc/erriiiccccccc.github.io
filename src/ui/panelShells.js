@@ -23,10 +23,9 @@
 // an island drop to ~20 fps while the GPU built those effects, so the looks
 // they gave (frost, heat haze) are faked with cheap layers instead.
 
-const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)')
-const PHONE   = window.matchMedia('(max-width: 640px)')
-// The OS setting, or the in-game Options toggle (SettingsOverlay mirrors it to body)
-const reduced = () => REDUCED.matches || document.body.classList.contains('reduced-motion')
+import { calm as reduced } from './util.js'
+
+const PHONE = window.matchMedia('(max-width: 640px)')
 
 const EASE = {
   out:   'cubic-bezier(0.22, 1, 0.36, 1)',
@@ -54,7 +53,7 @@ const MIRAGE_IN = [
   transform: `translateY(${y}px) scale(${sx}, ${sy}) skewX(${sk}deg)`,
 }))
 
-export const isPhone = () => PHONE.matches
+const isPhone = () => PHONE.matches
 
 const WARP_STREAKS = 64
 
@@ -168,7 +167,6 @@ export class ShellDirector {
     const k = inward ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }]
     return Promise.all([this._a(this.scrim, k, 180), this._a(this.card, k, 180)])
   }
-
 }
 
 // ── Entrances ─────────────────────────────────────────────────────────────────

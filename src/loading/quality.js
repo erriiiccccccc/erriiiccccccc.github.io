@@ -8,7 +8,7 @@
  * Heuristic GPU/CPU tier used when preset is `auto`.
  * @returns {'low' | 'mid' | 'high'}
  */
-export function detectDeviceTier() {
+function detectDeviceTier() {
   const mem = navigator.deviceMemory // GB, Chrome/Edge
   const cores = navigator.hardwareConcurrency || 4
   const dpr = window.devicePixelRatio || 1

@@ -17,17 +17,15 @@
 // verified inbox), so it lives in committed code.
 import { svgIcon } from '../ui/icons.js'
 import { sfx } from '../audio/sfx.js'
+import { BASE, calm, lineIcon as svg } from '../ui/util.js'
 
-const BASE = import.meta.env.BASE_URL || '/'
 const EMAIL = 'ericng8766@gmail.com'
 const LINKEDIN = 'https://www.linkedin.com/in/erriiiccccccc/'
 const DRAFT_KEY = 'ew-contact-draft-v1'
 
 const WEB3FORMS_KEY = 'a6074af4-eff5-4f1f-8ffe-b1f0fcf63f9a'
-const CONFIGURED = !!WEB3FORMS_KEY && !WEB3FORMS_KEY.startsWith('YOUR_')
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
-const svg = (d, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
 const ICON = {
   copy: svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
   check: svg('<path d="M20 6 9 17l-5-5"/>'),
@@ -63,7 +61,7 @@ const field = (name, label, attrs, { optional = false } = {}) => `
     <span class="cf-error" data-for="${name}" aria-live="polite"></span>
   </label>`
 
-const formHTML = CONFIGURED ? `
+const formHTML = `
   <form class="contact-form" id="contact-form" novalidate>
     <input type="hidden" name="access_key" value="${WEB3FORMS_KEY}">
     <input type="hidden" name="subject" value="Someone said hi, from Eric's World">
@@ -105,8 +103,7 @@ const formHTML = CONFIGURED ? `
     <h4>Message sent!</h4>
     <p class="cf-sent-line">Thanks for reaching out. I'll get back to you soon.</p>
     <button type="button" class="cf-again">Send another</button>
-  </div>` : `
-  <div class="cf-notice">The contact form isn't configured yet. Reach me directly on the left.</div>`
+  </div>`
 
 export const CONTACT_HTML = `
   <div class="contact-split">
@@ -171,8 +168,6 @@ export const CONTACT_HTML = `
     <div class="cf-toast" role="status" aria-live="polite"></div>
   </div>
 `
-
-const calm = () => document.body.classList.contains('reduced-motion') || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
 
 // ── The true sky ─────────────────────────────────────────────────────────────
 /** London's clock right now: hour as a decimal, its UTC offset, day of year, weekday (0 = Sunday). */
@@ -384,7 +379,6 @@ export function initContact(root) {
   }, { signal })
 
   const form = root.querySelector('#contact-form')
-  if (!form) return
   const status = form.querySelector('.cf-status'), submit = form.querySelector('.cf-submit'), sent = wrap.querySelector('.cf-sent')
   const msg = form.elements.message, subject = form.elements.subject
   const required = [form.elements.name, form.elements.email, msg]

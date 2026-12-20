@@ -21,7 +21,7 @@
 import { audio } from '../jukebox/AudioEngine.js'
 
 /** Each island's note in Hz (G major pentatonic). */
-export const ISLAND_NOTE = {
+const ISLAND_NOTE = {
   meadow_island:   783.99,  // G5
   mountain_island: 587.33,  // D5
   arctic_island:   659.25,  // E5
@@ -42,7 +42,7 @@ const SURFACE = {
 const AMB_LEVEL = 0.35       // ambience bus at rest: about -44 dB, just under the footsteps
 const rand = (a, b) => a + Math.random() * (b - a)
 
-export class Sfx {
+class Sfx {
   constructor() {
     this.ctx      = null
     this.volume   = 0.7

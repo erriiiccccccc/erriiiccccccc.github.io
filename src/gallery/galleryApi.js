@@ -14,7 +14,7 @@ const HIDDEN_MAX    = 200
 const NAME_MAX      = 24
 
 /** Longest a stored drawing may be, as a data URL. Mirrors the server cap. */
-export const MAX_DATA_URL = 2_600_000   // ~1.95MB decoded, under the server's 2MB
+const MAX_DATA_URL = 2_600_000   // ~1.95MB decoded, under the server's 2MB
 
 function endpoint() {
   // Pages has no /api, so borrow the Vercel deployment's function.

@@ -17,7 +17,7 @@
 // mapping, sRGB output) than for an off-screen target. Everything here prepares for the screen, which
 // is why none of it may run while a render target is bound.
 
-export const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()))
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()))
 
 /**
  * Compile every material under each of `roots` for drawing to the screen: issued a few roots per frame

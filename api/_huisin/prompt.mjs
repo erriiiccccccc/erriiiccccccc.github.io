@@ -4,7 +4,7 @@
 // and the never-say list come from env vars at runtime.
 import { KNOWLEDGE } from './knowledge.mjs'
 
-export const CONTACT = 'ericng8766@gmail.com'
+const CONTACT = 'ericng8766@gmail.com'
 
 /**
  * Fixed replies, written in code so they can't be argued with. Every block

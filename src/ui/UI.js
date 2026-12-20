@@ -2,8 +2,8 @@ import { svgIcon } from './icons.js'
 import { takePanelBody, hasPanelCached } from '../data/content.js'
 import { isPerfEnabled, perfMark, perfMeasure } from '../loading/perfLog.js'
 import { ShellDirector } from './panelShells.js'
+import { IS_TOUCH, esc as escHtml, pad2 } from './util.js'
 
-const IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0
 /** Shells whose card fills the screen with an opaque background (see overlay.css): while one is fully
  *  in, the world behind it isn't drawn (main.js reads ui.worldCovered). */
 const COVERS_WORLD = new Set(['cinema'])
@@ -13,8 +13,6 @@ const PROMPT_LOOK = {
   meadow_island: 'meadow', lava_island: 'lava', desert_island: 'desert',
   arctic_island: 'arctic', mountain_island: 'mountain', pirate_ship: 'pirate',
 }
-const pad2 = n => String(n).padStart(2, '0')
-const escHtml = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 /** One span per letter: --i its order, --o its distance from the middle. */
 function letterSpans(text) {
   const chars = [...text], mid = (chars.length - 1) / 2
@@ -116,11 +114,6 @@ export class UI {
     this.onHop         = null
     /** (phase: 'open' | 'close', shell: string, card: HTMLElement) => void, world-side effects */
     this.onShell       = null
-
-    const badge = document.getElementById('landmark-badge')
-    const hint  = document.getElementById('hint-text')
-    if (badge) badge.style.display = 'none'
-    if (hint)  hint.style.display  = 'none'
   }
 
   /**
@@ -162,7 +155,7 @@ export class UI {
 
   /**
    * Secondary prompt for a point of interest sitting on the active island.
-   * @param {{ iconKey: string, title: string, sub: string, color: string, keycap: string }} cfg
+   * @param {{ title: string, sub: string, color: string, keycap: string }} cfg
    */
   showSubPopup({ title, sub, color, keycap }) {
     const p = this._sub
@@ -190,15 +183,15 @@ export class UI {
     this._sub.classList.add('hidden')
   }
 
-  /**
-   * @param {object} island
-   * @param {string} cacheKey ISLANDS registry key (e.g. arctic_island)
-   */
   /** Island keys in the order ‹ › walks them; also drives the "02 / 06" label. */
   setIslandOrder(keys) {
     this._order = keys.slice()
   }
 
+  /**
+   * @param {object} island
+   * @param {string} cacheKey ISLANDS registry key (e.g. arctic_island)
+   */
   openPanel(island, cacheKey) {
     this.worldCovered = false            // a hop may swap a full-screen shell for one the world shows around
     this._openGen += 1
@@ -208,14 +201,13 @@ export class UI {
     // Chrome: eyebrow says where you are, the title says what this is.
     const pos   = this._order.indexOf(key)
     const total = this._order.length
-    const pad   = n => String(n).padStart(2, '0')
     this._icon.innerHTML      = svgIcon(island.iconKey, 14, 2)
     // the "02 / 06 ·" counter is its own span, so narrow phones can drop it and keep the island's name whole
     this._eyebrow.textContent = ''
     if (pos >= 0) {
       const count = document.createElement('span')
       count.className = 'wp-count'
-      count.textContent = `${pad(pos + 1)} / ${pad(total)} · `
+      count.textContent = `${pad2(pos + 1)} / ${pad2(total)} · `
       this._eyebrow.append(count)
     }
     this._eyebrow.append(island.name)

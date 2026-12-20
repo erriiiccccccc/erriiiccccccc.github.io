@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 // ─── States ──────────────────────────────────────────────────────────────────
-export const ANIM_STATE = {
+const ANIM_STATE = {
   IDLE:      'idle',
   WALK:      'walk',
   RUN:       'run',

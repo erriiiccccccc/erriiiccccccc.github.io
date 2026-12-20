@@ -23,6 +23,7 @@ import { audio } from '../jukebox/AudioEngine.js'
 import { HOUSE_LOOPS } from '../jukebox/houseLoops.js'
 import { COVERS, coverUrl, cleanCover, DEFAULT_COVER } from '../jukebox/covers.js'
 import { STEPS, LANE_ROWS, LANE_KEYS, BPM_MIN, BPM_MAX, MOOD_KEYS, surprise, emptyPattern } from '../jukebox/pattern.js'
+import { esc } from './util.js'
 
 const LANE_NAME  = { lead: 'melody', bass: 'bass', drums: 'beat' }
 const LANE_COLOR = { lead: '#FBBF24', bass: '#E8935A', drums: '#F3E8D8' }
@@ -33,7 +34,6 @@ const ICON = {
   eraser: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>',
   undo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
 }
-const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 export class CloseUp {
   /**
@@ -54,6 +54,8 @@ export class CloseUp {
     this.onPlace = null
     /** () => void  the record list stopped a record */
     this.onStopRecord = null
+    /** (volume 0..1, settled: boolean) => void  the Jukebox's volume knob moved (settled = let go) */
+    this.onVolume = null
 
     this._records = []
     this._loaded = false
@@ -171,7 +173,7 @@ export class CloseUp {
     grid.addEventListener('pointermove', e => {
       if (this._paint == null) return
       const hit = document.elementFromPoint(e.clientX, e.clientY)
-      const p = hit && hit.closest && hit.closest('[data-pad]')
+      const p = hit?.closest?.('[data-pad]')
       if (p && p.classList.contains('on') !== this._paint) this._setPad(p, this._paint)
     })
     const end = () => { this._paint = null }
@@ -239,7 +241,7 @@ export class CloseUp {
   /** Esc / Back: the studio goes back to the records, anything else leaves. */
   back() {
     if (this.view === 'studio') { this._toRecords(); return }
-    if (this.view === 'board' && this.board?.isDrawing) { this._endDraw(false); return }
+    if (this.view === 'board' && this.board?.isDrawing) { this._endDraw(); return }
     this.onExit?.()
   }
 
@@ -273,7 +275,7 @@ export class CloseUp {
     else if ('erase' in d) { this._tool.erase = !this._tool.erase; this._renderTools() }
     else if ('undo' in d) { this.board?.undo(); this._syncTools() }
     else if ('wipe' in d) { this.board?.clearDrawing(); this._syncTools() }
-    else if ('cancel' in d) this._endDraw(false)
+    else if ('cancel' in d) this._endDraw()
     else if ('pin' in d) this._pinIt()
   }
 
@@ -353,12 +355,16 @@ export class CloseUp {
     this._toast(`${rec.title} is on the grid. Make it yours.`)
   }
 
+  /** A report takes two presses: the first turns the flag into "report?", the second (within 2.6 s) means it. */
+  _sure(btn) {
+    if (btn.classList.contains('ask')) return true
+    btn.classList.add('ask'); btn.textContent = 'report?'
+    setTimeout(() => { if (btn.isConnected) { btn.classList.remove('ask'); btn.textContent = '⚑' } }, 2600)
+    return false
+  }
+
   _report(btn, id) {
-    if (!btn.classList.contains('ask')) {
-      btn.classList.add('ask'); btn.textContent = 'report?'
-      setTimeout(() => { if (btn.isConnected) { btn.classList.remove('ask'); btn.textContent = '⚑' } }, 2600)
-      return
-    }
+    if (!this._sure(btn)) return
     if (this._playing === id) this.stopRecord()
     reportTune(id)
     this._records = this._records.filter(r => r.id !== id)
@@ -595,11 +601,7 @@ export class CloseUp {
   }
 
   _reportDoodle(btn, id) {
-    if (!btn.classList.contains('ask')) {
-      btn.classList.add('ask'); btn.textContent = 'report?'
-      setTimeout(() => { if (btn.isConnected) { btn.classList.remove('ask'); btn.textContent = '⚑' } }, 2600)
-      return
-    }
+    if (!this._sure(btn)) return
     reportDoodle(id)
     this._doodles = this._doodles.filter(d => d.id !== id)
     this._renderTiles()

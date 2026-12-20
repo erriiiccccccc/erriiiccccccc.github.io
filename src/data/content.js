@@ -99,11 +99,10 @@ export function hasPanelCached(key) {
   return !!key && _panelCache.has(key)
 }
 
-/** Ensure a template exists; returns true if already (or newly) cached. */
-export function ensurePanelCached(key, island) {
-  if (!key || !island || key === 'meadow_island') return false
+/** Make sure a template exists for this island. */
+function ensurePanelCached(key, island) {
+  if (!key || !island || key === 'meadow_island') return
   if (!_panelCache.has(key)) _panelCache.set(key, htmlToBody(island))
-  return _panelCache.has(key)
 }
 
 /** Clone a cached body (builds + caches on miss). */
@@ -150,10 +149,4 @@ function warmPanelImages() {
     img.decode().catch(() => {}).finally(() => idle(next, { timeout: 2000 }))
   }
   idle(next, { timeout: 2000 })
-}
-
-/** @deprecated name kept for call sites — now idle-prebuilds panel DOM. */
-export function prefetchAllIslands() {
-  prebuildIslandPanels()
-  return Promise.resolve()
 }

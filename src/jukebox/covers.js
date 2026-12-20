@@ -8,7 +8,7 @@ export const COVERS = [
   { key: 'night',  name: 'Night',  a: '#3a4ba8', b: '#120a2e' },
   { key: 'plum',   name: 'Plum',   a: '#c084fc', b: '#5b21b6' },
 ]
-export const COVER_KEYS = COVERS.map(c => c.key)
+const COVER_KEYS = COVERS.map(c => c.key)
 export const DEFAULT_COVER = 'sunset'
 export const cleanCover = (k) => (COVER_KEYS.includes(k) ? k : DEFAULT_COVER)
 

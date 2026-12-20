@@ -16,14 +16,11 @@ import { svgIcon } from '../ui/icons.js'
 import { sfx } from '../audio/sfx.js'
 import { PROJECTS } from './projectsData.js'
 import { coverHtml } from './projectCovers.js'
+import { esc, pad2 as pad, calm, lineIcon as svg } from '../ui/util.js'
 
 const N = PROJECTS.length
-const pad = (n) => String(n).padStart(2, '0')
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const calm = () => document.body.classList.contains('reduced-motion') || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
 const FINE = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? true
 
-const svg = (d, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
 const ICON = {
   hub: svg('<rect x="3" y="4" width="18" height="11" rx="2"/><path d="M4 19h3M10.5 19h3M17 19h3"/>'),
   list: svg('<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>'),
@@ -59,7 +56,7 @@ const rowsHtml = PROJECTS.map((p, i) => `
   </li>`).join('')
 
 export const PROJECTS_HTML = `
-  <div class="gh" data-island-dispose data-view="hub">
+  <div class="gh" data-view="hub">
     <div class="gh-stage" aria-hidden="true">
       <div class="gh-bg"></div><div class="gh-bg"></div>
       <div class="gh-shade"></div><div class="gh-tint"></div>

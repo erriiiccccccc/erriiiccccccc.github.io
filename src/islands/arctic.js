@@ -16,8 +16,8 @@
 // Hui Sin's face is a hand-drawn SVG placeholder until her real art lands.
 import { sfx } from '../audio/sfx.js'
 import { SUGGEST, REACH } from '../../api/_huisin/suggestions.mjs'
+import { BASE, calm, esc } from '../ui/util.js'
 
-const BASE = import.meta.env.BASE_URL || '/'
 const ENDPOINT = /\.github\.io$/i.test(location.hostname) ? 'https://www.ericng.my/api/huisin' : '/api/huisin'
 const KEEP = 8         // messages sent with each question (the server keeps the same)
 const MAX_IN = 400
@@ -66,7 +66,7 @@ function nextSuggestions(last) {
   shownQs = out.slice(0, 5).map(s => s[1])
   return shownQs
 }
-const chipHtml = (qs, fresh) => qs.map((q, k) => `<button type="button" class="hs-chip${fresh ? ' is-new' : ''}" style="--k:${k}" data-ask="${q.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">${q.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</button>`).join('')
+const chipHtml = (qs, fresh) => qs.map((q, k) => `<button type="button" class="hs-chip${fresh ? ' is-new' : ''}" style="--k:${k}" data-ask="${esc(q)}">${esc(q)}</button>`).join('')
 const PHOTO = {
   src: `${BASE}islandphoto/arcticislandphoto.jpeg`,
   alt: 'Eric and three friends in helmets, holding ice axes inside a blue glacier crevasse',
@@ -151,7 +151,6 @@ export const ARCTIC_HTML = `
   </div>
 `
 
-const calm = () => document.body.classList.contains('reduced-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 const SPRING = 'cubic-bezier(0.2, 1.25, 0.32, 1)'
 
@@ -236,8 +235,7 @@ export function initArctic(root) {
   const fx = makeFx(el.querySelector('.hs-fx'))
   const toEnd = (smooth) => log.scrollTo({ top: log.scrollHeight, behavior: smooth && !calm() ? 'smooth' : 'auto' })
   const within = (r) => { const o = el.getBoundingClientRect(); return { left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height } }
-  let alive = true                                    // false once this panel's DOM is gone
-  const here = () => alive && el.isConnected
+  const here = () => el.isConnected                   // false once this panel's DOM has been thrown away (on close)
 
   // ── Building rows ─────────────────────────────────────────────────────────
   function row(role) {
@@ -513,7 +511,4 @@ export function initArctic(root) {
     const c = e.target.closest('[data-ask]')
     if (c && !busy) ask(c.dataset.ask, c)
   })
-
-  // the panel's DOM is thrown away on close: stop touching it
-  new MutationObserver((_, mo) => { if (!el.isConnected) { alive = false; mo.disconnect() } }).observe(root, { childList: true, subtree: true })
 }

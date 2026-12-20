@@ -20,7 +20,7 @@ const HIDDEN_MAX    = 200
 const NAME_MAX      = 24
 
 /** Longest a stored pattern may be, serialised. Mirrors the server cap. */
-export const MAX_PATTERN_BYTES = 8_192
+const MAX_PATTERN_BYTES = 8_192
 
 /** Patterns already fetched this session. Keyed by track id. */
 const _cache = new Map()

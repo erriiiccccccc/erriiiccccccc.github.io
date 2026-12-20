@@ -197,6 +197,8 @@ export class TravelGlobe {
 
     this._ray = new THREE.Raycaster(); this._mv = new THREE.Vector2()
     this._v = new THREE.Vector3(); this._n = new THREE.Vector3(); this._e = new THREE.Vector3()
+    this._selAt = new THREE.Vector3()         // the chosen country's centre on the sphere, for its label
+    this._tick = (t) => this._frame(t)
 
     this._bindInput()
     this._ro = new ResizeObserver(() => this._resize())
@@ -311,7 +313,7 @@ export class TravelGlobe {
     this._resize()
     this._last = performance.now()
     cancelAnimationFrame(this._raf)
-    this._raf = requestAnimationFrame(t => this._frame(t))
+    this._raf = requestAnimationFrame(this._tick)
   }
 
   /** Stop and park the canvas (the GL context and textures are kept). */
@@ -329,6 +331,7 @@ export class TravelGlobe {
     // resizing reallocates the drawing buffer (about 0.1 s with antialiasing): only when the size changes
     if (this._size !== `${w}x${h}`) { this.renderer.setSize(w, h, false); this._size = `${w}x${h}` }
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'
+    this._w = w; this._h = h
     const aspect = w / h
     this.camera.aspect = aspect
     // fit the planet and its halo to the shorter side
@@ -351,6 +354,7 @@ export class TravelGlobe {
       ctx.beginPath(); path(c.geom); ctx.stroke()
       ctx.globalCompositeOperation = 'source-over'
       this.mat.uniforms.selAmt.value = 0
+      this._selAt.copy(ll2v(c.centre[0], c.centre[1], 1))
       if (this.tag) {
         this.tag.querySelector('b').textContent = c.name
         this.tag.querySelector('span').textContent = c.pins === 1 ? '1 pin' : `${c.pins} pins`
@@ -426,7 +430,7 @@ export class TravelGlobe {
   _frame(now) {
     // the panel swapped its content without a close (an island hop): park
     if (!this.canvas.isConnected) { this.unmount(); return }
-    this._raf = requestAnimationFrame(t => this._frame(t))
+    this._raf = requestAnimationFrame(this._tick)
     const dt = Math.min(0.05, (now - this._last) / 1000); this._last = now
     const reduced = this.reduced()
     if (this._fly) {
@@ -455,10 +459,10 @@ export class TravelGlobe {
     if (!tag) return
     const c = this.countries[this.sel]
     if (!c) { tag.style.opacity = '0'; return }
-    const v = this._v.copy(ll2v(c.centre[0], c.centre[1], 1)).applyMatrix4(this.spin.matrixWorld)
+    const v = this._v.copy(this._selAt).applyMatrix4(this.spin.matrixWorld)
     const facing = this._n.copy(v).normalize().dot(this._e.copy(this.camera.position).sub(v).normalize())
     v.project(this.camera)
-    const x = (v.x * 0.5 + 0.5) * this.canvas.clientWidth, y = (-v.y * 0.5 + 0.5) * this.canvas.clientHeight
+    const x = (v.x * 0.5 + 0.5) * this._w, y = (-v.y * 0.5 + 0.5) * this._h
     tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, calc(-100% - 16px))`
     tag.style.opacity = facing > 0.2 && this.mat.uniforms.selAmt.value > 0.3 ? '1' : '0'
   }

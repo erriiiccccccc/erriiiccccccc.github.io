@@ -10,19 +10,16 @@
 // Version it from day one — `v` is the only field a future reader can trust
 // before it has parsed anything else.
 
-export const PATTERN_V  = 1
+const PATTERN_V  = 1
 export const STEPS      = 16          // one bar, always looping
 export const BPM_MIN    = 70
 export const BPM_MAX    = 140
-export const BPM_DEFAULT = 96
-export const ROOT_DEFAULT = 57        // MIDI A3
+const BPM_DEFAULT = 96
+const ROOT_DEFAULT = 57               // MIDI A3
 
-/** Rows per lane, index 0 = lowest note / kick. */
+/** Rows per lane, index 0 = lowest note / kick (drums: kick, snare, hat). */
 export const LANE_ROWS = { lead: 8, bass: 5, drums: 3 }
 export const LANE_KEYS = ['lead', 'bass', 'drums']
-export const LANE_LABEL = { lead: 'lead', bass: 'bass', drums: 'drums' }
-
-export const DRUM_NAMES = ['kick', 'snare', 'hat']
 
 /** Every cell filled on every lane. Also the serialised-size worst case. */
 const MAX_CELLS = STEPS * (LANE_ROWS.lead + LANE_ROWS.bass + LANE_ROWS.drums)
@@ -76,8 +73,6 @@ export const MOODS = {
 }
 export const MOOD_KEYS = Object.keys(MOODS)
 
-const NOTE_LETTERS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-
 function clamp(n, lo, hi) { return n < lo ? lo : n > hi ? hi : n }
 
 export function clampBpm(n) {
@@ -97,29 +92,9 @@ export function noteFor(lane, row, mood = 'dreamy', root = ROOT_DEFAULT) {
   return root + degree + octave - (lane === 'bass' ? 24 : 0)
 }
 
-export function noteName(midi) {
-  return `${NOTE_LETTERS[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`
-}
-
-/** Screen-reader label for one grid cell. */
-export function cellLabel(lane, row, step, mood, root) {
-  const what = lane === 'drums'
-    ? DRUM_NAMES[row] || 'drum'
-    : `note ${noteName(noteFor(lane, row, mood, root))}`
-  return `${LANE_LABEL[lane]}, step ${step + 1}, ${what}`
-}
-
 export function emptyPattern(mood = 'dreamy', bpm = BPM_DEFAULT, root = ROOT_DEFAULT) {
   return { v: PATTERN_V, bpm: clampBpm(bpm), root, mood: MOODS[mood] ? mood : 'dreamy',
            lanes: { lead: [], bass: [], drums: [] } }
-}
-
-export function isEmptyPattern(p) {
-  return !p || LANE_KEYS.every(l => !(p.lanes?.[l] || []).length)
-}
-
-export function countCells(p) {
-  return LANE_KEYS.reduce((n, l) => n + (p?.lanes?.[l] || []).length, 0)
 }
 
 /**

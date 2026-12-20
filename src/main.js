@@ -17,7 +17,7 @@ import { ShootingStars } from './scene/ShootingStars.js'
 import { Glow } from './scene/Glow.js'
 import { SkyDecor } from './scene/SkyDecor.js'
 import { IslandParticles } from './scene/IslandParticles.js'
-import { ISLANDS, prefetchAllIslands } from './data/content.js'
+import { ISLANDS, prebuildIslandPanels } from './data/content.js'
 import { warmTravel, adoptGlobeRenderer } from './travel/TravelStats.js'
 import { UI } from './ui/UI.js'
 import { svgIcon } from './ui/icons.js'
@@ -3300,12 +3300,12 @@ function animate() {
     scheduleDeferredBvh()
     const later = (fn, ms) => new Promise(r => setTimeout(() => (window.requestIdleCallback || ((f) => f()))(() => r(fn()), { timeout: 1000 }), ms))
     later(() => skyDecor?.enableDeferred?.(qualitySettings.skyTier), 300)
-      .then(() => whenQuiet(() => prefetchAllIslands()))
+      .then(() => whenQuiet(prebuildIslandPanels))
       .then(() => whenQuiet(() => warmTravel(() => whenQuiet(() => {}))))
   }
   if (introSettled && !_introOverlayOpened) {
     _introOverlayOpened = true
-    const returning = !!localStorage.getItem('phf-intro-seen')
+    const returning = IntroOverlay.seenBefore()
     introOverlay.open(returning)
     _introOpenedAt = performance.now()
   }

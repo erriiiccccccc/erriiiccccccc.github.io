@@ -14,8 +14,8 @@
 // hosts with no API (plain GitHub Pages). Each country arrives with its iso,
 // continent, centre, pin count and outline, so a new country just works.
 import { svgIcon } from '../ui/icons.js'
+import { BASE, esc, calm } from '../ui/util.js'
 
-const BASE = import.meta.env.BASE_URL || '/'
 const REFRESH_ENDPOINT = '/api/refresh-travel-stats'
 const MAP_URL = 'https://www.google.com/maps/d/viewer?mid=1Jqq0FtlUJEB3a12Xt-tvC5XGCQ9Qqf8'
 
@@ -34,10 +34,6 @@ const WONDERS = [
   { name: 'Colosseum',            seen: false },
   { name: 'Taj Mahal',            seen: false },
 ]
-
-const REDUCE_MQ = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-const reduced = () => !!REDUCE_MQ?.matches || document.body.classList.contains('reduced-motion')
-const esc = (s) => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
 
 // Great-circle distance (km) between two [lat,lng] points.
 function haversineKm(a, b) {
@@ -75,9 +71,9 @@ export function adoptGlobeRenderer(renderer) { _bootRenderer = renderer }
 
 function loadGlobe() {
   if (!_globeLoad) {
-    _globeLoad = import('./TravelGlobe.js').then(async ({ TravelGlobe }) => {
+    _globeLoad = import('./TravelGlobe.js').then(({ TravelGlobe }) => {
       const g = new TravelGlobe({ renderer: _bootRenderer })
-      g.reduced = reduced
+      g.reduced = calm
       _globe = g
       return g
     })
@@ -86,12 +82,9 @@ function loadGlobe() {
 }
 
 /**
- * Idle warm-up, called after the world is revealed: fetch the baked stats,
- * paint the globe and compile its shaders off-screen, so the first visit to
- * the Pirate Ship opens straight onto a finished planet.
- */
-/**
- * Get the Pirate Ship's globe ready before anyone opens it.
+ * Get the Pirate Ship's globe ready before anyone opens it. Called in idle time after the world is
+ * revealed: fetch the baked stats, paint the globe and compile its shaders off-screen, so the first
+ * visit to the Pirate Ship opens straight onto a finished planet.
  * @param {() => Promise<void>} quiet resolves at a quiet moment: creating the globe's own WebGL context
  *   (about 0.1 s) and its first draw can't be split, so each waits for one
  */
@@ -151,18 +144,14 @@ function statBox({ label, value, sub, word }) {
     </div>`
 }
 
-function renderStats(stats) {
+/** The six numbers, from whatever the stats hold (an empty object gives six dots). */
+function statBoxes(stats, data) {
   const list = stats.countriesList || []
-  // Prefer the rich per-country records; fall back to bare names if an older
-  // cached JSON (pre-countryData) is served.
-  const data = (stats.countryData && stats.countryData.length)
-    ? stats.countryData
-    : list.map(name => ({ name, iso: null, continent: 'Other', latlng: null }))
   const continents = data.length ? new Set(data.map(c => c.continent)).size : null
   const wonders = WONDERS.filter(w => w.seen).length
   const furthest = data.length ? furthestFrom(data) : null
 
-  const boxes = [
+  return [
     { label: 'Countries',      value: stats.countries ?? (list.length || '·'), sub: 'visited' },
     { label: 'Continents',     value: continents ?? '·',                       sub: 'of 7' },
     { label: 'Places pinned',  value: stats.landmarks != null ? stats.landmarks.toLocaleString('en-GB') : '·', sub: 'on the map' },
@@ -173,9 +162,17 @@ function renderStats(stats) {
         ? `${(Math.round(furthest.km / 10) * 10).toLocaleString('en-GB')} km from <span class="tl-home" tabindex="0" data-tip="${esc(HOME)}">home</span>`
         : '' },
   ]
+}
+
+function renderStats(stats) {
+  // Prefer the rich per-country records; fall back to bare names if an older
+  // cached JSON (pre-countryData) is served.
+  const data = stats.countryData?.length
+    ? stats.countryData
+    : (stats.countriesList || []).map(name => ({ name, iso: null, continent: 'Other', latlng: null }))
 
   const grid = q('tp-stats')
-  if (grid) grid.innerHTML = boxes.map(statBox).join('')
+  if (grid) grid.innerHTML = statBoxes(stats, data).map(statBox).join('')
 
   _cachedStats = stats
   renderCountries(data)
@@ -230,16 +227,7 @@ function markTile(name) {
 
 function renderEmpty(message) {
   const grid = q('tp-stats')
-  if (grid) {
-    grid.innerHTML = [
-      { label: 'Countries',      value: '·', sub: 'visited' },
-      { label: 'Continents',     value: '·', sub: 'of 7' },
-      { label: 'Places pinned',  value: '·', sub: 'on the map' },
-      { label: '% of world',     value: '·', sub: 'explored' },
-      { label: 'New 7 Wonders',  value: '·', sub: 'seen' },
-      { label: 'Furthest flung', value: '·', sub: '', word: true },
-    ].map(statBox).join('')
-  }
+  if (grid) grid.innerHTML = statBoxes({}, []).map(b => statBox({ ...b, value: '·' })).join('')
   if (message) setStatus(message)
 }
 
@@ -323,8 +311,8 @@ export function initTravelStats(root) {
     if (gone || !stage.isConnected) return
     g.onSelect = markTile
     g.mount(stage, tag)
-    if (g.sel < 0) g.flyTo(START, true)
-    else { g.select(-1); g.flyTo(START, true) }
+    if (g.sel >= 0) g.select(-1)
+    g.flyTo(START, true)
     stage.classList.add('is-ready')
   }).catch(err => console.warn('[TravelLog] globe unavailable:', err.message))
 
@@ -354,12 +342,10 @@ export function initTravelStats(root) {
     }
   }
 
-  if (root) {
-    root._disposeIsland = () => {
-      gone = true
-      if (_globe?.stage === stage) _globe.unmount()
-      if (_globe) _globe.onSelect = null
-    }
+  root._disposeIsland = () => {
+    gone = true
+    if (_globe?.stage === stage) _globe.unmount()
+    if (_globe) _globe.onSelect = null
   }
 
   // Reopen: paint cached stats immediately, then check for newer

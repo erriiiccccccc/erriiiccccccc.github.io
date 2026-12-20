@@ -18,8 +18,8 @@
 // monogram tile. `pad` = the logo's inset in the tile, in px (default 7).
 import { svgIcon } from '../ui/icons.js'
 import { sfx } from '../audio/sfx.js'
+import { BASE, calm } from '../ui/util.js'
 
-const BASE = import.meta.env.BASE_URL || '/'
 const LINKEDIN = 'https://www.linkedin.com/in/erriiiccccccc/'
 
 // `out` = the outcome line (what I did, what happened). `desc` = the detail under it.
@@ -101,8 +101,6 @@ export const EXPERIENCE_HTML = `
     </div>
   </div>
 `
-
-const calm = () => document.body.classList.contains('reduced-motion') || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
 
 export function initExperience(root) {
   const st = root.querySelector('.st')
