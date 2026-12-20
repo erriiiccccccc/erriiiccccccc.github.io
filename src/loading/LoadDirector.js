@@ -8,13 +8,12 @@ import { perfMark, perfMeasure } from './perfLog.js'
 /** @typedef {'Booting'|'LoadingAssets'|'Unpacking'|'BuildingScene'|'Compiling'|'FirstFrame'|'WarmingPlay'|'Ready'|'Revealing'|'Live'|'Fatal'|'Degraded'} LoadState */
 
 const WEIGHTS = {
-  criticalCode: 0.08,
+  criticalCode: 0.14,          // the renderer and the page shell are up
   download: 0.50,
   sceneBuilt: 0.10,
   shadersCompiled: 0.10,
   firstMeaningfulFrame: 0.08,
   playWarmed: 0.08,
-  interactionShell: 0.06,
 }
 
 const STAGE_LABELS = {
@@ -41,7 +40,6 @@ export class LoadDirector {
    *   onProgress?: (p: number, label: string, state: LoadState) => void
    *   onReady?: () => void
    *   onFatal?: (message: string) => void
-   *   onStateChange?: (state: LoadState) => void
    *   reducedMotion?: boolean
    * }} opts
    */
@@ -49,13 +47,11 @@ export class LoadDirector {
     this.onProgress = opts.onProgress || null
     this.onReady = opts.onReady || null
     this.onFatal = opts.onFatal || null
-    this.onStateChange = opts.onStateChange || null
     this.reducedMotion = !!opts.reducedMotion
 
     /** @type {LoadState} */
     this.state = 'Booting'
     this.fatalMessage = ''
-    this.readyAt = 0
     this._downloadFrac = 0 // 0–1 of download weight
     this._flags = {
       criticalCode: false,
@@ -64,14 +60,11 @@ export class LoadDirector {
       shadersCompiled: false,
       firstMeaningfulFrame: false,
       playWarmed: false,
-      cameraPosed: false,
-      interactionShell: false,
     }
     this._displayProgress = 0
     this._targetProgress = 0
     this._stallTimer = null
     this._readyFired = false
-    this._revealStarted = false
     /** Bytes finished; GLB parse/decode still running on main thread. */
     this._awaitingParse = false
 
@@ -86,8 +79,6 @@ export class LoadDirector {
   /** Call once WebGL renderer + shell are up. */
   markCriticalCode() {
     this._flags.criticalCode = true
-    this._flags.interactionShell = true
-    this._flags.cameraPosed = true
     perfMark('critical_code')
     this._setState('LoadingAssets')
     this._recompute()
@@ -169,18 +160,6 @@ export class LoadDirector {
     this._maybeReady()
   }
 
-  markCameraPosed() {
-    this._flags.cameraPosed = true
-    this._recompute()
-    this._maybeReady()
-  }
-
-  markInteractionShell() {
-    this._flags.interactionShell = true
-    this._recompute()
-    this._maybeReady()
-  }
-
   /** How much of world.glb has arrived, 0 to 1 (the loading camera's flight follows it). */
   get downloadFraction() {
     return this._flags.criticalAssets ? 1 : this._downloadFrac
@@ -214,7 +193,6 @@ export class LoadDirector {
 
   beginReveal() {
     if (this.state !== 'Ready' && this.state !== 'Revealing') return
-    this._revealStarted = true
     this._setState('Revealing')
   }
 
@@ -231,10 +209,6 @@ export class LoadDirector {
 
   get isFatal() {
     return this.state === 'Fatal'
-  }
-
-  get isLive() {
-    return this.state === 'Live'
   }
 
   /** Smooth display progress toward target; call each frame. */
@@ -261,10 +235,6 @@ export class LoadDirector {
     this._emitProgress()
   }
 
-  get displayProgress() {
-    return this._displayProgress
-  }
-
   get label() {
     if (this.state === 'Fatal') return this.fatalMessage || STAGE_LABELS.Fatal
     if (
@@ -289,16 +259,7 @@ export class LoadDirector {
 
   _allReadyFlags() {
     const f = this._flags
-    return (
-      f.criticalCode &&
-      f.criticalAssets &&
-      f.sceneBuilt &&
-      f.shadersCompiled &&
-      f.firstMeaningfulFrame &&
-      f.playWarmed &&
-      f.cameraPosed &&
-      f.interactionShell
-    )
+    return f.criticalCode && f.criticalAssets && f.sceneBuilt && f.shadersCompiled && f.firstMeaningfulFrame && f.playWarmed
   }
 
   _maybeReady() {
@@ -306,7 +267,6 @@ export class LoadDirector {
     this._readyFired = true
     this._targetProgress = 100
     this._displayProgress = 100
-    this.readyAt = performance.now()
     perfMark('ready')
     perfMeasure('time_to_ready', 'module_eval', 'ready')
     this._setState('Ready')
@@ -324,7 +284,6 @@ export class LoadDirector {
     if (f.shadersCompiled) p += WEIGHTS.shadersCompiled
     if (f.firstMeaningfulFrame) p += WEIGHTS.firstMeaningfulFrame
     if (f.playWarmed) p += WEIGHTS.playWarmed
-    if (f.interactionShell) p += WEIGHTS.interactionShell
 
     let pct = p * 100
     if (!this._allReadyFlags()) pct = Math.min(pct, 99)
@@ -348,7 +307,6 @@ export class LoadDirector {
   _setState(next) {
     if (this.state === next) return
     this.state = next
-    this.onStateChange?.(next)
   }
 
   _armStallWatch() {
@@ -364,9 +322,5 @@ export class LoadDirector {
       clearTimeout(this._stallTimer)
       this._stallTimer = null
     }
-  }
-
-  dispose() {
-    this._clearStallWatch()
   }
 }

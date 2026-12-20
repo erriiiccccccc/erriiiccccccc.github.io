@@ -38,6 +38,7 @@ export class ShootingStars {
   constructor() {
     this.group       = new THREE.Group()
     this._meteors    = []
+    this._glints     = []
     this._queue      = []                    // a shower's meteors, waiting their turn
     this._nextMeteor = rand(3, 7)
     this._nextGlint  = rand(1, 3)
@@ -194,7 +195,7 @@ export class ShootingStars {
       flicker: rand(18, 30),
     }
     g.slot = this._slot(g)
-    if (g.slot >= 0) (this._glints ||= []).push(g)
+    if (g.slot >= 0) this._glints.push(g)
   }
 
   update(dt, camera) {
@@ -238,7 +239,7 @@ export class ShootingStars {
     }
 
     const glints = this._glints
-    if (glints) for (let i = glints.length - 1; i >= 0; i--) {
+    for (let i = glints.length - 1; i >= 0; i--) {
       const g = glints[i]
       g.age += dt
       const t = g.age / g.life

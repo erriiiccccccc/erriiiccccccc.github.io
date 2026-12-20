@@ -2,8 +2,6 @@ import * as THREE from 'three'
 
 // ── motionType: 0=fall  1=swirl  2=sweep  3=fountain ─────────────────────────
 // ── shapeType:  0=circle  1=oval  2=disc  3=rect ─────────────────────────────
-// Rename mountain_island → sakura_island and lava_island → manhattan_island
-// in both CONFIGS and content.js once the new GLB nodes are named.
 const CONFIGS = {
   arctic_island: {
     count: 35, color: [0.82, 0.92, 1.00], pixelSize: 2.5,
@@ -173,8 +171,6 @@ const FRAG = /* glsl */ `
     gl_FragColor = vec4(uColor, alpha * vAlpha);
   }
 `
-
-const _tmpCenter = new THREE.Vector3()
 
 // ── IslandParticles ───────────────────────────────────────────────────────────
 // Add this group to planetGroup (not scene) so particles rotate with the island.

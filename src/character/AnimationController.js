@@ -21,7 +21,7 @@ const FADE = {
   WALK_TO_IDLE:       0.30,
   WALK_TO_RUN:        0.20,
   RUN_TO_WALK:        0.25,
-  RUN_TO_IDLE:        0.10,  // short — runtostop bridge handles the visual
+  RUN_TO_IDLE:        0.10,
   IDLE_TO_RUN:        0.22,
 
   // Jump departures — crisp
@@ -61,7 +61,7 @@ export class AnimationController {
     this._state  = ANIM_STATE.IDLE
     this._action = null   // currently active AnimationAction
 
-    // Pending 'finished' listener for one-shot chains (walkstart, runtostop, emotes)
+    // Pending 'finished' listener for a one-shot emote
     // Stored so we can cleanly remove it if something interrupts mid-play
     this._finishCb = null
 
@@ -72,76 +72,12 @@ export class AnimationController {
     // occasionally while standing still on the globe. Suppressed in the explore
     // view via `emotesEnabled` so the inspected character just stands calmly.
     this._emotes = []
+    this._named  = {}     // the same clips by name, cut to the gesture (see loadGlbClips)
     this.emotesEnabled = true
 
-    this._anims = {
-      idle:        null,   // breathingidle.fbx   — loop
-      walk:        null,   // walking.fbx          — loop
-      run:         null,   // running.fbx          — loop
-      jump:        null,   // idlejump.fbx         — once
-      walkJump:    null,   // walkingjump.fbx      — once
-      runJump:     null,   // runningjump.fbx      — once
-      walkStart:   null,   // walkstart.fbx        — once, bridge into walk
-      runToStop:   null,   // runtostop.fbx        — once, bridge into idle
-      lookAround:  null,   // lookingaround.fbx    — once, idle emote
-      lookAround2: null,   // lookingaround2.fbx   — once, idle emote
-      wave:        null,   // wave.fbx             — once, idle emote
-    }
-  }
-
-  get state()      { return this._state }
-  get isAirborne() { return AIRBORNE.has(this._state) }
-  get isReady()    { return this.ready }
-
-  // ─── Load ──────────────────────────────────────────────────────────────────
-  async load(root, fbxLoader, basePath, { skipAnims = false } = {}) {
-    this.mixer = new THREE.AnimationMixer(root)
-
-    // Static-model test mode: skip FBX clips entirely (e.g. when the model's
-    // skeleton doesn't match the Mixamo animation rig). Model shows in its bind
-    // pose and bone-driven features like About head-tracking still work.
-    if (skipAnims) {
-      this._state = ANIM_STATE.IDLE
-      this.ready  = true
-      return
-    }
-
-    const loadFBX = p => new Promise((res, rej) => fbxLoader.load(p, res, undefined, rej))
-
-    const files = [
-      ['breathingidle.fbx',  'idle'],
-      ['walking.fbx',        'walk'],
-      ['running.fbx',        'run'],
-      ['idlejump.fbx',       'jump'],
-      ['walkingjump.fbx',    'walkJump'],
-      ['runningjump.fbx',    'runJump'],
-      ['walkstart.fbx',      'walkStart'],
-      ['runtostop.fbx',      'runToStop'],
-      ['lookingaround.fbx',  'lookAround'],
-      ['lookingaround2.fbx', 'lookAround2'],
-      ['wave.fbx',           'wave'],
-    ]
-
-    await Promise.allSettled(
-      files.map(([file, key]) =>
-        loadFBX(basePath + file)
-          .then(fbx => {
-            this._stripRootMotion(fbx.animations)
-            this._anims[key] = this.mixer.clipAction(fbx.animations[0])
-          })
-          .catch(err => console.warn(`[AnimCtrl] ${file} failed:`, err))
-      )
-    )
-
-    // Boot straight into idle — no fade, it's the first frame
-    if (this._anims.idle) {
-      this._anims.idle.setLoop(THREE.LoopRepeat)
-      this._anims.idle.play()
-      this._action = this._anims.idle
-    }
-
-    this._state = ANIM_STATE.IDLE
-    this.ready  = true
+    // Eric's rig has walk and run clips; idle is his bind pose held still. There are no jump clips
+    // yet, so a jump keeps whatever was playing (the state machine no-ops on a missing action).
+    this._anims = { idle: null, walk: null, run: null, jump: null, walkJump: null, runJump: null }
   }
 
   // ─── Load from pre-parsed GLB clips (Tripo rig) ──────────────────────────────
@@ -173,7 +109,6 @@ export class AnimationController {
     // The same clips by name, for the About screen's emote buttons. Each of Eric's clips opens with a
     // few seconds of standing still before the gesture, which is right for an idle variation and
     // wrong for a button, so a named emote is the stretch of the clip where the gesture is.
-    this._named = {}
     for (const [name, e] of Object.entries(clips.named || {})) {
       if (!e?.clip) continue
       const cut = THREE.AnimationUtils.subclip(e.clip, name, Math.round(e.from * 30), Math.round(e.to * 30), 30)
@@ -291,39 +226,9 @@ export class AnimationController {
     this._crossFadeLoop(this._anims[to], dur)
   }
 
-  // Ground state transitions — uses bridge animations where available.
   _transitionGround(from, to) {
     this._clearFinishCb()
-
-    // RUN → IDLE: play runToStop once, then loop idle
-    if (from === ANIM_STATE.RUN && to === ANIM_STATE.IDLE && this._anims.runToStop) {
-      this._playOnceThenLoop(
-        this._anims.runToStop, this._anims.idle,
-        fadeDur(from, to), 0.20
-      )
-      return
-    }
-
-    // Everything else: direct crossfade
     this._crossFadeLoop(this._anims[to], fadeDur(from, to))
-  }
-
-  // Play a one-shot action, then automatically crossfade into a looping action
-  // when the one-shot finishes. If something else interrupts before finish,
-  // the _action guard in the callback prevents the loop from overriding it.
-  _playOnceThenLoop(onceAction, loopAction, onceDur, loopDur) {
-    const capturedOnce = onceAction
-    this._crossFadeOnce(onceAction, onceDur, 1.0)
-
-    this._finishCb = (e) => {
-      if (e.action !== capturedOnce) return
-      this._clearFinishCb()
-      // Only loop if this one-shot is still what's playing (wasn't interrupted)
-      if (this._action === capturedOnce) {
-        this._crossFadeLoop(loopAction, loopDur)
-      }
-    }
-    this.mixer.addEventListener('finished', this._finishCb)
   }
 
   /**
@@ -332,7 +237,7 @@ export class AnimationController {
    * @returns {number} how long it runs in seconds, or 0 if it can't play right now
    */
   playEmote(name) {
-    const action = this._named?.[name]
+    const action = this._named[name]
     if (!this.ready || !action) return 0
     if (this._state !== ANIM_STATE.IDLE && this._state !== ANIM_STATE.EMOTE) return 0
     this._clearFinishCb()
@@ -342,9 +247,8 @@ export class AnimationController {
 
   // Pick a random idle emote and play it once, then return to idle.
   _playEmote() {
-    const pool = this._emotes.filter(Boolean)
-    if (!pool.length) return
-    this._runEmote(pool[Math.floor(Math.random() * pool.length)])
+    const pool = this._emotes
+    if (pool.length) this._runEmote(pool[Math.floor(Math.random() * pool.length)])
   }
 
   _runEmote(emoteAction) {

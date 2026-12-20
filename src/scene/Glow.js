@@ -179,11 +179,4 @@ export class Glow {
     this._pass(this._final, null)
     r.autoClear = autoClear
   }
-
-  dispose() {
-    this._frame?.dispose()
-    for (const t of [...this._down, ...this._up]) t.dispose()
-    for (const m of [this._prefilter, this._downMat, this._upMat, this._final]) m.dispose()
-    this._quad.geometry.dispose()
-  }
 }

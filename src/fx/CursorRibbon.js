@@ -5,13 +5,14 @@
 // still fading: a still pointer costs nothing. No ribbon on touch screens (there is no pointer to
 // follow) or with reduced motion.
 
+import { calm } from '../ui/util.js'
+
 const LIFE = 0.55          // seconds a point of the trail lasts
 const MAX_DPR = 1.5
 
 export class CursorRibbon {
   /** @param {HTMLElement} host the overlay to draw over; the canvas becomes its first child */
   constructor(host) {
-    this._host = host
     this._pts = []           // { x, y, t }
     this._raf = 0
     this._on = false
@@ -70,8 +71,7 @@ export class CursorRibbon {
   /** Start following the pointer (the About screen opened). */
   start() {
     if (this._on) return
-    const calm = document.body.classList.contains('reduced-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (calm || window.matchMedia?.('(hover: none)').matches) return
+    if (calm() || window.matchMedia?.('(hover: none)').matches) return
     this._on = true
     window.addEventListener('pointermove', this._move, { passive: true })
   }

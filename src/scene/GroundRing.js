@@ -31,13 +31,12 @@ export class GroundRing {
     this.group = new THREE.Group()
     this._t = 0
     this._lit = 0
-    this._geo = new THREE.PlaneGeometry(0.28, 0.085)
-    this._mats = []
+    const dash = new THREE.PlaneGeometry(0.28, 0.085)
     this._dashes = []
     for (let i = 0; i < dashes; i++) {
       const a = (i / dashes) * Math.PI * 2
       const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false })
-      const d = new THREE.Mesh(this._geo, m)
+      const d = new THREE.Mesh(dash, m)
       d.rotation.set(-Math.PI / 2, 0, -a)
       d.position.set(Math.cos(a) * radius, 0.06, Math.sin(a) * radius)
       d.renderOrder = 2
@@ -45,7 +44,6 @@ export class GroundRing {
       const g = new THREE.Sprite(gm)
       g.position.copy(d.position)
       g.scale.setScalar(0.9)
-      this._mats.push(m, gm)
       this.group.add(d, g)
       this._dashes.push({ d, g, a })
     }
@@ -82,11 +80,5 @@ export class GroundRing {
       d.position.y = h + 0.06
       g.position.y = h + 0.12
     }
-  }
-
-  dispose() {
-    this._geo.dispose()
-    for (const m of this._mats) m.dispose()
-    this.group.removeFromParent()
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { spherePoint } from './shapes.js'
 
 // Occasional sky traffic: every ~12-28s one craft (UFO, rocket, or satellite)
 // cruises across the sky along a gentle Bezier arc, then despawns. Suppressed
@@ -138,13 +139,6 @@ const BUILDERS = { ufo: buildUFO, rocket: buildRocket, satellite: buildSatellite
 // ── flight path ─────────────────────────────────────────────────────────────
 
 const _v = new THREE.Vector3()
-function spherePoint(r, theta, phi, out) {
-  return out.set(
-    r * Math.sin(phi) * Math.cos(theta),
-    r * Math.cos(phi),
-    r * Math.sin(phi) * Math.sin(theta)
-  )
-}
 
 export class Flyers {
   constructor() {

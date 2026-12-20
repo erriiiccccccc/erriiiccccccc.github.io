@@ -55,10 +55,6 @@ class AudioEngine {
     return this.ctx
   }
 
-  get supported() {
-    return !!(window.AudioContext || window.webkitAudioContext)
-  }
-
   get soundOn() { return this._on }
 
   /** Wired to Options → Sound. Turning it off cuts whatever is playing. */

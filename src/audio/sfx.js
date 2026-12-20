@@ -48,6 +48,10 @@ class Sfx {
     this.volume   = 0.7
     this._duck    = -1         // last ambience target, so we only ramp on change
     this._last    = new Map()  // per-sound throttle
+    this._started = false      // the context is running and the fade-in has begun
+    this._foot    = false      // which foot stepped last
+    /** Called once, the moment sound actually starts (main.js times the loading pops off it). */
+    this.onStart  = null
   }
 
   // ── Setup ─────────────────────────────────────────────────────────────────
@@ -61,7 +65,7 @@ class Sfx {
     const ctx = audio.ensure()
     if (!ctx) return
     if (!this.ctx) {
-      this.attach(ctx, audio.master)
+      this._attach(ctx)
       this._startAmbience()
       const started = () => {
         if (this._started || ctx.state !== 'running') return
@@ -81,12 +85,12 @@ class Sfx {
     }
   }
 
-  /** Wire the buses onto a context. Exposed so a test can use an OfflineAudioContext. */
-  attach(ctx, destination) {
+  /** Wire the effects' buses onto the shared context, into the Jukebox's master (the Volume). */
+  _attach(ctx) {
     this.ctx = ctx
     this.out = ctx.createGain()
-    this.out.gain.value = this._offline ? 1 : 0.0001   // unlock() fades it in once sound starts
-    this.out.connect(destination)
+    this.out.gain.value = 0.0001   // unlock() fades it in once sound starts
+    this.out.connect(audio.master)
 
     // One small room every effect sits in, so they read as one family.
     this.verbIn  = ctx.createGain()
@@ -106,21 +110,17 @@ class Sfx {
     this.setVolume(this.volume)
   }
 
-  /** 0 to 1. Scales everything, the Jukebox included (it shares the master). */
+  /** 0 to 1. Scales everything, the Jukebox included: it's the shared master's level. */
   setVolume(v) {
     this.volume = Math.max(0, Math.min(1, v))
-    if (!this.ctx) return
-    const g = this.ctx === audio.ctx ? audio.master.gain : this.out.gain
-    const target = this.ctx === audio.ctx ? 0.9 * this.volume : this.volume
-    g.setTargetAtTime(target, this.ctx.currentTime, 0.03)
+    if (this.ctx) audio.master.gain.setTargetAtTime(0.9 * this.volume, this.ctx.currentTime, 0.03)
   }
 
   get live() {
     return !!this.ctx && audio.soundOn && this.ctx.state === 'running'
   }
 
-  // Offline contexts (the loudness test) are always "live".
-  _ok() { return this.ctx && (this._offline || this.live) }
+  _ok() { return this.live }
 
   /** Drop a sound if the same one fired less than `ms` ago. */
   _throttle(key, ms) {
@@ -540,7 +540,7 @@ class Sfx {
 
   /** Background tab: park the context; back again: wake it if Sound is on. */
   setHidden(hidden) {
-    if (!this.ctx || this._offline) return
+    if (!this.ctx) return
     if (hidden) { if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {}) }
     else if (audio.soundOn && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
   }

@@ -27,12 +27,10 @@ function makeGlowTexture(inner = 'rgba(255,250,210,1)', outer = 'rgba(255,180,80
 export class Sun {
   constructor() {
     this.group = new THREE.Group()
-    this._pos  = SUN_POS.clone()
-    this._t    = 0
 
     // Pulsing wrapper so the breathing scale never fights the face's local layout
     this._core = new THREE.Group()
-    this._core.position.copy(this._pos)
+    this._core.position.copy(SUN_POS)
     this.group.add(this._core)
 
     // ── Glow sprites (camera-facing bloom) ──────────────────────────────────
@@ -93,7 +91,6 @@ export class Sun {
 
   update(dt, time, reducedMotion = false) {
     if (reducedMotion) return
-    this._t = time
     // Slow breathing pulse on the whole sun
     const pulse = 1 + Math.sin(time * 0.6) * 0.035
     this._core.scale.setScalar(pulse)

@@ -3,7 +3,6 @@ import * as THREE from 'three'
 export class Lighting {
   constructor() {
     this.sceneGroup = new THREE.Group()
-    this.sunGroup   = new THREE.Group() // kept so main.js ref doesn't break
 
     // Warm lavender-cream ambient — cozy storybook twilight when no island is active
     const ambient = new THREE.AmbientLight(0xE8D8E8, 0.75)

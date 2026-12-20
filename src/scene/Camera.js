@@ -36,6 +36,14 @@ function smoothUnit(t) {
   return x * x * (3 - 2 * x)
 }
 
+/** The short way round from angle `from` to angle `to`, in [-π, π]. */
+function turnTo(from, to) {
+  let d = (to - from) % (Math.PI * 2)
+  if (d > Math.PI) d -= Math.PI * 2
+  else if (d < -Math.PI) d += Math.PI * 2
+  return d
+}
+
 export class Camera {
   constructor(aspect) {
     this.camera = new THREE.PerspectiveCamera(ORBIT_FOV, aspect, 0.1, 2000)
@@ -113,7 +121,6 @@ export class Camera {
     this._introKBlend = 0
     /** Seconds since the camera arrival began — drives the soft launch ramp. */
     this._introElapsed = 0
-    this.characterRevealReady = false
   }
 
   resize(aspect) {
@@ -141,20 +148,16 @@ export class Camera {
   // frame for { pos, look, fov } in world space, so a shot pinned to the
   // planet holds still while the planet turns under a walking character.
 
-  get inShot() { return !!this._shot }
   // A shot may carry its own `up` (world space): a prop standing on the curve
   // of the planet isn't level with the world, so the camera rolls to match it.
 
-  /** Glide from wherever the camera is to the shot. */
+  /** Glide from wherever the camera is (the orbit, or another shot) to the shot. */
   setShot(getShot, dur = 0.9) {
     this._shot = {
       getShot, phase: 'in', t: 0, dur: Math.max(0.01, dur),
       fromP: this.camera.position.clone(), fromL: this._lookNow.clone(), fromF: this.camera.fov, fromU: this.camera.up.clone(),
     }
   }
-
-  /** Swap to another shot (e.g. the studio), gliding from the current view. */
-  changeShot(getShot, dur = 0.6) { this.setShot(getShot, dur) }
 
   /** Glide back to the orbit behind the character. */
   clearShot(dur = 0.7) {
@@ -173,32 +176,26 @@ export class Camera {
     this._pivotSmooth.set(0, 0, 0)
     this._introKBlend = 0
     this._introElapsed = 0
-    this.characterRevealReady = false
   }
 
-  // charY = actual world-space Y of character (feet), passed from main.js
-  update(dt, _R, charY, _b, _c, _pg, heading = 0, moving = false) {
+  /**
+   * @param {number}  dt
+   * @param {number}  charY    world-space Y of the character's feet
+   * @param {number}  heading  the way the character faces, radians
+   * @param {boolean} moving
+   */
+  update(dt, charY, heading = 0, moving = false) {
     // ── Snap yaw back behind character while moving ──────────────────────────
     if (moving && !this._rmbDown) {
       this._snapTimer += dt
       if (this._snapTimer > 0.3) {
-        // Shortest-path interpolation back to heading
-        let diff = heading - this._yawTarget
-        // wrap to [-π, π]
-        while (diff >  Math.PI) diff -= Math.PI * 2
-        while (diff < -Math.PI) diff += Math.PI * 2
-        this._yawTarget   += diff * (1 - Math.exp(-4 * dt))
+        this._yawTarget   += turnTo(this._yawTarget, heading) * (1 - Math.exp(-4 * dt))
         this._pitchTarget += (PITCH_DEF - this._pitchTarget) * (1 - Math.exp(-3 * dt))
       }
-    } else {
-      if (!moving) this._snapTimer = 0
-      // While not moving, yaw target drifts to match heading so snap starts from correct angle
-      if (!this._rmbDown && !moving) {
-        let diff = heading - this._yawTarget
-        while (diff >  Math.PI) diff -= Math.PI * 2
-        while (diff < -Math.PI) diff += Math.PI * 2
-        this._yawTarget += diff * (1 - Math.exp(-2 * dt))
-      }
+    } else if (!moving) {
+      this._snapTimer = 0
+      // Standing still: the yaw target drifts to the heading, so the snap starts from the right angle
+      if (!this._rmbDown) this._yawTarget += turnTo(this._yawTarget, heading) * (1 - Math.exp(-2 * dt))
     }
 
     // ── Smooth all values ────────────────────────────────────────────────────
@@ -268,20 +265,14 @@ export class Camera {
       }
       // keep the orbit's own smoothing settled so the hand-back is seamless
       this._pivotSmooth.copy(this._pivot)
-      this.characterRevealReady = this._introKBlend > 0
       return
     }
 
-    // ── Smooth pivot follow ─
-    const pf = 1 - Math.exp(-kOrbit * dt)
-    this._pivotSmooth.lerp(this._pivot, pf)
-
-    // ── Apply ────────────────────────────────────────────────────────────────
-    const cf = 1 - Math.exp(-kOrbit * dt)
-    this.camera.position.lerp(this._camPos, cf)
+    // ── Follow: the look pivot and the camera ease toward their targets at the same rate ──
+    const f = 1 - Math.exp(-kOrbit * dt)
+    this._pivotSmooth.lerp(this._pivot, f)
+    this.camera.position.lerp(this._camPos, f)
     this.camera.lookAt(this._pivotSmooth)
     this._lookNow.copy(this._pivotSmooth)
-
-    this.characterRevealReady = this._introKBlend > 0
   }
 }

@@ -1,3 +1,5 @@
+import { IS_TOUCH } from '../ui/util.js'
+
 /**
  * Device tier + quality presets for DPR, shadows, AA, sky, and particles.
  */
@@ -12,14 +14,13 @@ function detectDeviceTier() {
   const mem = navigator.deviceMemory // GB, Chrome/Edge
   const cores = navigator.hardwareConcurrency || 4
   const dpr = window.devicePixelRatio || 1
-  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0
   const saveData = navigator.connection?.saveData === true
   const slowNet = /2g|slow-2g/i.test(navigator.connection?.effectiveType || '')
 
   if (saveData || slowNet) return 'low'
   if (mem != null && mem <= 4) return 'low'
-  if (isTouch && (mem == null || mem <= 6) && cores <= 4) return 'low'
-  if (dpr >= 2.5 && isTouch) return 'mid'
+  if (IS_TOUCH && (mem == null || mem <= 6) && cores <= 4) return 'low'
+  if (dpr >= 2.5 && IS_TOUCH) return 'mid'
   if (cores >= 8 && (mem == null || mem >= 8)) return 'high'
   return 'mid'
 }
@@ -73,7 +74,7 @@ export function resolveQuality(preset, opts = {}) {
         particleScale: 0.4,
         adaptiveDpr: true,
         glassBlur: 0,
-      glow: false,
+        glow: false,
       })
     } else if (tier === 'high') {
       s = baseSettings({

@@ -43,12 +43,10 @@ export class Gramophone {
   constructor(zoneRadius = 3.3, size = 1) {
     this.group = new THREE.Group()
     this.group.name = 'jukebox'
-    this.zoneRadius = zoneRadius
     this._t = 0
     this._lit = 0
     this._noteClock = 0
-    this._mats = []
-    this._geos = []
+    this._swap = null      // a record change in progress (see swapTo)
 
     const add = (parent, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => {
       const o = new THREE.Mesh(geo, m)
@@ -57,15 +55,14 @@ export class Gramophone {
       parent.add(o)
       return o
     }
-    const M = (...a) => { const m = mat(...a); this._mats.push(m); return m }
 
     this._body = new THREE.Group()
     this._body.scale.setScalar(size)
     this.group.add(this._body)
 
-    const wood = M(0x8a5a3a), woodD = M(0x5e3b26), dark = M(0x1f1a26)
-    const brass = M(0xd8a64a, { rough: 0.35, metal: 0.5 })
-    this._inner = M(0xffd27a, { emissive: 0xffb347, intensity: 0.2, side: THREE.DoubleSide, rough: 0.5 })
+    const wood = mat(0x8a5a3a), woodD = mat(0x5e3b26), dark = mat(0x1f1a26)
+    const brass = mat(0xd8a64a, { rough: 0.35, metal: 0.5 })
+    this._inner = mat(0xffd27a, { emissive: 0xffb347, intensity: 0.2, side: THREE.DoubleSide, rough: 0.5 })
 
     // cabinet
     add(this._body, new THREE.BoxGeometry(1.3, 0.9, 1.1), wood, 0, 0.45, 0)
@@ -76,7 +73,6 @@ export class Gramophone {
     this._record = add(this._body, new THREE.CylinderGeometry(0.5, 0.5, 0.04, 24), dark, 0, 0.98, 0.05)
     // the label carries the playing record's sleeve
     this._labelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 })
-    this._mats.push(this._labelMat)
     this._labelTex = new Map()
     add(this._record, new THREE.CylinderGeometry(0.17, 0.17, 0.012, 24), this._labelMat, 0, 0.026, 0)
     // the same label underneath, so the record looks right while it flips over
@@ -103,11 +99,10 @@ export class Gramophone {
     this.group.add(this.ring.group)
 
     // notes in the air
-    this._noteTex = [noteTexture('♪', '#FBBF24'), noteTexture('♫', '#A78BFA'), noteTexture('♩', '#FBBF24'), noteTexture('♬', '#C4B5FD')]
+    const noteTex = [noteTexture('♪', '#FBBF24'), noteTexture('♫', '#A78BFA'), noteTexture('♩', '#FBBF24'), noteTexture('♬', '#C4B5FD')]
     this._notes = []
     for (let i = 0; i < NOTE_POOL; i++) {
-      const m = new THREE.SpriteMaterial({ map: this._noteTex[i % 4], transparent: true, depthWrite: false, opacity: 0 })
-      this._mats.push(m)
+      const m = new THREE.SpriteMaterial({ map: noteTex[i % 4], transparent: true, depthWrite: false, opacity: 0 })
       const s = new THREE.Sprite(m)
       s.visible = false
       this.group.add(s)
@@ -116,8 +111,8 @@ export class Gramophone {
     this._v = new THREE.Vector3()
   }
 
-  /** A sleeve's texture, shared by the label and anything carrying a record. */
-  coverTexture(key) {
+  /** A sleeve's texture, made once per sleeve. */
+  _coverTexture(key) {
     const k = cleanCover(key)
     if (!this._labelTex.has(k)) {
       const t = new THREE.CanvasTexture(coverCanvas(k, 256))
@@ -128,10 +123,7 @@ export class Gramophone {
   }
 
   /** Put a sleeve on the platter record's label. */
-  setCover(key) { this._labelMat.map = this.coverTexture(key); this._labelMat.needsUpdate = true }
-
-  /** Hide the platter record, or show it. */
-  showRecord(on) { this._record.visible = !!on }
+  setCover(key) { this._labelMat.map = this._coverTexture(key); this._labelMat.needsUpdate = true }
 
   /**
    * Change the record: it lifts a little off the platter, flips over like
@@ -178,12 +170,6 @@ export class Gramophone {
       box.union(b.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)))
     })
     return (this._bounds = box)
-  }
-
-  /** Where a record lands on the platter, in world space. */
-  platterWorld(target = new THREE.Vector3()) {
-    this._record.updateWorldMatrix(true, false)
-    return target.setFromMatrixPosition(this._record.matrixWorld).add(new THREE.Vector3(0, 0, 0))
   }
 
   /**
@@ -247,13 +233,4 @@ export class Gramophone {
     n.s.scale.setScalar(0.01)
   }
 
-  dispose() {
-    this.group.traverse(o => { if (o.isMesh && !this._geos.includes(o.geometry)) o.geometry.dispose() })
-    for (const g of this._geos) g.dispose()
-    for (const m of this._mats) m.dispose()
-    for (const t of this._noteTex) t.dispose()
-    for (const t of this._labelTex.values()) t.dispose()
-    this.ring.dispose()
-    this.group.removeFromParent()
-  }
 }

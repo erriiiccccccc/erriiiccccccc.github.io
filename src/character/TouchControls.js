@@ -71,7 +71,7 @@ export class TouchControls {
     document.addEventListener('touchstart', e => {
       for (const t of e.changedTouches) {
         if (this._joyTouchId !== null) continue
-        if (e.target.closest('#touch-btns, #touch-buttons')) continue
+        if (e.target.closest('#touch-btns')) continue
         if (t.clientX > window.innerWidth * 0.52) continue
 
         this._joyTouchId  = t.identifier
@@ -86,7 +86,7 @@ export class TouchControls {
       for (const t of e.changedTouches) {
         if (this._camTouchId !== null) continue
         if (t.identifier === this._joyTouchId) continue
-        if (e.target.closest('#touch-btns, #touch-buttons')) continue
+        if (e.target.closest('#touch-btns')) continue
         if (t.clientX > window.innerWidth * 0.42) {
           this._camTouchId = t.identifier
           this._camLastX   = t.clientX

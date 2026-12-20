@@ -1,13 +1,12 @@
 import * as THREE from 'three'
+import { ROCK_COLORS, lumpGeo, speckle } from './shapes.js'
 
 // ─── Space junk for the loading screen ───────────────────────────────────────
 //
-// Cheap, fully procedural things to fly past on the way in: a satellite, a UFO, a stray little
-// planet, a clump of asteroids. Code only (no assets), so they cost nothing to load. Styles mirror
+// Cheap, fully procedural things to fly past on the way in: a satellite, a stray little planet, a
+// clump of asteroids. Code only (no assets), so they cost nothing to load. Styles mirror
 // the in-game decor (CelestialBodies / Asteroids) so they read as the same universe.
-// LoaderApproach places them along the camera's path; each builder returns { obj, radius }.
-
-const ROCK_COLORS = [0x6E6258, 0x7A6A5C, 0x5C5650, 0x83705F]
+// LoaderApproach places them along the camera's path; each builder returns { obj }.
 
 // A few "stray world" palettes [base, dark] — red (matches the in-game accent
 // world), sandy, icy, grey — picked at random so no two drift-bys look alike.
@@ -20,31 +19,7 @@ const WORLD_PALETTES = [
 
 const pick = (arr) => arr[(Math.random() * arr.length) | 0]
 
-// Random darker facets → speckled, cratered look (from CelestialBodies).
-function speckle(geo, base, dark, amount = 0.24) {
-  const pos = geo.attributes.position
-  const colors = new Float32Array(pos.count * 3)
-  const b = new THREE.Color(base), d = new THREE.Color(dark), c = new THREE.Color()
-  for (let i = 0; i < pos.count; i++) {
-    c.copy(Math.random() < amount ? d : b)
-    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-}
-
-// Jitter an icosahedron into an irregular lump (from Asteroids).
-function lumpGeo(radius) {
-  const geo = new THREE.IcosahedronGeometry(radius, 0)
-  const pos = geo.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const f = 0.7 + Math.random() * 0.6
-    pos.setXYZ(i, pos.getX(i) * f, pos.getY(i) * f, pos.getZ(i) * f)
-  }
-  geo.computeVertexNormals()
-  return geo
-}
-
-// ── Builders: each returns { obj, radius } ──
+// ── Builders: each returns { obj } ──
 export function buildSatellite() {
   const g = new THREE.Group()
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -68,35 +43,7 @@ export function buildSatellite() {
   dish.rotation.x = Math.PI / 2
   dish.position.z = 1.5
   g.add(dish)
-  return { obj: g, radius: 3.6 }
-}
-
-export function buildUFO() {
-  const g = new THREE.Group()
-  const hullMat = new THREE.MeshStandardMaterial({
-    color: 0x9AA3B2, flatShading: true, roughness: 0.45, metalness: 0.45,
-    emissive: 0x14171F, emissiveIntensity: 0.6,
-  })
-  const saucer = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 12), hullMat)
-  saucer.scale.set(1, 0.34, 1)
-  g.add(saucer)
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(1.25, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({
-      color: 0x7CF5D0, flatShading: true, transparent: true, opacity: 0.82,
-      emissive: 0x1B5A4A, emissiveIntensity: 1.0,
-    })
-  )
-  dome.position.y = 0.45
-  g.add(dome)
-  const lightMat = new THREE.MeshBasicMaterial({ color: 0xFFD36B })
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2
-    const l = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lightMat)
-    l.position.set(Math.cos(a) * 1.85, -0.32, Math.sin(a) * 1.85)
-    g.add(l)
-  }
-  return { obj: g, radius: 2.9 }
+  return { obj: g }
 }
 
 export function buildStrayWorld() {
@@ -108,7 +55,7 @@ export function buildStrayWorld() {
     vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0,
     emissive: 0x180A04, emissiveIntensity: 0.45,
   }))
-  return { obj: mesh, radius }
+  return { obj: mesh }
 }
 
 export function buildAsteroidCluster() {
@@ -123,5 +70,5 @@ export function buildAsteroidCluster() {
     m.position.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 7)
     g.add(m)
   }
-  return { obj: g, radius: 5.5 }
+  return { obj: g }
 }

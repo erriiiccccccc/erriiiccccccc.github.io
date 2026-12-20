@@ -70,7 +70,6 @@ export class DoodleBoard {
 
     const wood = mat(0x9b6b43), woodDark = mat(0x6d4a2f)
     const frame = mat(0xc9ced6, { rough: 0.35, metal: 0.3 }), backing = mat(0xe9ebee)
-    this._mats = [wood, woodDark, frame, backing]
     const add = (parent, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => {
       const o = new THREE.Mesh(geo, m)
       o.position.set(x, y, z); o.rotation.set(rx, ry, rz)
@@ -129,7 +128,6 @@ export class DoodleBoard {
     // markers on the tray, one per colour; the one in your hand lifts a little
     this._pens = MARKERS.map((c, i) => {
       const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, flatShading: true })
-      this._mats.push(m)
       const pen = add(panel, new THREE.CylinderGeometry(0.035, 0.035, 0.3, 6), m, -0.9 + i * 0.19, -BH / 2 - 0.07, 0.1, 0, 0, Math.PI / 2)
       pen.castShadow = false
       return pen
@@ -138,7 +136,6 @@ export class DoodleBoard {
     // the eraser, resting on the tray until it's time to wipe
     this._eraser = new THREE.Group()
     const felt = mat(0x3a3a46), grip = mat(0x1e88e5)
-    this._mats.push(felt, grip)
     add(this._eraser, new THREE.BoxGeometry(0.32, 0.12, 0.06), felt, 0, 0, 0)
     add(this._eraser, new THREE.BoxGeometry(0.3, 0.1, 0.08), grip, 0, 0, 0.06)
     this._rest = new THREE.Vector3(0.55, -BH / 2 - 0.04, 0.1)
@@ -358,14 +355,5 @@ export class DoodleBoard {
       this._eraser.position.copy(this._rest)
     }
     this._paint()
-  }
-
-  dispose() {
-    this.group.traverse(o => { if (o.isMesh) o.geometry.dispose() })
-    for (const m of this._mats) m.dispose()
-    this._faceMat.dispose()
-    this._tex.dispose()
-    this.ring.dispose()
-    this.group.removeFromParent()
   }
 }

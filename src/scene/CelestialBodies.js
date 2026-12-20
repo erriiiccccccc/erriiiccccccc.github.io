@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { speckle } from './shapes.js'
 
 // Distant low-poly worlds hanging in deep space: a banded ringed gas giant, a
 // small cratered moon, and a warm accent world. Each slowly spins on a tilted
@@ -18,18 +19,6 @@ function bandColors(geo, stops) {
     let chosen = stops[0][1]
     for (const [edge, hex] of stops) { if (t >= edge) chosen = hex }
     c.set(chosen)
-    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-}
-
-// Random darker facets → cratered look, no extra geometry needed.
-function speckle(geo, base, dark, amount = 0.25) {
-  const pos = geo.attributes.position
-  const colors = new Float32Array(pos.count * 3)
-  const b = new THREE.Color(base), d = new THREE.Color(dark), c = new THREE.Color()
-  for (let i = 0; i < pos.count; i++) {
-    c.copy(Math.random() < amount ? d : b)
     colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))

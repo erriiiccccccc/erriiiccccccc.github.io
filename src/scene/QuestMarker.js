@@ -168,12 +168,4 @@ export class QuestMarker {
     this._halo.material.opacity = (0.30 + this._near * 0.45 + pulse * 0.14) * quiet
     this._halo.scale.setScalar((2.8 + this._near * 1.0 + pulse * 0.3) * quiet)
   }
-
-  dispose() {
-    this.group.removeFromParent()
-    this.anchor.removeFromParent()
-    this._arrow.geometry.dispose()
-    this._mat.dispose()
-    this._halo.material.dispose()
-  }
 }

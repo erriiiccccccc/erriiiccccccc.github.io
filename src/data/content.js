@@ -12,18 +12,6 @@ export const ISLANDS = {
     name: 'Meadow Island',
     section: 'About Me',
     color: '#4CAF50',
-    html: `
-      <p>Hey, I'm <strong>Eric Ng Min Chern</strong>. I'm an AI Audit Technology Analyst at Barclays
-      in London, with a First in Computer Science from the University of Edinburgh. Originally from Malaysia.</p>
-      <p>Before that I interned at Barclays and BlackRock, built real products for real businesses,
-      and I love making things that are useful, interactive, or just a bit unexpected.</p>
-      <div class="tag-row">
-        <span class="tag">AI Audit @ Barclays</span>
-        <span class="tag">CS First @ Edinburgh</span>
-        <span class="tag">Full-Stack Dev</span>
-        <span class="tag">London</span>
-      </div>
-    `,
   },
 
   arctic_island: {
@@ -88,10 +76,9 @@ export const ISLANDS = {
 const _panelCache = new Map()
 
 function htmlToBody(island) {
-  const html = typeof island.html === 'function' ? island.html() : (island.html || '')
   const wrap = document.createElement('div')
   wrap.className = 'wp-body'
-  wrap.innerHTML = html
+  wrap.innerHTML = island.html || ''
   return wrap
 }
 
@@ -114,10 +101,7 @@ export function takePanelBody(key, island) {
 
 /** Idle after reveal: pre-parse every world panel once. */
 export function prebuildIslandPanels() {
-  for (const [key, island] of Object.entries(ISLANDS)) {
-    if (key === 'meadow_island') continue
-    ensurePanelCached(key, island)
-  }
+  for (const [key, island] of Object.entries(ISLANDS)) ensurePanelCached(key, island)
   warmPanelImages()
   // (the Pirate globe is prepared by main.js, at a quiet moment after this)
 }

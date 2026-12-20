@@ -191,8 +191,6 @@ export class LoaderApproach {
     } catch { /* no picture: the trip still runs, and the real planet appears when it's ready */ }
   }
 
-  get parked() { return this._parked }
-
   /** Runs `cb` on the first frame the camera is at the end of the trip (now, if it already is). */
   whenParked(cb) {
     if (this._parked || this.reducedMotion) { cb(); return }

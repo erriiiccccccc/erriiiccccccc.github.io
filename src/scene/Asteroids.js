@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ROCK_COLORS, lumpGeo, spherePoint } from './shapes.js'
 
 // A handful of tiny tumbling low-poly rocks drifting through the mid-distance for
 // subtle parallax life. Each drifts slowly; when it strays past the shell it wraps
@@ -8,30 +9,10 @@ const COUNT     = 11
 const SHELL_MIN = 70
 const SHELL_MAX = 110
 
-// Jitter an icosahedron's vertices into an irregular lump.
-function lumpGeo(radius) {
-  const geo = new THREE.IcosahedronGeometry(radius, 0)
-  const pos = geo.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const f = 0.7 + Math.random() * 0.6
-    pos.setXYZ(i, pos.getX(i) * f, pos.getY(i) * f, pos.getZ(i) * f)
-  }
-  geo.computeVertexNormals()
-  return geo
-}
-
 function randomShellPos(out) {
-  const r     = SHELL_MIN + Math.random() * (SHELL_MAX - SHELL_MIN)
-  const theta = Math.random() * Math.PI * 2
-  const phi   = Math.acos(2 * Math.random() - 1)
-  return out.set(
-    r * Math.sin(phi) * Math.cos(theta),
-    r * Math.cos(phi),
-    r * Math.sin(phi) * Math.sin(theta)
-  )
+  const r = SHELL_MIN + Math.random() * (SHELL_MAX - SHELL_MIN)
+  return spherePoint(r, Math.random() * Math.PI * 2, Math.acos(2 * Math.random() - 1), out)
 }
-
-const ROCK_COLORS = [0x6E6258, 0x7A6A5C, 0x5C5650, 0x83705F]
 
 export class Asteroids {
   constructor() {

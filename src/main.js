@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
-import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh'
+import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh'
 import { Starfield } from './scene/Starfield.js'
 import { LoaderApproach, LOADER_EYE, STAND_IN_FOV } from './scene/LoaderApproach.js'
 import { precompile, precompileSliced, drawablesOf, texturesOf, uploadTextures } from './loading/gpuPrep.js'
@@ -24,6 +24,7 @@ import { svgIcon } from './ui/icons.js'
 import { MapOverlay } from './ui/MapOverlay.js'
 import { HelpOverlay } from './ui/HelpOverlay.js'
 import { IntroOverlay } from './ui/IntroOverlay.js'
+import { IS_TOUCH } from './ui/util.js'
 import { SettingsOverlay } from './ui/SettingsOverlay.js'
 import { AboutOverlay } from './ui/AboutOverlay.js'
 import { CloseUp } from './ui/CloseUp.js'
@@ -52,7 +53,6 @@ perfNavBaseline()
 
 // Accelerated mesh raycasts (three-mesh-bvh)
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree
-THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree
 THREE.Mesh.prototype.raycast = acceleratedRaycast
 
 // Titles are Instrument Serif. The stylesheet asks for it with display=optional (never block on a
@@ -146,9 +146,6 @@ scene.add(lighting.sceneGroup)
 // --- UI ---
 const ui = new UI()
 
-// ─── Touch device detection ───────────────────────────────────────────────────
-const IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0
-
 // ─── Teleport system ─────────────────────────────────────────────────────────
 const islandDirs    = {}   // name → THREE.Vector3 in planetGroup-local space (set on GLB load)
 const visitedIslands = new Set()
@@ -158,7 +155,6 @@ let   teleportProgress = 0
 const TELEPORT_DURATION = 1.1   // seconds for full planet slerp
 const _teleStartQ  = new THREE.Quaternion()
 const _teleTargetQ = new THREE.Quaternion()
-const _worldUp     = new THREE.Vector3(0, 1, 0)
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
@@ -171,7 +167,7 @@ function startTeleport(name) {
     ui.closePanel()
   }
   _teleStartQ.copy(planetGroup.quaternion)
-  _teleTargetQ.setFromUnitVectors(islandDirs[name], _worldUp)
+  _teleTargetQ.setFromUnitVectors(islandDirs[name], WORLD_UP)
   isTeleporting    = true
   _teleDest        = name
   sfx.warp()
@@ -442,7 +438,6 @@ const _charMats = []
 const _presFront  = new THREE.Vector3()
 const _presSunPos = new THREE.Vector3()
 const _ZERO_VEC   = new THREE.Vector3(0, 0, 0)
-const _UP_VEC     = new THREE.Vector3(0, 1, 0)
 const _camDir     = new THREE.Vector3()
 const _camRight   = new THREE.Vector3()
 const _sun2Off    = new THREE.Vector3()
@@ -935,24 +930,6 @@ perfMark('world_download_start')
     if (_loaderTriggered) return
     _loaderTriggered = true
 
-    if (import.meta.env.DEV && window.location.search.includes('screenshot')) {
-      modelGroup.visible      = false
-      character.group.visible = false
-      renderer.render(scene, camSystem.camera)
-      requestAnimationFrame(() => {
-        renderer.render(scene, camSystem.camera)
-        const link = document.createElement('a')
-        link.download = 'loading-preview.png'
-        link.href = renderer.domElement.toDataURL('image/png')
-        link.click()
-        document.getElementById('ldr-label').textContent = '✓ SAVED — move to public/ then remove ?screenshot'
-        document.getElementById('ldr-pct').textContent = 'ok'
-        modelGroup.visible      = true
-        character.group.visible = true
-      })
-      return
-    }
-
     loadDirector?.markSceneBuilt()
     loadDirector?.flush?.()
     await yieldToMain()
@@ -975,7 +952,6 @@ perfMark('world_download_start')
 
     _pendingMeaningfulFrame = true
     triggerArrival(model)
-    // BVH for non-terrain meshes waits until after the intro zoom (see animate)
   } catch (err) {
     console.error('GLB load error:', err)
     loadDirector?.fail('Could not load the world. Check your connection, then retry.')
@@ -1019,7 +995,7 @@ function sampleSurfaceHeight() {
 }
 
 // ─── Island state ────────────────────────────────────────────────────────────
-const islandObjects = {}  // name → Object3D  (used for future dot-product if needed)
+const islandObjects = {}  // name → its Object3D in the world (the first node with that name)
 const islandMeshes  = {}  // name → [Mesh, ...]
 const meshToIsland  = new Map()  // Mesh → islandName (built after GLB spatial pass)
 
@@ -1524,7 +1500,7 @@ function exitCloseUp() {
 closeUp.onExit = exitCloseUp
 closeUp.onStudio = (open) => {
   closeUpWhich = open ? 'studio' : 'jukebox'
-  camSystem.changeShot(() => closeUpShot(closeUpWhich), reducedMotion ? 0.01 : 0.6)
+  camSystem.setShot(() => closeUpShot(closeUpWhich), reducedMotion ? 0.01 : 0.6)
 }
 /** Play a record: the old one lifts off the platter, the new one drops on, then it plays. */
 closeUp.onPlace = (rec, done) => { if (jukeboxProp) jukeboxProp.swapTo(rec.cover, done); else done() }
@@ -1554,7 +1530,7 @@ function faceToCamera(g) {
   g.getWorldPosition(_bp)
   _bn.setFromMatrixPosition(planetGroup.matrixWorld)
   _bn.subVectors(_bp, _bn).normalize()
-  _bw.subVectors(camSystem.camera.position, _bp).addScaledVector(_bn, -0)
+  _bw.subVectors(camSystem.camera.position, _bp)
   _bw.addScaledVector(_bn, -_bw.dot(_bn)).normalize()
   _bf.set(0, 0, 1).applyQuaternion(g.getWorldQuaternion(_bq))
   _bf.addScaledVector(_bn, -_bf.dot(_bn)).normalize()
@@ -1609,13 +1585,6 @@ function ringSpot(islandName, aroundWorld, radius, avoid = null, avoidRadius = 0
   if (!best) return null
   const local = planetGroup.worldToLocal(best.at.clone())
   return { position: local, normal: local.clone().normalize() }
-}
-
-/** The middle of an island, planetGroup-local. */
-function islandCentreLocal(islandName) {
-  const box = new THREE.Box3()
-  for (const m of islandMeshes[islandName] || []) box.expandByObject(m)
-  return box.isEmpty() ? null : planetGroup.worldToLocal(box.getCenter(new THREE.Vector3()))
 }
 
 /** Stand a prop on `spot` (+Y up the normal) with its front (+Z) towards `target`. */
@@ -1796,18 +1765,10 @@ let aboutLightsOn          = false
 
 // Bone refs for mouse tracking (populated after GLB loads)
 const _aboutBones = { head: null, neck: null, spine: null, leftEye: null, rightEye: null }
-// Bind-pose rotations of tracked bones (for static-model mode, no anim to reset them)
+// Bind-pose rotations of the tracked bones. Head, neck and spine are set ABSOLUTELY (bind pose +
+// offset): additive '+=' compounds every frame, because the mixer writes .quaternion but not .rotation,
+// and twists the upper body into spaghetti.
 const _aboutBase = {}
-// True: head tracking sets bones ABSOLUTELY (bindBase + offset). The explore
-// view always shows the static bind-pose idle, so the head's animated value IS
-// the bind pose — absolute is correct and never accumulates. (Additive '+=' here
-// compounds every frame, because the mixer writes .quaternion but not .rotation,
-// and twists the upper body into spaghetti.)
-const STATIC_MODEL = true
-// Head-tracking axis signs for the Tripo rig. mouse-left turns head left,
-// mouse-down looks down.
-const TRACK_YAW_SIGN   = 1
-const TRACK_PITCH_SIGN = 1
 const _aboutOffsets = {
   head:     { x: 0, y: 0 },
   neck:     { x: 0, y: 0 },
@@ -1846,20 +1807,11 @@ function _applyAboutTracking() {
   for (const { key, bone, cfg } of parts) {
     if (!bone) continue
     const off = _aboutOffsets[key]
-    // Per-rig axis signs (tuned for the Tripo rig), applied in both static and
-    // animated modes — only the apply step (absolute vs additive) differs.
-    const yawSign   = TRACK_YAW_SIGN
-    const pitchSign = TRACK_PITCH_SIGN
-    off.y = lerp(off.y, clamp(yawSign   * mx * cfg.yaw,   -cfg.yc, cfg.yc), cfg.lerp)
-    off.x = lerp(off.x, clamp(pitchSign * my * cfg.pitch, -cfg.pc, cfg.pc), cfg.lerp)
-    if (STATIC_MODEL) {
-      const base = _aboutBase[key] || { x: 0, y: 0 }
-      bone.rotation.y = base.y + off.y
-      bone.rotation.x = base.x + off.x
-    } else {
-      bone.rotation.y += off.y
-      bone.rotation.x += off.x
-    }
+    off.y = lerp(off.y, clamp(mx * cfg.yaw,   -cfg.yc, cfg.yc), cfg.lerp)
+    off.x = lerp(off.x, clamp(my * cfg.pitch, -cfg.pc, cfg.pc), cfg.lerp)
+    const base = _aboutBase[key] || { x: 0, y: 0 }
+    bone.rotation.y = base.y + off.y
+    bone.rotation.x = base.x + off.x
   }
   const ec = _ABOUT_TRACK_CFG.eyes
   for (const key of ['leftEye', 'rightEye']) {
@@ -2688,9 +2640,7 @@ function startScene() {
     if (loaderEl) loaderEl.style.display = 'none'
   }, reducedMotion ? 400 : 1400)
 
-  // Intro overlay + deferred sky/BVH wait until zoom settles (see animate)
-
-  // (the island panels and the travel globe are prepared after the zoom has settled: see animate)
+  // The intro card, the sky's extras, the island panels and the travel globe wait for the zoom to settle (see animate)
 
   if (isPerfEnabled()) setTimeout(() => perfSummary(), 100)
 }
@@ -2714,7 +2664,6 @@ const _savedQ   = new THREE.Quaternion()
 const MAX_STEP        = 1.5
 const CLIMB_SPEED     = 5.0   // units/sec when stepping up
 const STEP_DOWN_SPEED = 9.0   // units/sec when stepping down
-let lastSurfY  = PLANET_RADIUS
 let smoothSurfY = PLANET_RADIUS
 
 let _pageHidden = document.hidden
@@ -2744,10 +2693,8 @@ function animate() {
     // own background and the HTML loader cover the canvas meanwhile.
     if (!_skyCompiled) return
 
-    if (!(import.meta.env.DEV && window.location.search.includes('screenshot'))) {
-      character.group.visible = false
-      modelGroup.visible = false
-    }
+    character.group.visible = false
+    modelGroup.visible = false
     loaderApproach.update(dt, loadDirector?.downloadFraction ?? 0)
     if (_firstDraws) {
       try { stepFirstDraws() } catch (err) { console.warn('[load] first draws skipped:', err); const fd = _firstDraws; _firstDraws = null; fd?.resolve() }
@@ -2900,7 +2847,7 @@ function animate() {
     }
 
     if (idleTimer > 5 && !reducedMotion && !presentationMode && !uiLocked) {
-      _autoQ.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.003)
+      _autoQ.setFromAxisAngle(WORLD_UP, 0.003)
       planetGroup.quaternion.premultiply(_autoQ)
       needSurfaceRay = true
     }
@@ -2921,7 +2868,6 @@ function animate() {
   }
 
   if (needSurfaceRay) surfY = sampleSurfaceHeight()
-  lastSurfY = surfY
 
   // Smooth surface following — prevents snap on step-on/step-off
   if (!isGrounded || isTeleporting) {
@@ -3185,7 +3131,7 @@ function animate() {
     _presFront.normalize()
     // Camera's horizontal right axis — used to split the two suns left/right
     camSystem.camera.getWorldDirection(_camDir)
-    _camRight.crossVectors(_camDir, _UP_VEC).normalize()
+    _camRight.crossVectors(_camDir, WORLD_UP).normalize()
 
     // Aim point: his chest. Both suns point here.
     _presSunPos.set(modelGroup.position.x, modelGroup.position.y + 1.4, modelGroup.position.z)
@@ -3228,49 +3174,35 @@ function animate() {
   const uiDetailOpen = islandUIState === 'detail' || aboutOverlay.isOpen()
   renderer.shadowMap.autoUpdate = !uiDetailOpen
 
-  stars.update(time, 0)
+  stars.update(time)
   if (!uiDetailOpen) {
     if (!reducedMotion) shootingStars.update(dt, camSystem.camera)
     skyDecor.update(dt, time, reducedMotion)
     islandParticles.update(dt, activeIslandName, charWorldY, reducedMotion, islandDirs)
   }
-  camSystem.update(dt, PLANET_RADIUS, charWorldY, -1, null, planetGroup, heading, moving)
+  camSystem.update(dt, charWorldY, heading, moving)
 
-  // Reveal with the loader crossfade (Ready already required a meaningful frame).
-  // Camera can still be lerping in — character is visible so the scene never feels empty.
-  const charReveal = sceneStarted
-
+  // He appears with the loader crossfade (Ready already required a meaningful frame), with a little
+  // teleport-in pop, while the camera may still be gliding in.
   let teleportScale = 1
   let teleportLift = 0
   let teleportTwist = 0
 
-  if (charReveal && !wasCharReveal) teleportInAge = 0
-  wasCharReveal = charReveal
+  if (!wasCharReveal) { wasCharReveal = true; teleportInAge = 0 }
+  character.group.visible = !fbxInScene
+  modelGroup.visible = true
 
-  if (!charReveal) {
-    teleportInAge = -1
-    character.group.scale.setScalar(1)
-    modelGroup.scale.setScalar(1)
-    character.group.visible = false
-    modelGroup.visible = false
-  } else {
-    const fbxLoaded = fbxInScene
-    character.group.visible = !fbxLoaded
-    modelGroup.visible = true
-
-    if (teleportInAge >= 0) {
-      teleportInAge += dt
-      const t = Math.min(1, teleportInAge / TELEPORT_IN_SEC)
-      const e = easeOutBack(t)
-      teleportScale = Math.max(0.04, e)
-      teleportLift = (1 - t) * (1 - t) * 2.4
-      teleportTwist = Math.sin(t * Math.PI * 3.25) * (1 - t) * 1.05
-      if (t >= 1) {
-        teleportInAge = -1
-        teleportScale = 1
-        teleportLift = 0
-        teleportTwist = 0
-      }
+  if (teleportInAge >= 0) {
+    teleportInAge += dt
+    const t = Math.min(1, teleportInAge / TELEPORT_IN_SEC)
+    teleportScale = Math.max(0.04, easeOutBack(t))
+    teleportLift = (1 - t) * (1 - t) * 2.4
+    teleportTwist = Math.sin(t * Math.PI * 3.25) * (1 - t) * 1.05
+    if (t >= 1) {
+      teleportInAge = -1
+      teleportScale = 1
+      teleportLift = 0
+      teleportTwist = 0
     }
   }
 
@@ -3299,7 +3231,7 @@ function animate() {
     // in slices, compiled in the background). The collision trees started back during the load.
     scheduleDeferredBvh()
     const later = (fn, ms) => new Promise(r => setTimeout(() => (window.requestIdleCallback || ((f) => f()))(() => r(fn()), { timeout: 1000 }), ms))
-    later(() => skyDecor?.enableDeferred?.(qualitySettings.skyTier), 300)
+    later(() => skyDecor.enableDeferred(qualitySettings.skyTier), 300)
       .then(() => whenQuiet(prebuildIslandPanels))
       .then(() => whenQuiet(() => warmTravel(() => whenQuiet(() => {}))))
   }

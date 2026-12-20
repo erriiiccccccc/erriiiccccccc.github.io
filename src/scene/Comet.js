@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { spherePoint } from './shapes.js'
 
 // The rare wish-comet: slower and far brighter than a shooting star, with a long
 // persistent glowing tail and a soft glowing head. Shows up only occasionally as
@@ -30,14 +31,6 @@ const TAIL_FRAG = `
 
 const _head = new THREE.Vector3()
 const _dir  = new THREE.Vector3()
-
-function spherePoint(r, theta, phi, out) {
-  return out.set(
-    r * Math.sin(phi) * Math.cos(theta),
-    r * Math.cos(phi),
-    r * Math.sin(phi) * Math.sin(theta)
-  )
-}
 
 export class Comet {
   constructor() {

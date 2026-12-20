@@ -179,7 +179,7 @@ export class AboutOverlay {
     document.body.appendChild(el)
     this._el = el
     const $ = (s) => el.querySelector(s)
-    this._dock = $('.about-dock'); this._bubble = $('.about-bubble'); this._shown = $('.about-talk-shown'); this._rest = $('.about-talk-rest'); this._go = $('.about-talk-go'); this._said = $('.about-said')
+    this._bubble = $('.about-bubble'); this._shown = $('.about-talk-shown'); this._rest = $('.about-talk-rest'); this._go = $('.about-talk-go'); this._said = $('.about-said')
     this._ribbon = new CursorRibbon(el)
     window.addEventListener('resize', () => { if (this._talking()) this._place() })
 

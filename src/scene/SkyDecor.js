@@ -70,34 +70,22 @@ export class SkyDecor {
   }
 
   _fadeInDeferred() {
-    const deferred = [this.asteroids, this.flyers, this.comet, this.aurora].filter(Boolean)
-    for (const c of deferred) {
-      c.group.visible = true
+    // every material of the extras, with the opacity it should end at
+    const fading = new Map()
+    for (const c of [this.asteroids, this.flyers, this.comet, this.aurora]) {
       c.group.traverse(obj => {
-        if (!obj.material) return
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
-        for (const m of mats) {
-          if (m && 'opacity' in m) {
-            if (m._phfBaseOpacity == null) m._phfBaseOpacity = m.opacity
-            m.transparent = true
-            m.opacity = 0
-          }
+        for (const m of [].concat(obj.material || [])) {
+          if (!('opacity' in m) || fading.has(m)) continue
+          fading.set(m, m.opacity)
+          m.transparent = true
+          m.opacity = 0
         }
       })
     }
     const start = performance.now()
-    const dur = 900
     const step = () => {
-      const t = Math.min(1, (performance.now() - start) / dur)
-      for (const c of deferred) {
-        c.group.traverse(obj => {
-          if (!obj.material) return
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
-          for (const m of mats) {
-            if (m && m._phfBaseOpacity != null) m.opacity = m._phfBaseOpacity * t
-          }
-        })
-      }
+      const t = Math.min(1, (performance.now() - start) / 900)
+      for (const [m, to] of fading) m.opacity = to * t
       if (t < 1) requestAnimationFrame(step)
     }
     requestAnimationFrame(step)

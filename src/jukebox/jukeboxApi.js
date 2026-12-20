@@ -1,23 +1,15 @@
 // Jukebox data layer.
 //
-// Live tracks live in Vercel Blob behind /api/jukebox. Two hosts serve this
-// site (ericng.my on Vercel, erriiiccccccc.github.io on Pages) and only the
-// Vercel one has functions, so Pages talks to the Vercel origin cross-site.
-// If neither answers (offline, local build, API not configured yet) we fall
-// back to a browser-local shelf so the whole feature still works end to end.
+// Live tracks live in Vercel Blob behind /api/jukebox. If it doesn't answer (offline, a local build,
+// the API not set up) the shelf falls back to this browser's own tracks, so the whole feature still
+// works end to end.
 //
 // The one thing this layer does that the doodle wall's does not: it never
 // downloads a pattern until someone actually presses play, then caches it for
 // the session. A shelf of fifty tracks costs one listing request to draw.
 import { normalizePattern } from './pattern.js'
 import { cleanCover } from './covers.js'
-
-const VERCEL_ORIGIN = 'https://ericng.my'
-const LOCAL_KEY     = 'ew_tunes_v1'
-const HIDDEN_KEY    = 'ew_tunes_hidden_v1'
-const LOCAL_MAX     = 24          // localStorage is ~5MB, patterns are ~1KB
-const HIDDEN_MAX    = 200
-const NAME_MAX      = 24
+import { cleanName, localShelf } from '../data/localShelf.js'
 
 /** Longest a stored pattern may be, serialised. Mirrors the server cap. */
 const MAX_PATTERN_BYTES = 8_192
@@ -25,50 +17,8 @@ const MAX_PATTERN_BYTES = 8_192
 /** Patterns already fetched this session. Keyed by track id. */
 const _cache = new Map()
 
-function endpoint() {
-  // Pages has no /api, so borrow the Vercel deployment's function.
-  if (/\.github\.io$/i.test(location.hostname)) return `${VERCEL_ORIGIN}/api/jukebox`
-  return '/api/jukebox'
-}
-
-/** Signature names: letters, digits, spaces and a little light punctuation. */
-export function cleanName(raw) {
-  return String(raw || '')
-    .replace(/[^\p{L}\p{N} '._-]/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, NAME_MAX)
-}
-
-// ── Local fallback shelf ────────────────────────────────────────────────────
-
-function readLocal() {
-  try {
-    const raw = localStorage.getItem(LOCAL_KEY)
-    const arr = raw ? JSON.parse(raw) : []
-    return Array.isArray(arr) ? arr : []
-  } catch { return [] }
-}
-
-function writeLocal(items) {
-  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(items.slice(0, LOCAL_MAX))) }
-  catch { /* quota — the newest ones simply don't stick */ }
-}
-
-/** Ids this browser has flagged. Server hiding needs 2 flags; yours needs 1. */
-function readHidden() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]')
-    return Array.isArray(arr) ? arr : []
-  } catch { return [] }
-}
-
-function addHidden(id) {
-  try {
-    const next = [id, ...readHidden().filter(x => x !== id)].slice(0, HIDDEN_MAX)
-    localStorage.setItem(HIDDEN_KEY, JSON.stringify(next))
-  } catch { /* quota — worst case it reappears next visit */ }
-}
+// localStorage is ~5MB and a pattern is ~1KB
+const { endpoint, readLocal, writeLocal, readHidden, addHidden } = localShelf({ api: 'jukebox', localKey: 'ew_tunes_v1', hiddenKey: 'ew_tunes_hidden_v1', localMax: 24 })
 
 // ── Public API ──────────────────────────────────────────────────────────────
 
