@@ -30,6 +30,9 @@ assets/source/world.optimized.tmp.glb
 # Full-fidelity source GLB (~80MB) — keep locally; deploy uses public/world.glb
 assets/source/*.glb
 
+# Eric's own photos and footage behind the object project clips (scripts/photo-clips.mjs)
+assets/source/projects/
+
 # Logs
 *.log
 npm-debug.log*

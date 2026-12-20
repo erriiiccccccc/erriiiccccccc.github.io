@@ -12,6 +12,9 @@
 //     <id>-sm.webm     1280 wide, for phones and small windows
 //     <id>.jpg         the poster (the video's own first frame)
 //     <id>-thumb.jpg   480 wide, for the tiles and the list
+// A project that is an object, not a website (ScoopBot, the Makerspace builds):
+//   put Eric's video or photos in assets/source/projects/<id>/, list them in scripts/photo-clips.mjs,
+//   run `npm run clips <id>` and add the id to HAS_DEMO. Same four files, 1920 wide.
 // A project without one:
 //   give it `cover`: one of the drawn, moving covers in projectCovers.js.
 
@@ -23,7 +26,7 @@ const BASE = import.meta.env.BASE_URL || '/'
 // a soft feathered seam (ffmpeg, 2560 x 1600 at CRF 30 and 1280 x 800 at CRF 32; 10.5 MB -> 3.4 / 1.3 MB).
 // 'elk-pipeline' isn't Eric's build either: see the note on it below. 'ada-hack' is drawn, not filmed:
 // a wall of Rubik's cubes made for this slide (scripts/ada-hack-clip.html, `npm run record ada-hack`).
-const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline', 'ada-hack'])
+const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline', 'ada-hack', 'scoopbot', 'makerspace'])
 
 const RAW = [
   {
@@ -92,6 +95,30 @@ const RAW = [
     tags: ['Web', 'Editorial', 'Frontend'],
     accent: '#7E57C2',
     href: 'https://ygowebsite.vercel.app',
+  },
+  {
+    id: 'scoopbot',
+    title: 'ScoopBot',
+    role: 'Team Project',
+    year: '2025',
+    outcome: 'A robot that drives itself around and scoops up dog waste, so you never have to.',
+    blurb: 'Built with Group 14 at Edinburgh. ScoopBot finds its own way with ROS 2 and Nav2, spots obstacles, changes its route as it goes, then lowers two arms and scoops. The map on its screen came out shaped like a heart.',
+    tags: ['ROS 2', 'Nav2', 'Robotics', 'Hardware'],
+    accent: '#8BC34A',
+    demoLabel: 'Watch it scoop',
+    note: 'Team project',
+  },
+  {
+    id: 'makerspace',
+    title: 'Makerspace Builds',
+    role: 'Technician',
+    year: '2025',
+    outcome: 'The things I make with my hands: a bin that opens when you wave, and a lot of 3D prints.',
+    blurb: 'The Smart Dustbin is all mine, from the Fusion 360 design to the Arduino code: wave within 50 cm and a servo pulls the lid open. Around it: a mini Fractal North case that fits my Raspberry Pi with its fans inside, fixing 3D printers, laser engraving, soldering, and one gorilla.',
+    tags: ['Arduino', 'Fusion 360', '3D Printing', 'Laser Cutting'],
+    accent: '#4F6BFF',
+    repo: 'https://github.com/erriiiccccccc/Arduino-Smart-Dustbin',
+    demoLabel: 'Watch the bin',
   },
   {
     id: 'ada-hack',

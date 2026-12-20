@@ -1,0 +1,137 @@
+// Project clips made from Eric's own phone footage and photos, for the projects that are objects,
+// not websites (so there is nothing for record-demos.mjs to open in a browser).
+//
+//   node scripts/photo-clips.mjs              # all of them
+//   node scripts/photo-clips.mjs makerspace   # one
+//
+// Sources live in assets/source/projects/<id>/ (not in git, like the world's source file).
+// Each clip comes out as the same four files the Game Hub plays for every project, 16:10:
+//   public/projects/<id>.webm  1920 x 1200     <id>-sm.webm  1280 x 800
+//   <id>.jpg  the first frame                  <id>-thumb.jpg  480 wide
+// (1920 and not 2560: phone photos and a 720-line video have nothing more to give.)
+//
+// What a clip can be made of:
+//   film    a phone video kept whole in the middle, its own colours, blurred to a soft wash, filling the sides
+//   strips  three tall strips side by side. A strip is a list of photos, each fading to the next a beat
+//           after the strip before it, or one upright phone video. On a phone held upright the stage
+//           shows the middle strip, whole. Photo strips end on the picture they start on.
+//   both    the film first, then the strips.
+// --reuse publishes again from the masters already made (assets/source/projects/<id>/_*.mp4).
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { statSync } from 'node:fs'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const SRC = join(ROOT, 'assets', 'source', 'projects')
+const OUT = join(ROOT, 'public', 'projects')
+const W = 1920, H = 1200, FPS = 30
+const FADE = 0.9, BEAT = 0.6                     // seconds: the fade, and the delay from strip to strip
+const GAP = 6                                   // the dark line between strips
+
+// A photo is a file name, or [file name, where its middle sits across the photo (0 to 1)].
+// A wide photo drifts sideways through its strip instead of being cut to a sliver.
+const CLIPS = {
+  // Left to right: the photos, the scoop, the lap of the arena. The scoop sits in the middle for phones.
+  scoopbot: { total: 27, strips: [
+    ['back.jpg', 'map.jpg', 'front.jpg'],
+    { video: 'v2.mp4', from: 3.9 },
+    { video: 'v1.mp4', from: 0 },
+  ] },
+  makerspace: { film: 'dustbin.mp4', total: 14.4, strips: [
+    ['printer-repair.jpg', ['pi-case-side.jpg', 0.56], 'monkey.jpg', 'laser.jpg'],
+    ['gorilla.jpg', 'soldering.jpg', ['pi-case-open.jpg', 0.56], 'bag-tag.jpg'],
+    [['pi-case-front.jpg', 0.52], 'turbine.jpg', 'bat-stand.jpg', 'dustbin-wiring.jpg'],
+  ] },
+}
+
+function ff(args) {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { encoding: 'utf8' })
+  if (r.status !== 0) throw new Error('ffmpeg failed: ' + (r.stderr || r.error?.message || '').trim().split('\n').slice(-4).join(' | '))
+}
+const vp9 = (crf) => ['-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(crf), '-g', String(FPS * 10), '-row-mt', '1', '-tile-columns', '2', '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-an']
+// Phone footage is full-range colour. Left that way, the clip plays in software but throws a decode error
+// on a GPU decoder (Chromium, D3D11), so every clip is brought to the usual TV range first.
+const TV = 'scale=in_range=auto:out_range=tv:flags=lanczos,format=yuv420p'
+const kb = (f) => Math.round(statSync(f).size / 1024)
+
+/** From one finished master to the four files. */
+function publish(id, master) {
+  const out = (s) => join(OUT, id + s)
+  ff(['-i', master, '-vf', TV, ...vp9(31), out('.webm')])
+  ff(['-i', master, '-vf', 'scale=1280:-2:flags=lanczos,' + TV, ...vp9(33), out('-sm.webm')])
+  ff(['-i', out('.webm'), '-frames:v', '1', '-q:v', '3', out('.jpg')])
+  ff(['-i', out('.jpg'), '-vf', 'scale=480:-2:flags=lanczos', '-q:v', '4', out('-thumb.jpg')])
+  console.log(`  ✓ ${id}.webm ${kb(out('.webm'))} KB · -sm.webm ${kb(out('-sm.webm'))} KB · .jpg ${kb(out('.jpg'))} KB · -thumb.jpg ${kb(out('-thumb.jpg'))} KB`)
+}
+const MASTER = ['-c:v', 'libx264', '-crf', '12', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-r', String(FPS), '-an']
+
+const seconds = (file) => +spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout
+
+function film(id, file) {
+  const master = join(SRC, id, '_film.mp4')
+  const feather = 110       // how far the video's side edges melt into the wash
+  ff(['-i', join(SRC, id, file), '-filter_complex', [
+    `[0:v]fps=${FPS},split[a][b]`,
+    `[a]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},scale=2:30,scale=${W}:${H}:flags=bicubic,gblur=sigma=30,eq=brightness=-0.05:saturation=0.9[bg]`,
+    `[b]scale=-2:${H}:flags=lanczos,format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*min(1,min(X,W-1-X)/${feather})'[fg]`,
+    `[bg][fg]overlay=(W-w)/2:0,format=yuv420p[v]`,
+  ].join(';'), '-map', '[v]', ...MASTER, master])
+  return master
+}
+
+function strips(id, cols, total) {
+  const master = join(SRC, id, '_strips.mp4')
+  const cw = W / cols.length
+  const inputs = [], chains = []
+  let k = 0
+  cols.forEach((col, j) => {
+    if (!Array.isArray(col)) {                      // one upright video (no fade: the first frame is the poster and the tile)
+      inputs.push('-i', join(SRC, id, col.video))
+      chains.push(`[${k}:v]trim=start=${col.from || 0}:duration=${total},setpts=PTS-STARTPTS,fps=${FPS},scale=${cw}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${cw}:${H},setsar=1,format=yuv420p[c${j}]`)
+      k++
+      return
+    }
+    const hold = total / col.length
+    const seq = [...col, col[0]]                    // back to the first photo, so the loop closes
+    const labels = []
+    seq.forEach((item) => {
+      const [file, cx = 0.5] = Array.isArray(item) ? item : [item]
+      const len = total + FADE * 2 + 1              // long enough for wherever it lands in the chain
+      inputs.push('-loop', '1', '-framerate', String(FPS), '-t', len.toFixed(2), '-i', join(SRC, id, file))
+      // Fill the strip's height; then either cut the strip out round the photo's middle, or, when the
+      // photo is much wider than the strip, drift across it.
+      const x = `if(gt(iw,${cw}*1.7), (iw-${cw})*(0.12+0.76*t/${(hold + FADE * 2).toFixed(2)}), max(0,min(iw-${cw},iw*${cx}-${cw / 2})))`
+      chains.push(`[${k}:v]scale=-2:${H}:flags=lanczos,scale='max(iw,${cw})':-2:flags=lanczos,crop=${cw}:${H}:x='${x}':y='(ih-${H})/2',setsar=1,format=yuv420p[s${k}]`)
+      labels.push(`s${k}`); k++
+    })
+    let prev = labels[0]
+    for (let i = 1; i < labels.length; i++) {
+      const off = i * hold - (cols.length - 1 - j) * BEAT    // strip 0 turns first, the last one lands exactly on the loop point
+      chains.push(`[${prev}][${labels[i]}]xfade=transition=fade:duration=${FADE}:offset=${off.toFixed(2)}[x${j}_${i}]`)
+      prev = `x${j}_${i}`
+    }
+    chains.push(`[${prev}]trim=start=${FADE}:duration=${total},setpts=PTS-STARTPTS[c${j}]`)
+  })
+  const lines = cols.slice(1).map((_, i) => `drawbox=x=${cw * (i + 1) - GAP / 2}:y=0:w=${GAP}:h=${H}:color=0x0b0a12:t=fill`).join(',')
+  chains.push(`${cols.map((_, j) => `[c${j}]`).join('')}hstack=inputs=${cols.length},${lines}[v]`)
+  ff([...inputs, '-filter_complex', chains.join(';'), '-map', '[v]', '-t', String(total), ...MASTER, master])
+  return master
+}
+
+/** The film, then the strips, with a fade between. */
+function both(id, a, b) {
+  const master = join(SRC, id, '_both.mp4')
+  ff(['-i', a, '-i', b, '-filter_complex', `[0:v][1:v]xfade=transition=fade:duration=${FADE}:offset=${(seconds(a) - FADE - 0.05).toFixed(2)},format=yuv420p[v]`, '-map', '[v]', ...MASTER, master])
+  return master
+}
+
+const reuse = process.argv.includes('--reuse')      // publish again from the masters already made
+const want = process.argv.slice(2).filter(a => !a.startsWith('--'))
+for (const [id, c] of Object.entries(CLIPS)) {
+  if (want.length && !want.includes(id)) continue
+  console.log(`▶ ${id}`)
+  if (reuse) { publish(id, join(SRC, id, c.film && c.strips ? '_both.mp4' : c.film ? '_film.mp4' : '_strips.mp4')); continue }
+  const f = c.film && film(id, c.film), s = c.strips && strips(id, c.strips, c.total)
+  publish(id, f && s ? both(id, f, s) : f || s)
+}
