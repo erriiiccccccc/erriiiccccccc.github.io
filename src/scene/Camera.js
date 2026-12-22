@@ -168,6 +168,11 @@ export class Camera {
     }
   }
 
+  /** Where the orbit would have the camera right now, what it would look at, and its field of view. */
+  get orbit() { return { pos: this._camPos, look: this._pivot, fov: ORBIT_FOV } }
+  /** What the camera is looking at this frame. */
+  get lookNow() { return this._lookNow }
+
   // Call once after construction to centre the planet on screen during loading.
   // When update() starts running (sceneStarted) it will smoothly lerp away from here.
   setLoadingView() {
@@ -250,6 +255,16 @@ export class Camera {
         toP = this._camPos; toL = this._pivot; toF = ORBIT_FOV
       } else {
         const s = sh.getShot()
+        // a shot that flies its own path (Hui Sin's): the camera is simply put where it says
+        if (s.exact) {
+          this.camera.position.copy(s.pos)
+          this._lookNow.copy(s.look)
+          this.camera.up.copy(s.up ?? WORLD_UP)
+          if (Math.abs(s.fov - this.camera.fov) > 0.01) { this.camera.fov = s.fov; this.camera.updateProjectionMatrix() }
+          this.camera.lookAt(this._lookNow)
+          this._pivotSmooth.copy(this._pivot)
+          return
+        }
         toP = s.pos; toL = s.look; toF = s.fov ?? 40
         if (s.up) toU = s.up
       }

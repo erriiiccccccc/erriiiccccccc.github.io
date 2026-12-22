@@ -127,8 +127,8 @@ try {
         await p.evaluate(n => window.__ew.dive(n), island)
         await p.waitForTimeout(island === 'meadow_island' ? 5000 : 7500)
         if (island === 'meadow_island') await p.waitForSelector('#about-overlay.is-open', { timeout: 15000 })
-        // Arctic opens Hui Sin's stage in the sky (the panel only if her model never loaded)
-        else if (island === 'arctic_island') await p.waitForSelector('#hs-stage:not([hidden]) .hss-box, #world-panel.is-open', { timeout: 15000 })
+        // Arctic opens Hui Sin's stage on the snow (the panel only if her model never loaded)
+        else if (island === 'arctic_island') await p.waitForSelector('#hs-stage.is-ready .hss-pill, #world-panel.is-open', { timeout: 15000 })
         else await p.waitForSelector('#world-panel.is-open', { timeout: 15000 })
       })
       if (island === 'mountain_island') {

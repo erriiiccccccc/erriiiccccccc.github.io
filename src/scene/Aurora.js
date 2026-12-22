@@ -29,6 +29,7 @@ const VERT = `
 const FRAG = `
   uniform float time;
   uniform float motion;
+  uniform float gain;
   varying vec2  vUv;
   void main() {
     // vertical gradient: teal/green at the base → purple → fade out at the top
@@ -44,18 +45,23 @@ const FRAG = `
     float vFade = smoothstep(0.0, 0.18, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
     float xFade = smoothstep(0.0, 0.12, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
 
-    float a = vFade * xFade * curtains * 0.2;
+    float a = vFade * xFade * curtains * 0.2 * gain;
     gl_FragColor = vec4(col, a);
   }
 `
 
 export class Aurora {
-  constructor() {
+  /**
+   * The sky's own curtain by default. Hui Sin's stage hangs a second one behind her
+   * (islands/arcticStage.js): its own size, and a `gain` it fades in and out.
+   */
+  constructor({ radius = RADIUS, height = HEIGHT, arc = ARC, lift = 14, gain = 1 } = {}) {
     this.group = new THREE.Group()
     this._mat = new THREE.ShaderMaterial({
       uniforms: {
         time:   { value: Math.random() * 100 },
         motion: { value: 1 },
+        gain:   { value: gain },
       },
       vertexShader: VERT,
       fragmentShader: FRAG,
@@ -66,13 +72,17 @@ export class Aurora {
     })
 
     const geo = new THREE.CylinderGeometry(
-      RADIUS, RADIUS, HEIGHT, 96, 12, true,
-      -ARC / 2, ARC
+      radius, radius, height, 96, 12, true,
+      -arc / 2, arc
     )
     const mesh = new THREE.Mesh(geo, this._mat)
-    mesh.position.y = 14          // lift so the band sits above the horizon
+    mesh.position.y = lift        // lift so the band sits above the horizon
     this.group.add(mesh)
   }
+
+  /** How bright the curtain is: 1 is the sky's own, 0 is gone. */
+  get gain() { return this._mat.uniforms.gain.value }
+  set gain(v) { this._mat.uniforms.gain.value = v }
 
   update(dt, time, reducedMotion = false) {
     this._mat.uniforms.motion.value = reducedMotion ? 0 : 1

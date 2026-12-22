@@ -43,6 +43,7 @@ const HOP_TIME = 0.5
 const NOD_TIME = 0.45
 const SHAKE_TIME = 0.9
 const ARRIVE_TIME = 1.5
+const SELF_LIGHT = 0.38        // how brightly her own colours light her on stage
 
 /** The column of light she comes and goes on: brightest at the snow, gone by the top. */
 function makeBeam() {
@@ -94,6 +95,9 @@ export class HuiSin {
     /** How high she's floating above her spot, and how bright her light is (0 to 1). The stage drives both. */
     this.lift = 0
     this.glow = 0
+    /** How much her own colours light her, 0 to 1. On stage it is 1, so no side of her sits in shadow. */
+    this.light = 0
+    this._lit = -1
     this._staged = false
     this._arrived = true     // she is simply there, outside her igloo, from the start
     this._arriveT = -1
@@ -123,6 +127,12 @@ export class HuiSin {
             o.frustumCulled = false
             o.raycast = () => {}             // never ground, never an obstacle
             this._mats.push(o.material)
+            // her own colours can light her (see `light`)
+            if (o.material.emissive) {
+              if (o.material.map) { o.material.emissive.set(0xffffff); o.material.emissiveMap = o.material.map }
+              else o.material.emissive.copy(o.material.color)
+              o.material.emissiveIntensity = 0
+            }
           }
         })
         this._bakeArms(model)
@@ -155,8 +165,8 @@ export class HuiSin {
     for (const b of ARM_BONES) this.bones[b]?.quaternion.copy(this._arms.idle[b])
   }
 
-  /** On stage she faces straight out and holds still for the camera (false: back to watching Eric). */
-  stage(on) { this._staged = on; if (on) this._waved = true }
+  /** On stage she turns to the camera, `yaw` round from straight out, and holds still for it (false: back to watching Eric). */
+  stage(on, yaw = 0) { this._staged = on; this._stageYaw = on ? yaw : 0; if (on) this._waved = true }
   /** True once she's arrived and can be talked to. */
   get here() { return this.ready && this._arrived }
   /** Where her head is, in the world: its middle and its top. */
@@ -222,6 +232,10 @@ export class HuiSin {
       if (k >= 1) { this._arrived = true; this._here = 1; this._drop = 0; this._arriveGlow = 0 }
       this._applyFade()
     }
+    if (this.light !== this._lit) {
+      this._lit = this.light
+      for (const m of this._mats) if (m.emissive) m.emissiveIntensity = this.light * SELF_LIGHT
+    }
     const light = Math.max(this.glow, this._arriveGlow)
     this._beam.visible = light > 0.01
     this._beam.material.opacity = light * 0.55
@@ -230,7 +244,7 @@ export class HuiSin {
 
     // she turns to Eric when he's about: her body most of the way, her head the rest
     const near = awake && dist < 9 && !this._staged
-    const want = near ? face : 0
+    const want = near ? face : (this._staged ? this._stageYaw || 0 : 0)
     let d = want - this._yaw
     d = Math.atan2(Math.sin(d), Math.cos(d))
     const bodyWant = this._yaw + d * 0.75

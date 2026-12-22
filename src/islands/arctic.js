@@ -67,8 +67,9 @@ export function nextSuggestions(last) {
   return shownQs
 }
 const chipHtml = (qs, fresh) => qs.map((q, k) => `<button type="button" class="hs-chip${fresh ? ' is-new' : ''}" style="--k:${k}" data-ask="${esc(q)}">${esc(q)}</button>`).join('')
-const PHOTO = {
+export const PHOTO = {
   src: `${BASE}islandphoto/arcticislandphoto.jpeg`,
+  card: `${BASE}islandphoto/arctic-card.webp`,      // a small cut of it, for the card on her stage
   alt: 'Eric and three friends in helmets, holding ice axes inside a blue glacier crevasse',
   cap: 'Out on the glacier',
 }

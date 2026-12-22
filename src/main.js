@@ -39,7 +39,9 @@ import { DoodleBoard } from './scene/DoodleBoard.js'
 import { Lucky } from './scene/Lucky.js'
 import { HuiSin } from './scene/HuiSin.js'
 import { GroundRing } from './scene/GroundRing.js'
-import { createHuiSinStage } from './islands/arcticStage.js'
+import { createHuiSinStage, STAGE_SIDE } from './islands/arcticStage.js'
+import { PHOTO } from './islands/arctic.js'
+import { PhotoPost } from './scene/PhotoPost.js'
 import { BOARD_DRAWINGS } from './data/doodleBoard.js'
 import { LoadDirector } from './loading/LoadDirector.js'
 import { perfMark, perfMeasure, perfNavBaseline, perfSummary, isPerfEnabled } from './loading/perfLog.js'
@@ -195,7 +197,7 @@ const aboutOverlay    = new AboutOverlay()
 // exist. See openCloseUp() for the camera glide and Eric's walk.
 const closeUp = new CloseUp({ canvas: renderer.domElement, camera: camSystem.camera })
 let closeUpActive = false      // from F until the camera has glided back out
-let hsStage = null             // Hui Sin's stage in the sky (islands/arcticStage.js), made the first time it is opened
+let hsStage = null             // Hui Sin's stage on the snow (islands/arcticStage.js), made the first time it is opened
 let closeUpWhich  = null       // 'jukebox' | 'studio' | 'board'
 
 aboutOverlay.onStartClose = () => {
@@ -932,6 +934,7 @@ perfMark('world_download_start')
       if (lucky && !luckyFriend) adopt(lucky.group)
       if (luckyRing) adopt(luckyRing.group)
       if (huiSin) adopt(huiSin.group)
+      if (photoPost) adopt(photoPost.group)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -1140,20 +1143,33 @@ function groundSpots(islandName, want = 6) {
 // the island, and turns to Eric when he's about.
 let huiSin = null
 
-/** E on Arctic: up she goes, and the chat opens around her. False if her model hasn't loaded yet (the panel opens instead). */
+/** E on Arctic: the camera comes round to her and the chat opens under her. False if her model hasn't loaded yet (the panel opens instead). */
+let _stageHop = 0              // the arrow keys were pressed on her stage: fly on this way once the camera is home
 function openHuiSinStage() {
   if (!huiSin?.ready) return false
   hsStage ??= createHuiSinStage({
     huiSin, cam: camSystem,
+    // it is her picture: Eric (and Lucky, if he's following) step out of it, and back once the camera has left
+    onEric: (shown) => { charFadeTo = shown ? 1 : 0 },
+    onHop: hopFromStage,
     onClosed: () => {
       syncOverlayInputGate()
       if (islandUIState === 'detail') islandUIState = 'near'
+      const dir = _stageHop
+      _stageHop = 0
+      if (dir) { hopFrom(ARCTIC_ISLAND, dir); return }
       if (activeIslandName && islandUIState === 'near') ui.showPopup(ISLANDS[activeIslandName], activeIslandName)
     },
   })
   hsStage.open()
   syncOverlayInputGate()
   return true
+}
+/** Left and right on her stage: the camera goes home, then on to the island before or after. */
+function hopFromStage(dir) {
+  if (_stageHop || !hsStage?.isOpen()) return
+  _stageHop = dir
+  hsStage.close()
 }
 const _hsV = new THREE.Vector3()
 
@@ -1183,6 +1199,7 @@ function huiSinSpot(turnDeg = HUISIN_TURN, out = HUISIN_OUT) {
   z.addScaledVector(spot.normal, -z.dot(spot.normal)).normalize()
   const x = new THREE.Vector3().crossVectors(spot.normal, z)
   spot.quaternion = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, spot.normal, z))
+  spot.skip = skip
   return spot
 }
 const HUISIN_TURN = 75, HUISIN_OUT = 0.8
@@ -1200,6 +1217,23 @@ function setupHuiSin() {
   huiSin.load(gltfLoader, ASSET_BASE + 'huisin/huisin.glb').catch((e) => {
     if (import.meta.env.DEV) console.warn('[world] Hui Sin did not load', e)
   })
+  setupPhotoPost(spot)
+}
+
+// The photo of Eric and his friends on the glacier: a print on a post in the snow at her shoulder.
+// It stands where the camera that talks to her sees it beside her (that camera is STAGE_SIDE round
+// from straight out), a little behind her, and faces that camera.
+let photoPost = null
+const POST_RIGHT = 0.86, POST_BACK = 0.3           // from her, as that camera sees it
+function setupPhotoPost(hs) {
+  const a = STAGE_SIDE
+  const off = new THREE.Vector3(Math.cos(a) * POST_RIGHT - Math.sin(a) * POST_BACK, 0, -Math.sin(a) * POST_RIGHT - Math.cos(a) * POST_BACK)
+  const at = off.applyQuaternion(hs.quaternion).add(hs.position)
+  const ground = surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(at.clone()), hs.skip)
+  photoPost = new PhotoPost(PHOTO.card, 'Iceland')
+  photoPost.group.position.copy(ground?.position ?? at)
+  photoPost.group.quaternion.copy(hs.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a - 0.16))
+  planetGroup.add(photoPost.group)
 }
 
 function setupLucky() {
@@ -2365,6 +2399,7 @@ if (import.meta.env.DEV) {
       return true
     },
     get stage() { return hsStage },
+    get photoPost() { return photoPost },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
     // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
     lucky: {
@@ -2416,6 +2451,13 @@ document.addEventListener('keydown', e => {
   // About: keys 1 to 3 are his emotes, Space or Enter makes him talk (unless a button has the focus)
   if (!e.ctrlKey && !e.metaKey && !e.altKey && aboutOverlay.key(e.key)) { e.preventDefault(); return }
   if (aboutOverlay.isOpen() && (e.key === ' ' || e.key === 'Enter') && !t?.closest?.('button, a')) { e.preventDefault(); aboutOverlay.talk(); return }
+
+  // Hui Sin's stage: the same keys as any island (the box has its own, for while you are typing in it)
+  if (hsStage?.isOpen()) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); hopFromStage(e.key === 'ArrowLeft' ? -1 : 1) }
+    else if (key === 'e' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) hsStage.close()
+    return
+  }
 
   if (isAnyOverlayOpen()) return  // suppress gameplay keys while a modal is up
 
