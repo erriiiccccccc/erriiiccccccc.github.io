@@ -1220,17 +1220,17 @@ function setupHuiSin() {
   setupPhotoPost(spot)
 }
 
-// The photo of Eric and his friends on the glacier: a print on a post in the snow at her shoulder.
+// The photo of Eric and his friends on the glacier: framed, on an easel in the snow at her shoulder.
 // It stands where the camera that talks to her sees it beside her (that camera is STAGE_SIDE round
-// from straight out), a little behind her, and faces that camera.
+// from straight out), a step nearer that camera than she is so its legs clear the igloo, and faces it.
 let photoPost = null
-const POST_RIGHT = 0.86, POST_BACK = 0.3           // from her, as that camera sees it
+const POST_RIGHT = 1.08, POST_BACK = -0.3          // from her, as that camera sees it
 function setupPhotoPost(hs) {
   const a = STAGE_SIDE
   const off = new THREE.Vector3(Math.cos(a) * POST_RIGHT - Math.sin(a) * POST_BACK, 0, -Math.sin(a) * POST_RIGHT - Math.cos(a) * POST_BACK)
   const at = off.applyQuaternion(hs.quaternion).add(hs.position)
   const ground = surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(at.clone()), hs.skip)
-  photoPost = new PhotoPost(PHOTO.card, 'Iceland')
+  photoPost = new PhotoPost(PHOTO.print)
   photoPost.group.position.copy(ground?.position ?? at)
   photoPost.group.quaternion.copy(hs.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a - 0.16))
   planetGroup.add(photoPost.group)

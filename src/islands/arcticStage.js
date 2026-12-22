@@ -6,8 +6,8 @@
 // is one clear glass pill to type in. Her answer is a speech bubble beside her
 // head: it types out a letter at a time with her voice, her hand moving with
 // it, a nod at the end of each sentence. The photo of Eric and his friends on
-// the glacier is in the picture too: it is a print on a post in the snow at
-// her shoulder (scene/PhotoPost.js), part of the island, not a button.
+// the glacier is in the picture too: framed, on an easel in the snow at her
+// shoulder (scene/PhotoPost.js), part of the island, not a button.
 //
 //   waiting for her answer   head tilted, three dots in the bubble
 //   answering                one hand up (both for a long answer), a nod per sentence
@@ -45,7 +45,7 @@ const ASK = 'Ask Hui Sin about Eric'
 // The shot, in her own space (y up from the snow under her, z straight out from the igloo). The camera
 // stands round to one side of her (`side`, radians), so the trees are behind her and the igloo is at
 // her shoulder, and she turns to face it.
-const SHOT = { fov: 36, wide: 4.7, tall: 7.4, eye: 1.0, look: 1.06, tallLook: 1.28, side: 1.05, pan: 0.2 }
+const SHOT = { fov: 36, wide: 4.7, tall: 7.8, eye: 1.0, look: 1.06, tallLook: 1.3, side: 1.05, pan: 0.44 }
 /** How far round her the camera stands (radians): the photo post in the snow is placed to be seen from here. */
 export const STAGE_SIDE = SHOT.side
 const GLIDE_IN = 2.6, GLIDE_OUT = 1.6          // seconds
