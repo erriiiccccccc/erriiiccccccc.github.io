@@ -15,6 +15,9 @@
 // A project that is an object, not a website (ScoopBot, the Makerspace builds):
 //   put Eric's video or photos in assets/source/projects/<id>/, list them in scripts/photo-clips.mjs,
 //   run `npm run clips <id>` and add the id to HAS_DEMO. Same four files, 1920 wide.
+// An upright phone video that should stay upright (the keyboard build):
+//   the same, as a `tall` clip, with `side: true` here and the id in ONE_SIZE. It stands on the right of
+//   the stage, clear of the words.
 // A project without one:
 //   give it `cover`: one of the drawn, moving covers in projectCovers.js.
 
@@ -26,7 +29,7 @@ const BASE = import.meta.env.BASE_URL || '/'
 // a soft feathered seam (ffmpeg, 2560 x 1600 at CRF 30 and 1280 x 800 at CRF 32; 10.5 MB -> 3.4 / 1.3 MB).
 // 'elk-pipeline' isn't Eric's build either: see the note on it below. 'ada-hack' is drawn, not filmed:
 // a wall of Rubik's cubes made for this slide (scripts/ada-hack-clip.html, `npm run record ada-hack`).
-const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline', 'ada-hack', 'scoopbot', 'makerspace'])
+const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline', 'ada-hack', 'scoopbot', 'makerspace', 'keyboard'])
 
 const RAW = [
   {
@@ -122,6 +125,25 @@ const RAW = [
     demoLabel: 'Watch the bin',
   },
   {
+    id: 'keyboard',
+    title: 'I Built My Own Keyboard',
+    role: 'Personal',
+    year: '2026',
+    outcome: 'My fourth build and the first I kept: a Zoom65 V3, every switch lubed.',
+    blurb: 'Three boards for friends came first. That was the training arc. This one has Oil King V2 and Black Ink switches, Wuque Studio stabilisers, and a tape mod, a foam mod and a magnetic levitation mod. The clip is the whole build, sped up.',
+    tags: ['Zoom65 V3', 'Oil King V2', 'Black Ink', 'Tape mod', 'Foam mod', 'Lubed'],
+    accent: '#7CC4F0',
+    demoLabel: 'Watch the build',
+    side: true,       // an upright phone video: it stands on the right of the stage, past the shade
+    // The training arc: the boards before this one, oldest first. The Game Hub shows them as "Build 1 2 3 4",
+    // the last being the clip. Photos are in public/projects/, cut to the board.
+    builds: [
+      { img: 'keyboard-b1.jpg', line: 'Build one. White and purple, built for a friend.' },
+      { img: 'keyboard-b2.jpg', line: 'Build two. Black and yellow, built for a friend.' },
+      { img: 'keyboard-b3.jpg', line: 'Build three. Peach and black on a coiled cable, for a friend.' },
+    ],
+  },
+  {
     id: 'ada-hack',
     title: 'Ada Hack 2022: HumanEd',
     role: 'Hackathon',
@@ -162,14 +184,15 @@ const RAW = [
   },
 ]
 
-/** Recorded before there was a small version: only the one clip, 1280 wide. (FoundTech's site was
+/** Only the one clip. FoundTech was recorded before there was a small version, 1280 wide (its site was
  *  showing a maintenance page when the others were re-recorded; `npm run record foundtech` once
- *  it's back, then take it out of this set.) */
-const ONE_SIZE = new Set(['foundtech'])
+ *  it's back, then take it out of this set). The keyboard build is a 620 wide phone video already. */
+const ONE_SIZE = new Set(['foundtech', 'keyboard'])
 
 /** The projects, in hub order. `demo` is the recorded video (or null), `demoSm` the smaller cut of
  *  it, `poster` its still and `thumb` a small still for tiles. */
 export const PROJECTS = RAW.map((p) => {
+  if (p.builds) p = { ...p, builds: p.builds.map(b => ({ ...b, img: `${BASE}projects/${b.img}` })) }
   if (!HAS_DEMO.has(p.id)) return { ...p, demo: null, demoSm: null, poster: null, thumb: null }
   const f = `${BASE}projects/${p.id}`
   return { ...p, demo: `${f}.webm`, demoSm: ONE_SIZE.has(p.id) ? `${f}.webm` : `${f}-sm.webm`, poster: `${f}.jpg`, thumb: `${f}-thumb.jpg` }

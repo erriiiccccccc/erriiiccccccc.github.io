@@ -133,7 +133,7 @@ try {
         await step('05b-project-clips', async () => {
           const res = await p.evaluate(async () => {
             const out = []
-            for (let k = 0; k < 12; k++) {
+            for (let k = 0; k < 40; k++) {
               const tab = document.getElementById('gh-tab-' + k)
               if (!tab) break
               tab.click()

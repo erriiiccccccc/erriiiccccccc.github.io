@@ -20,6 +20,10 @@
 //           after the strip before it, or one upright phone video. On a phone held upright the stage
 //           shows the middle strip, whole. Photo strips end on the picture they start on.
 //   both    the film first, then the strips.
+//   tall    an upright phone video kept upright: no wash, no strips. The Game Hub stands it on the right of
+//           the stage (the project's `side` flag in projectsData.js). `cut` is how many of its pixels to
+//           take off the left. One size only (list the id in ONE_SIZE), and the tile is a 16:10 piece of the
+//           frame at thumbAt, `thumbY` of the way down (0 the top, 1 the bottom).
 // thumbAt (seconds into the clip) picks the frame for the hub tile; the poster is always the first frame.
 // crf ([large, small]) trades sharpness for size on a long clip of shaky footage; the default is 31 and 33.
 // --reuse publishes again from the masters already made (assets/source/projects/<id>/_*.mp4).
@@ -49,6 +53,9 @@ const CLIPS = {
     { video: 'v2.mp4', from: 3.9 },
     { video: 'v1.mp4', from: 0 },
   ] },
+  // Eric's time-lapse of the build, off his phone. 100 of its 720 pixels come off the left, where his laptop
+  // screen is. The tile is the finished board, near the end.
+  keyboard: { tall: { video: 'build.mp4', cut: 100, thumbY: 0.62 }, thumbAt: 36.8, crf: [39] },
   makerspace: { film: 'dustbin.mp4', total: 14.4, strips: [
     ['printer-repair.jpg', ['pi-case-side.jpg', 0.56], 'monkey.jpg', 'laser.jpg'],
     ['gorilla.jpg', 'soldering.jpg', ['pi-case-open.jpg', 0.56], 'bag-tag.jpg'],
@@ -154,11 +161,22 @@ function both(id, a, b) {
   return master
 }
 
+/** An upright video, published as it is: one clip, its first frame, and a 16:10 tile cut from one frame. */
+function tall(id, { video, cut = 0, thumbY = 0.5 }, { thumbAt = 0, crf = [33] }) {
+  const src = join(SRC, id, video), out = (s) => join(OUT, id + s)
+  const crop = `crop=iw-${cut}:ih:${cut}:0`
+  ff(['-i', src, '-vf', `fps=${FPS},${crop},${TV}`, ...vp9(crf[0]), out('.webm')])
+  ff(['-i', out('.webm'), '-frames:v', '1', '-q:v', '3', out('.jpg')])
+  ff(['-ss', String(thumbAt), '-i', src, '-frames:v', '1', '-vf', `${crop},crop=iw:iw*10/16:0:(ih-iw*10/16)*${thumbY},scale=480:-2:flags=lanczos`, '-q:v', '4', out('-thumb.jpg')])
+  console.log(`  ✓ ${id}.webm ${kb(out('.webm'))} KB · .jpg ${kb(out('.jpg'))} KB · -thumb.jpg ${kb(out('-thumb.jpg'))} KB`)
+}
+
 const reuse = process.argv.includes('--reuse')      // publish again from the masters already made
 const want = process.argv.slice(2).filter(a => !a.startsWith('--'))
 for (const [id, c] of Object.entries(CLIPS)) {
   if (want.length && !want.includes(id)) continue
   console.log(`▶ ${id}`)
+  if (c.tall) { tall(id, c.tall, c); continue }
   if (reuse) { publish(id, join(SRC, id, c.film && c.strips ? '_both.mp4' : c.film ? '_film.mp4' : '_strips.mp4'), c); continue }
   const f = c.film && film(id, c.film), s = c.strips && strips(id, c.strips, c.total)
   publish(id, f && s ? both(id, f, s) : f || s, c)

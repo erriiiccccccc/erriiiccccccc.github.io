@@ -105,7 +105,9 @@ function infoHtml(p) {
     here && `<span class="gh-pill gh-pill--here">You're in it right now</span>`,
     p.repo && `<a class="gh-btn" href="${esc(p.repo)}" target="_blank" rel="noopener noreferrer">${svgIcon('github', 16)} Source</a>`,
     p.demo && `<button type="button" class="gh-btn gh-btn--ghost" data-clean>${ICON.eye} ${esc(p.demoLabel || 'Watch demo')}</button>`,
-    !p.href && !p.repo && `<span class="gh-pill">${esc(p.note || 'No public link')}</span>`,
+    p.builds && `<div class="gh-arc" role="group" aria-label="My builds, oldest first"><span class="gh-arc-l" aria-hidden="true">Build</span>${
+      [...p.builds, null].map((b, k) => `<button type="button" class="gh-arc-b" data-build="${k}" aria-pressed="${b ? 'false' : 'true'}" aria-label="Build ${k + 1}${b ? '' : ', this one'}">${k + 1}</button>`).join('')}</div>`,
+    !p.href && !p.repo && !p.builds && `<span class="gh-pill">${esc(p.note || 'No public link')}</span>`,
   ].filter(Boolean).join('')
   return `
     <div class="gh-badges">${badges}</div>
@@ -145,7 +147,7 @@ export function initProjects(root) {
   }
 
   const video = () => layers[front].querySelector('video')
-  const playing = () => view === 'hub' && !document.hidden && !dead
+  const playing = () => view === 'hub' && !document.hidden && !dead && !layers[front].querySelector('.gh-shot')
 
   // ── Media ───────────────────────────────────────────────────────────────────
   function addVideo(box, p) {
@@ -171,7 +173,7 @@ export function initProjects(root) {
   }
   function media(p) {
     const box = document.createElement('div')
-    box.className = p.windowed ? 'gh-media is-win' : 'gh-media'
+    box.className = p.windowed ? 'gh-media is-win' : p.side ? 'gh-media is-side' : 'gh-media'
     if (p.demo) {
       box.innerHTML = `<img src="${p.poster}" alt="" decoding="async">`
       if (!calm()) addVideo(box, p)                 // reduced motion: the still, until "Watch demo"
@@ -253,6 +255,26 @@ export function initProjects(root) {
   }
   const step = (d) => select(cur + d, { dir: d, focus: document.activeElement?.classList?.contains('gh-tile') })
 
+  // ── The training arc: a project's earlier builds, as photos where its clip plays ──────────────
+  function setBuild(k) {
+    const p = PROJECTS[cur], box = layers[front].querySelector('.gh-media')
+    if (!p.builds || !box) return
+    const b = p.builds[k]
+    box.querySelector('.gh-shot')?.remove()
+    if (b) {
+      const img = document.createElement('img')
+      img.className = 'gh-shot'; img.alt = ''; img.decoding = 'async'; img.src = b.img
+      box.appendChild(img)
+      video()?.pause()
+    } else if (playing()) video()?.play().catch(() => {})
+    info.querySelectorAll('.gh-arc-b').forEach((x, i) => x.setAttribute('aria-pressed', i === k ? 'true' : 'false'))
+    const line = b ? b.line : p.outcome
+    info.querySelector('.gh-outcome').textContent = line
+    say.textContent = line
+    fit()
+    sfx.click()
+  }
+
   // ── Watch demo: the words step aside ────────────────────────────────────────
   function setClean(on) {
     if (on === clean) return
@@ -261,6 +283,7 @@ export function initProjects(root) {
     back.hidden = !on
     if (on) {
       const p = PROJECTS[cur]
+      if (layers[front].querySelector('.gh-shot')) setBuild(p.builds.length)      // "Watch the build" means the clip, not a photo
       if (p.demo && !video()) addVideo(layers[front].querySelector('.gh-media'), p).play().catch(() => {})   // reduced motion: you asked for it
       back.focus({ preventScroll: true })
     } else if (panel?.contains(document.activeElement) || document.activeElement === document.body) {
@@ -331,6 +354,8 @@ export function initProjects(root) {
     if (sw) return setView(sw.dataset.view)
     const row = e.target.closest('.gh-row')
     if (row) { select(+row.dataset.i, { quiet: true }); return setView('hub') }
+    const arc = e.target.closest('.gh-arc-b')
+    if (arc) return setBuild(+arc.dataset.build)
     if (e.target.closest('[data-clean]')) return setClean(true)
     if (e.target.closest('.gh-back')) return setClean(false)
     if (clean && !e.target.closest('.gh-dock')) setClean(false)        // tap the demo to get the words back

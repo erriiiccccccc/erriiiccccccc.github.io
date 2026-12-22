@@ -1030,7 +1030,16 @@ html.glass-solid #world-panel[data-shell="frost"] .wp-card {
   .gh:not(.win-off, .is-clean) .gh-media.is-win > :is(img, video) { inset: auto; left: var(--wx); top: var(--wy); width: var(--ww); height: var(--wh);
     object-position: 50% 50%; border-radius: 12px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12); }
   .gh.is-win:not(.win-off) .gh-shade { opacity: 0; }
+  /* An upright phone video (the keyboard build): it stands whole, full height, in the clear right of the stage,
+     past the shade. Phones show a wide piece of it in the 16:10 stage instead. */
+  .gh:not(.is-clean) .gh-media.is-side { background: #06050c; }
+  .gh:not(.is-clean) .gh-media.is-side > :is(img, video) { left: 46%; width: 54%; object-fit: contain; object-position: 50% 50%; }
 }
+.gh-media.is-side > :is(img, video) { object-position: 50% 52%; }
+/* An earlier build's photo, shown whole where the clip plays (the keyboard's training arc). */
+.gh-media > img.gh-shot { z-index: 1; object-fit: contain; object-position: 50% 50%; background: #06050c; animation: gh-shot-in 0.35s var(--ease-out) both; }
+@keyframes gh-shot-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gh-media > img.gh-shot { animation: none; } }
 .gh-tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0.5; transition: opacity 0.45s;
   background: radial-gradient(55% 70% at 0% 100%, var(--pa), transparent 70%); }
 
@@ -1081,6 +1090,13 @@ html.glass-solid #world-panel[data-shell="frost"] .wp-card {
 .gh .gh-btn--primary:hover { background: color-mix(in srgb, var(--pa) 88%, #fff); border-color: transparent; box-shadow: 0 12px 38px color-mix(in srgb, var(--pa) 55%, transparent); }
 .gh .gh-btn--ghost { background: transparent; }
 .gh-pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border-radius: 12px; font-size: 0.84rem; color: rgba(255, 255, 255, 0.7); border: 1px dashed rgba(255, 255, 255, 0.28); }
+.gh-arc { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 44px; padding: 0 0.3rem 0 0.9rem; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.05); }
+.gh-arc-l { margin-right: 0.3rem; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
+.gh-arc-b { min-width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: rgba(255, 255, 255, 0.78); font: 700 0.9rem/1 var(--font-mono, ui-monospace, monospace); cursor: pointer; touch-action: manipulation; transition: background 0.2s, color 0.2s; }
+.gh-arc-b:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.gh-arc-b[aria-pressed="true"] { background: var(--pa); color: var(--pa-ink); }
+.gh-arc-b:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (hover: none) { .gh-arc-b { min-width: 44px; height: 44px; } }
 .gh-pill--here { color: var(--pa); border-color: color-mix(in srgb, var(--pa) 55%, transparent); border-style: solid; background: color-mix(in srgb, var(--pa) 10%, transparent); }
 
 .gh-count { flex: none; display: flex; align-items: baseline; gap: 0.5rem; padding-bottom: 0.2rem; font: 600 0.8rem/1 var(--font-mono, ui-monospace, monospace); color: rgba(255, 255, 255, 0.5); }
