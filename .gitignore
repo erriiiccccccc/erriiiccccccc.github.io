@@ -30,6 +30,10 @@ assets/source/world.optimized.tmp.glb
 # Full-fidelity source GLB (~80MB) — keep locally; deploy uses public/world.glb
 assets/source/*.glb
 
+# The world as Blender edits it (npm run world exports it); backups Blender leaves beside it
+assets/source/*.blend
+assets/source/*.blend1
+
 # Eric's own photos and footage behind the object project clips (scripts/photo-clips.mjs)
 assets/source/projects/
 

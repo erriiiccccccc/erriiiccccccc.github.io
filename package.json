@@ -24,7 +24,8 @@
     "eval:huisin": "node scripts/huisin-evals.mjs",
     "test:huisin": "node scripts/huisin-offline.mjs",
     "walk": "node scripts/walk.mjs",
-    "test": "npm run build && npm run smoke && npm run test:huisin && npm run walk"
+    "test": "npm run build && npm run smoke && npm run test:huisin && npm run walk",
+    "world": "node scripts/world/export.mjs"
   },
   "dependencies": {
     "@vercel/blob": "^2.8.0",

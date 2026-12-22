@@ -65,6 +65,26 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast
 document.fonts?.load("400 1em 'Instrument Serif'").catch(() => {})
 
 const ISLAND_NAMES = Object.keys(ISLANDS)
+
+// Everything in the world file is named "<place>:<item>" (scripts/world, assets/README.md): the place is
+// one of the six you can visit, "sea" for what floats between them, or "planet". three.js drops the colon
+// from .name, and keeps the name as written in userData.
+const PLACE_ISLAND = {
+  meadow: 'meadow_island', lava: 'lava_island', desert: 'desert_island',
+  arctic: 'arctic_island', mountain: 'mountain_island', pirate: 'pirate_ship',
+}
+const worldName = (o) => o.userData?.name || o.name || ''
+const placeOf = (o) => { const w = worldName(o), i = w.indexOf(':'); return i > 0 ? w.slice(0, i) : null }
+function findInWorld(root, name) {
+  let hit = null
+  root.traverse(o => { if (!hit && worldName(o) === name) hit = o })
+  return hit
+}
+// The planet's size and place in the game are fixed numbers (they used to be fitted to whatever the file
+// held), so a tall new prop or a boat moved in Blender can never shift the whole world. WORLD_OFFSET is
+// where the planet's centre, 0,0,0 in the file, sits in the model's own group.
+const WORLD_SCALE  = 11.087833655728792
+const WORLD_OFFSET = [-0.5932225, 0.3695043, 1.3683129]
 const ISLAND_COLOR_HEX = {}
 for (const name of ISLAND_NAMES) {
   const c = ISLANDS[name].lightColor || ISLANDS[name].color
@@ -690,15 +710,21 @@ perfMark('world_download_start')
     loadDirector?.flush?.()
     await yieldToMain()
 
-    // Scale model so its bounding sphere matches PLANET_RADIUS
-    const box = new THREE.Box3().setFromObject(model)
-    const sphere = new THREE.Sphere()
-    box.getBoundingSphere(sphere)
-    const scale = PLANET_RADIUS / sphere.radius
-    model.scale.setScalar(scale)
-    const box2 = new THREE.Box3().setFromObject(model)
-    const center = box2.getCenter(new THREE.Vector3())
-    model.position.sub(center)
+    const tidy = model.children.some(c => placeOf(c))
+    if (tidy) {
+      model.scale.setScalar(WORLD_SCALE)
+      model.position.fromArray(WORLD_OFFSET)
+    } else {
+      // an older world file with loose names: fit its bounding sphere to PLANET_RADIUS
+      const box = new THREE.Box3().setFromObject(model)
+      const sphere = new THREE.Sphere()
+      box.getBoundingSphere(sphere)
+      const scale = PLANET_RADIUS / sphere.radius
+      model.scale.setScalar(scale)
+      const box2 = new THREE.Box3().setFromObject(model)
+      const center = box2.getCenter(new THREE.Vector3())
+      model.position.sub(center)
+    }
     await yieldToMain()
 
     const foundNames = import.meta.env.DEV ? [] : null
@@ -731,8 +757,12 @@ perfMark('world_download_start')
         }
       }
       if (foundNames && obj.name) foundNames.push(obj.name)
-      const nm = obj.name
+      // an island's ground: "<place>:island" (the ship is its own ground), or the old loose name
+      const wn = worldName(obj)
+      const ground = wn.endsWith(':island') || wn === 'pirate:ship'
+      const nm = ground ? PLACE_ISLAND[placeOf(obj)] : obj.name
       if (nm && ISLANDS[nm] && !islandObjects[nm]) {
+        obj.name = nm
         islandObjects[nm] = obj
         islandMeshes[nm] = []
         obj.traverse(c => {
@@ -781,7 +811,22 @@ perfMark('world_download_start')
     computeHopOrder()
     await yieldToMain()
 
-    {
+    if (tidy) {
+      // each prop says which island it is on; what is at sea belongs to none and keeps its own light
+      const claim = (obj, nm) => {
+        if (!obj.isMesh || meshToIsland.has(obj) || islandMeshes[nm].includes(obj)) return
+        obj.material = obj.material.clone()
+        obj.material.emissive = new THREE.Color(0x000000)
+        obj.material._origColor = obj.material.color.clone()
+        obj.material.color.multiplyScalar(0.35)
+        obj.material._isFloor = false
+        islandMeshes[nm].push(obj)
+      }
+      for (const top of model.children) {
+        const nm = PLACE_ISLAND[placeOf(top)]
+        if (nm && islandMeshes[nm] && top !== islandObjects[nm]) top.traverse(o => claim(o, nm))
+      }
+    } else {
       const _bnds = {}
       const _sc   = new THREE.Vector3()
       for (const nm of ISLAND_NAMES) {
@@ -824,7 +869,7 @@ perfMark('world_download_start')
     // "telescope". If a future world export renames it we skip that marker
     // rather than break the island.
     {
-      const scope = model.getObjectByName(TELESCOPE_NODE)
+      const scope = findInWorld(model, 'meadow:telescope') || model.getObjectByName(TELESCOPE_NODE)
       if (scope) {
         // The whiteboard stands beside the telescope (which stays: it's part
         // of the meadow's decoration). The telescope sits where you spawn,
@@ -930,6 +975,12 @@ perfMark('world_download_start')
       // a raycaster camera.
       const noRaycast = (root) => root.traverse(o => { o.raycast = () => {} })
       const adopt = (obj) => { model.attach(obj); noRaycast(obj) }
+      // and they wake and sleep with their island, like everything the world file put there
+      if (jukeboxProp) lightWithIsland(jukeboxProp.group, MEADOW_ISLAND)
+      if (doodleBoard) lightWithIsland(doodleBoard.group, MEADOW_ISLAND)
+      if (huiSin) lightWithIsland(huiSin.group, ARCTIC_ISLAND)
+      if (photoPost) lightWithIsland(photoPost.group, ARCTIC_ISLAND)
+      if (lucky && !luckyFriend) lightWithIsland(lucky.group, ARCTIC_ISLAND)
       if (jukeboxProp) adopt(jukeboxProp.group)
       if (lucky && !luckyFriend) adopt(lucky.group)
       if (luckyRing) adopt(luckyRing.group)
@@ -1014,6 +1065,51 @@ function sampleSurfaceHeight() {
 // ─── Island state ────────────────────────────────────────────────────────────
 const islandObjects = {}  // name → its Object3D in the world (the first node with that name)
 const islandMeshes  = {}  // name → [Mesh, ...]
+// Props built in code (the Jukebox, the Doodle Wall, Hui Sin, her photo, Lucky while he waits) are not in
+// islandMeshes, so they used to stay fully lit on a sleeping island. Each is listed here under its island
+// and dimmed with it: its colours, and the colour of any light of its own, so a prop that drives its own
+// glow (emissiveIntensity) still can.
+const islandLit = {}       // name → [{ root, mats: Set }]
+function lightWithIsland(root, islandName) {
+  (islandLit[islandName] ||= []).push({ root, mats: new Set() })
+}
+function unlightFromIsland(root) {
+  for (const list of Object.values(islandLit)) {
+    const i = list.findIndex(e => e.root === root)
+    if (i < 0) continue
+    for (const m of list[i].mats) { m.color.copy(m._litColor); m.emissive?.copy(m._litGlow); if (m.envMap) m.envMapIntensity = m._litShine }
+    list.splice(i, 1)
+  }
+}
+/** Move one island's code-built props a step `k` toward `bright` (1 awake, 0.5 asleep). A material seen
+ *  for the first time (a model that has only just loaded) starts at `bright` straight away. */
+function dimIslandProps(islandName, bright, k) {
+  const list = islandLit[islandName]
+  if (!list) return
+  for (const e of list) {
+    e.root.traverse(o => {
+      if (!o.isMesh) return
+      for (const m of [].concat(o.material)) {
+        if (!m || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) continue
+        if (!e.mats.has(m)) {
+          e.mats.add(m)
+          if (!m._litColor) { m._litColor = m.color.clone(); m._litGlow = m.emissive.clone(); m._litShine = m.envMapIntensity ?? 1 }
+          m.color.copy(m._litColor).multiplyScalar(bright)
+          m.emissive.copy(m._litGlow).multiplyScalar(bright)
+          if (m.envMap) m.envMapIntensity = m._litShine * bright      // brass and vinyl carry their own reflections
+          continue
+        }
+        m.color.r += (m._litColor.r * bright - m.color.r) * k
+        m.color.g += (m._litColor.g * bright - m.color.g) * k
+        m.color.b += (m._litColor.b * bright - m.color.b) * k
+        m.emissive.r += (m._litGlow.r * bright - m.emissive.r) * k
+        m.emissive.g += (m._litGlow.g * bright - m.emissive.g) * k
+        m.emissive.b += (m._litGlow.b * bright - m.emissive.b) * k
+        if (m.envMap) m.envMapIntensity += (m._litShine * bright - m.envMapIntensity) * k
+      }
+    })
+  }
+}
 const meshToIsland  = new Map()  // Mesh → islandName (built after GLB spatial pass)
 
 let islandUIState    = 'exploring'  // 'exploring' | 'near' | 'detail'
@@ -1039,6 +1135,7 @@ const BOARD_ZONE   = 1.5      // radius of the whiteboard's circle (smaller than
 const worldJukebox = new WorldJukebox()
 let doodleBoard   = null   // the Doodle Wall's whiteboard on Meadow
 let _prevActiveIslandForLerp = null
+let _litScan = 0
 let _islandLerpSettling = 0
 let _forceIslandLerp = true
 
@@ -1175,7 +1272,7 @@ const _hsV = new THREE.Vector3()
 
 /** Where she stands: `turnDeg` round the igloo from the side facing the island's middle, `out` igloo-widths from its centre. */
 function huiSinSpot(turnDeg = HUISIN_TURN, out = HUISIN_OUT) {
-  const igloo = planetModel.getObjectByName('igloo')
+  const igloo = findInWorld(planetModel, 'arctic:igloo') || planetModel.getObjectByName('igloo')
   const meshes = islandMeshes[ARCTIC_ISLAND]
   if (!igloo || !meshes?.length) return null
   planetGroup.updateMatrixWorld(true)
@@ -1202,7 +1299,9 @@ function huiSinSpot(turnDeg = HUISIN_TURN, out = HUISIN_OUT) {
   spot.skip = skip
   return spot
 }
-const HUISIN_TURN = 75, HUISIN_OUT = 0.8
+// (75 and 0.8 until the island got its banks: its outline grew, so "toward the middle" moved a little.
+// These two put her on exactly the spot she had.)
+const HUISIN_TURN = 82.04, HUISIN_OUT = 0.7378
 
 function setupHuiSin() {
   const spot = huiSinSpot()
@@ -1302,6 +1401,7 @@ function helloLucky() {
 
 function befriendLucky() {
   luckyFriend = true
+  unlightFromIsland(lucky.group)       // he is Eric's now, not Arctic's
   saveLucky()
   // out of the planet, into the scene, without moving: he trots over to Eric's side from where he was
   lucky.group.getWorldPosition(_luckyV)
@@ -2090,9 +2190,19 @@ function closeIslandPanel() {
 let HOP_ORDER  = []
 let _hopTarget = null
 let _hopLandedAt = 0   // when the hop's teleport finished; 0 while still flying
+// The six in the order you walk them. It used to be worked out from how near each island's middle is
+// to the last one, and Mountain and the Pirate Ship are almost exactly as far from Arctic as each other,
+// so a small change to an island's outline could swap them. Written down, it cannot.
+const WALK_ORDER = ['meadow_island', 'lava_island', 'desert_island', 'arctic_island', 'mountain_island', 'pirate_ship']
 function computeHopOrder() {
   const left = ISLAND_NAMES.filter(n => islandDirs[n])
   if (!left.length) return
+  if (WALK_ORDER.every(n => left.includes(n)) && left.length === WALK_ORDER.length) {
+    HOP_ORDER = WALK_ORDER.slice()
+    ui.setIslandOrder(HOP_ORDER)
+    return
+  }
+  // a world with islands missing or added: nearest neighbour from Meadow
   const order = [left.includes('meadow_island') ? 'meadow_island' : left[0]]
   left.splice(left.indexOf(order[0]), 1)
   while (left.length) {
@@ -2346,6 +2456,25 @@ if (import.meta.env.DEV) {
   // Dev-only probe for tuning the poi triggers. Stripped from the build.
   window.__ew = {
     get island() { return activeIslandName },
+    // Where Hui Sin would stand for a given turn and distance (in the world file's own space), for tuning
+    spotFor: (turn, out) => { const sp = huiSinSpot(turn, out); return sp && planetModel.worldToLocal(planetGroup.localToWorld(sp.position.clone())).toArray() },
+    // Where the world and the props built onto it ended up (to compare before and after a new world file)
+    get world() {
+      if (!planetModel) return null
+      const at = (o) => o ? planetModel.worldToLocal(o.getWorldPosition(new THREE.Vector3())).toArray().map(v => +v.toFixed(4)) : null
+      return {
+        scale: planetModel.scale.x, position: planetModel.position.toArray(),
+        dirs: Object.fromEntries(Object.entries(islandDirs).map(([k, v]) => [k, v.toArray().map(n => +n.toFixed(4))])),
+        counts: Object.fromEntries(Object.entries(islandMeshes).map(([k, v]) => [k, v.length])),
+        order: HOP_ORDER,
+        // how bright each island's code-built props are right now (1 awake, about 0.5 asleep)
+        lit: Object.fromEntries(Object.entries(islandLit).map(([k, list]) => [k, list.map(e => {
+          const m = [...e.mats].find(x => x._litColor.r > 0.05)
+          return m ? +(m.color.r / m._litColor.r).toFixed(2) : null
+        })])),
+        props: { board: at(doodleBoard?.group), jukebox: at(jukeboxProp?.group), huiSin: at(huiSin?.group), lucky: at(lucky?.group), photo: at(photoPost?.group) },
+      }
+    },
     get near()   { return activePoi?.key ?? null },
     get pois() {
       return POIS.map(p => ({
@@ -3215,6 +3344,11 @@ function animate() {
     _prevActiveIslandForLerp = activeIslandName
   }
   if (_islandLerpSettling > 0) _islandLerpSettling -= dt
+  // a model that loads late (Hui Sin, Lucky) has materials the last pass never saw: look again now and then
+  if ((_litScan += dt) > 0.5) {
+    _litScan = 0
+    for (const name of ISLAND_NAMES) dimIslandProps(name, name === activeIslandName ? 1 : 0.4, 0)
+  }
   if (_islandLerpSettling > 0 || _forceIslandLerp) {
     _forceIslandLerp = false
     for (let i = 0; i < ISLAND_NAMES.length; i++) {
@@ -3224,6 +3358,7 @@ function animate() {
       const isActive       = name === activeIslandName
       const targetEmissive = (isActive && !ISLANDS[name].noGlow) ? 0.45 : 0
       const targetBright   = isActive ? 1.0 : 0.50
+      dimIslandProps(name, targetBright, lerpF)
       for (let j = 0; j < meshes.length; j++) {
         const m  = meshes[j]
         const oc = m.material._origColor

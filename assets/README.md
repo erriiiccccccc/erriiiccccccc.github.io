@@ -1,96 +1,87 @@
-# World / globe assets — redo optimisation after updating the planet
+# The world: editing it, and getting it into the game
 
-When you export a new globe from Blender (or anywhere), **do not** drop it straight into `public/`.  
-Keep the full-quality file as source, then run the pipeline below so Meshopt + KTX2 loaders in `src/main.js` keep working.
+## The three files
 
-## File roles
+| Path | What it is |
+|------|------------|
+| `assets/source/world.blend` | **The world you edit**, in Blender. Not in git (it is big, and the repo is public). |
+| `assets/source/world.glb` | The export of that file. Made by `npm run world`. Not in git. |
+| `public/world.glb` | The compressed copy the site loads. Made by `npm run world`. In git. |
 
-| Path | Role |
-|------|------|
-| `assets/source/world.glb` | **Full-fidelity source** (edit / replace this) |
-| `public/world.glb` | **Deployed** optimised file (generated — site loads this) |
-| `public/basis/` | Basis/KTX2 transcoder (required at runtime for KTX2 textures) |
-| `scripts/optimize-world.mjs` | The optimisation script |
+`assets/source/world.before-cleanup.glb` is the world as it was before the December 2026 tidy-up, kept as a way back.
 
-## Step-by-step (every globe update)
+## After any change in Blender
 
-1. **Export** your new planet as a single `.glb`.
-   - Keep island object **names** exactly as the site expects (`meadow_island`, `arctic_island`, `mountain_island`, `lava_island`, `desert_island`, `pirate_ship`).
-   - Keep `(terrain)` in the name of walkable meshes (used for layers / walking).
-
-2. **Save source**
-   ```text
-   assets/source/world.glb   ← overwrite with the new full export
-   ```
-
-3. **Install deps** (once per machine / after pull)
-   ```bash
-   npm install
-   ```
-
-4. **Run optimisation** (picks a quality preset)
-   ```bash
-   npm run optimize:world              # fidelity (default) — compression, no heavy decimation
-   npm run optimize:world -- balanced  # milder simplify + 1536px textures
-   npm run optimize:world -- small     # smallest file (old aggressive pass; softer looks)
-   ```
-   This writes `public/world.glb`.
-
-5. **Sanity-check locally**
-   ```bash
-   npm run dev
-   ```
-   Walk each island: silhouettes, textures, shadows, teleport targets, `(terrain)` walking.
-
-6. **Ship**
-   ```bash
-   npm run build
-   ```
-   (Deploy as you usually do / GitHub Actions.)
-
-7. **Optional smoke test** (loader must only dismiss at real Ready)
-   ```bash
-   npm run smoke
-   ```
-
-## What the optimiser does
-
-Always (all presets):
-
-- **No flatten / no join** — keeps node names so island detection still works
-- **KTX2** texture compression (GPU-friendly; needs `public/basis/`)
-- **Meshopt** geometry compression (needs `MeshoptDecoder` in `main.js`)
-- Dedup / weld / prune via `gltf-transform optimize`
-
-Preset differences:
-
-| Preset | Simplify | Tex max | Intent |
-|--------|----------|---------|--------|
-| `fidelity` | off | 2048 | Best looks after a globe update (recommended) |
-| `balanced` | keep ~75% verts | 1536 | Smaller download, still sharp enough |
-| `small` | keep ~55% verts | 1024 | Tiny file; quality drop is noticeable |
-
-## Runtime pieces in `src/main.js` (don’t remove when editing)
-
-These are required for the optimised `public/world.glb`:
-
-- `MeshoptDecoder` on `GLTFLoader`
-- `KTX2Loader` + `setTranscoderPath(ASSET_BASE + 'basis/')`
-- Selective shadows / FrontSide materials (performance; independent of the GLB compress)
-- `LoadDirector` readiness (loader doesn’t lie about 100%)
-
-If you temporarily need the **raw** source in the browser for A/B:
+Save the .blend, then:
 
 ```bash
-copy assets\source\world.glb public\world.glb
+npm run world
 ```
 
-(Raw source usually has no Meshopt/KTX2 — loaders still work; file will be huge again.)
+That exports the world, checks every name (it stops and tells you if something has no place), and compresses it into `public/world.glb`. The compression takes about 12 minutes, nearly all of it the pictures on the props.
 
-## If something breaks after a new globe
+Then, because the loading screen shows a photo of the planet:
 
-- Islands not highlighting / no teleport → node **names** changed in Blender  
-- Can’t walk → missing `(terrain)` in mesh names  
-- Pink/missing textures → `public/basis/` missing or wrong path  
-- Decode errors → re-run `npm run optimize:world` so Meshopt/KTX2 extensions are present  
-- Looks too soft → re-run with `fidelity` (default) instead of `small`
+```bash
+npm run dev                # in one terminal
+npm run capture:loader     # in another
+```
+
+## How the world is laid out
+
+Open the .blend and the outliner shows one collection per place:
+
+| Collection | What is in it |
+|------------|---------------|
+| `planet` | `planet:sea` (the water) and `planet:core` (a plain ball under it, never seen) |
+| `meadow` | `meadow:island`, `meadow:telescope` |
+| `lava` | `lava:island` |
+| `desert` | `desert:island`, `big_rock_1` to `6`, `cactus_1` to `3`, `rock_group_1` and `2`, `signpost`, `skull`, `tent`, `tumbleweed_1` to `5` |
+| `arctic` | `arctic:island`, `igloo`, `snow_tree_1` to `8`, `fox_1` to `7`, `polar_bear`, `snowman`, `chair`, `fishing_bucket`, `fishing_rod` |
+| `mountain` | `mountain:island` |
+| `pirate` | `pirate:ship` (the ship is the island) |
+| `sea` | Afloat, belonging to no island: `cruise_ship`, `dock`, `fishing_boat`, `jetski_1` and `2`, `orca`, `iceberg_1` to `3` |
+
+The Jukebox, the Doodle Wall, Hui Sin, her photo and Lucky are not in this file. The game builds them and stands them on the ground it finds (`src/main.js`).
+
+## The rules that keep it working
+
+1. **Every object is named `<place>:<item>`**, for example `arctic:igloo`. The place is one of `meadow`, `lava`, `desert`, `arctic`, `mountain`, `pirate`, `sea`, `planet`. The game reads the place from the name: a prop named `desert:...` lights up when you step onto Desert, and anything named `sea:...` belongs to no island and keeps its own light. Put a new prop in the matching collection too, so the outliner stays honest.
+2. **The game looks these up by name, so do not rename them:** the six grounds (`meadow:island`, `lava:island`, `desert:island`, `arctic:island`, `mountain:island`, `pirate:ship`), `planet:sea`, `meadow:telescope` (the Doodle Wall stands beside it) and `arctic:igloo` (Hui Sin stands beside it).
+3. **The planet's centre is 0,0,0** and stays there. The islands and the sea have their origin at that centre, so rotating an island about its origin slides it round the planet.
+4. **Each prop is one object**: origin at its foot, Z pointing up out of the ground, scale 1. To move one, grab it and slide it along the ground; to turn it, rotate about its own Z. Copies of a prop (the trees, the tumbleweeds, the jetskis, four of the foxes) share one mesh, so editing one edits them all.
+5. **The planet is always shown at the same size and place** (`WORLD_SCALE` and `WORLD_OFFSET` in `src/main.js`). A tall new prop or a boat moved far out no longer shifts or shrinks everything, which it used to.
+6. **The order you walk the islands is written down** (`WALK_ORDER` in `src/main.js`), not worked out from where they are.
+
+## Island ground
+
+Each island is its flat plates plus banks: every open edge of a plate eases down to the plate below it, or into the sea, in the island's own material. There are no walls. If you reshape an island's plates and want the banks made again, the code that makes them is `scripts/world/islands.py`, run by `scripts/world/build.py`.
+
+`scripts/world/build.py` is the one-off that turned the old export (428 loose parts, 2.5 million triangles) into this file (58 objects, 119,000 triangles). It starts from `world.before-cleanup.glb` and overwrites nothing you have edited unless you point it at your file, so only run it to start over from the old world:
+
+```bash
+blender -b -P scripts/world/build.py -- assets/source/world.before-cleanup.glb out/world.blend out/world.glb out/report.json
+```
+
+## Compression presets
+
+`npm run world` uses `small`, the one the site has always shipped. `npm run world -- fidelity` or `-- balanced` keep more detail for a bigger download.
+
+| Preset | Simplify | Picture size | For |
+|--------|----------|--------------|-----|
+| `fidelity` | off | 2048 | Best looks |
+| `balanced` | keeps about 75% | 1536 | In between |
+| `small` | keeps about 55% | 1024 | Smallest download (shipped) |
+
+Every preset keeps object names and the scene tree (no flatten, no join), packs pictures as KTX2 (needs `public/basis/`) and geometry as Meshopt (needs `MeshoptDecoder` in `main.js`).
+
+The compressor moves each object's origin to the middle of its mesh, so the game never reads an origin from the world file: it measures boxes.
+
+## If something breaks after a new world
+
+- `npm run world` stops with "no place in the name": an object is not named `<place>:<item>`.
+- An island does not light up or cannot be warped to: its ground was renamed (rule 2).
+- The Doodle Wall or Hui Sin is missing: `meadow:telescope` or `arctic:igloo` was renamed or deleted.
+- A prop stays bright on a sleeping island: its name has the wrong place.
+- Pink or missing pictures: `public/basis/` is missing.
+- The loading screen shows the old planet, then jumps: run `npm run capture:loader`.
