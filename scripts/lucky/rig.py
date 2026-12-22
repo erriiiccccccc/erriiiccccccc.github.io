@@ -11,19 +11,38 @@ m = o.modifiers.new('dec', 'DECIMATE'); m.ratio = 3600 / len(me.polygons)
 bpy.ops.object.modifier_apply(modifier='dec')
 print('TRIS', len(me.polygons))
 
-# paint: one flat colour per face, by where the face is
-FAWN, CREAM, DARK, NOSE = (0.71, 0.45, 0.25), (0.96, 0.90, 0.80), (0.20, 0.13, 0.10), (0.07, 0.05, 0.05)
+# paint: one flat colour per face, by where the face is. Matched to the real Lucky: golden fawn,
+# dark brown ears, dark rings round his eyes, a dark nose and bridge, a grey grizzled muzzle with a
+# paler chin, a white bib and white toes.
+COAT, EAR, RING = (0.75, 0.49, 0.28), (0.36, 0.22, 0.14), (0.17, 0.11, 0.08)
+BRIDGE, NOSE = (0.26, 0.21, 0.18), (0.06, 0.05, 0.05)
+GREY, CHIN, WHITE = (0.60, 0.56, 0.52), (0.76, 0.73, 0.69), (0.95, 0.92, 0.86)
+EYES = [Vector((sx * .064, -.412, .862)) for sx in (1, -1)]
 col = me.color_attributes.new('Color', 'BYTE_COLOR', 'CORNER')
 for p in me.polygons:
     c, n = p.center, p.normal
-    k = FAWN
-    if c.z < 0.075: k = CREAM                                                   # socks
-    if c.y < -0.17 and n.y < -0.25 and 0.40 < c.z < 0.70 and abs(c.x) < 0.075: k = CREAM   # chest blaze
-    if c.y < -0.405 and 0.69 < c.z < 0.875: k = DARK                              # muzzle mask
-    if c.y < -0.47 and 0.80 < c.z < 0.86 and abs(c.x) < 0.04: k = NOSE
-    if c.z > 0.955: k = DARK                                                     # ear tips
+    ax = abs(c.x)
+    k = COAT
+    if c.z < 0.07: k = WHITE                                                        # toes
+    if c.y < -0.15 and n.y < -0.2 and 0.36 < c.z < 0.72 and ax < 0.085: k = WHITE      # bib
+    if 0.68 < c.z < 0.85 and (c.y < -0.43 or (c.y < -0.395 and c.z < 0.79)):
+        k = CHIN if c.z < 0.745 else GREY                                           # muzzle, chin
+    if c.y < -0.43 and c.z > 0.80 and ax < 0.045: k = BRIDGE                          # top of the nose
+    if c.y < -0.47 and 0.79 < c.z < 0.865 and ax < 0.045: k = NOSE
+    if min((c - e).length for e in EYES) < 0.026: k = RING                          # round the eyes
+    if (c.z > 0.905 and ax > 0.05 and c.y > -0.39) or c.z > 0.955: k = EAR            # ears
     for li in p.loop_indices: col.data[li].color_srgb = (*k, 1)
     p.use_smooth = False
+
+# his ears aren't cropped: fold the model's upright ones over into flaps that hang out and forward
+for v in me.vertices:
+    q = v.co
+    if not (q.z > 0.89 and abs(q.x) > 0.045 and q.y > -0.39): continue
+    sx = 1 if q.x > 0 else -1
+    w = min(1, max(0, (q.z - 0.895) / 0.035)); w = w * w * (3 - 2 * w)
+    hinge = Vector((sx * 0.092, q.y, 0.912))
+    R = Matrix.Rotation(sx * math.radians(150) * w, 4, (0, 1, 0)) @ Matrix.Rotation(math.radians(30) * w, 4, 'X')
+    v.co = hinge + (R @ (q - hinge))
 mat = bpy.data.materials.new('Lucky'); mat.use_nodes = True
 bsdf = mat.node_tree.nodes['Principled BSDF']
 vc = mat.node_tree.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Color'
@@ -44,7 +63,7 @@ B = [  # name, parent, head, tail, deform
 ]
 for s, sx in (('L', 1), ('R', -1)):
     B += [
-     (f'ear{s}',     'head',        (sx*.085, -.33, .92),  (sx*.09, -.33, 1.0),   True),
+     (f'ear{s}',     'head',        (sx*.092, -.33, .912), (sx*.13, -.355, .845), True),   # the folded flap
      (f'upperarm{s}', 'chest',      (sx*.105, -.22, .58),  (sx*.105, -.20, .39),  True),
      (f'forearm{s}', f'upperarm{s}', (sx*.105, -.20, .39), (sx*.105, -.225, .13), True),
      (f'paw{s}',     f'forearm{s}', (sx*.105, -.225, .13), (sx*.11, -.29, .02),   True),

@@ -16,7 +16,7 @@
 // main.js decides when; these are only the moves.
 import * as THREE from 'three'
 
-// Eric is 2.2 tall: this puts Lucky's ear tips about at his hip.
+// Eric is 2.2 tall: this puts the top of Lucky's head about at his hip.
 const SIZE = 1.1
 
 const D = Math.PI / 180

@@ -9,5 +9,5 @@ npx gltf-transform meshopt out/lucky.glb public/lucky/lucky.glb
 ```
 
 - `prep.py` stands him upright (nose to -Y, feet at 0, one unit tall) and saves `lucky_prep.blend`.
-- `rig.py` cuts him to 3,600 triangles, paints him (the colours are at the top: coat, socks, chest, muzzle), builds the skeleton, and renders each pose in `poses.json` so you can check the bones bend well.
+- `rig.py` cuts him to 3,600 triangles, paints him to match the real Lucky (coat, ears, eye rings, nose, grey muzzle, bib, toes), folds the ears over, builds the skeleton, and renders each pose in `poses.json` so you can check the bones bend well.
 - The moves themselves are not in the file. `src/scene/Lucky.js` turns the bones.

@@ -1293,6 +1293,7 @@ let _luckySide = 1                 // 1 his right, -1 his left, 0 tucked in behi
 let _luckyWatching = false         // he's up for About
 let _luckyWasGrounded = true, _luckyWasWarping = false
 let _luckyY = null, _luckyCheckIn = 0
+let _luckyPlaced = false          // his first frame in the world: straight to Eric's side, no run from where he was
 const _luckyRay = new THREE.Raycaster()
 _luckyRay.far = PLANET_RADIUS * 2
 const _luckyFrom = new THREE.Vector3()
@@ -1365,7 +1366,8 @@ function tickLuckyFriend(dt, moving) {
       }
     }
     luckySideSpot(_luckySide, ry, _luckyV)
-    const k = 1 - Math.exp(-dt * (moving ? 5 : 8))
+    const k = _luckyPlaced ? 1 - Math.exp(-dt * (moving ? 5 : 8)) : 1
+    _luckyPlaced = true
     lucky.group.position.x += (_luckyV.x - lucky.group.position.x) * k
     lucky.group.position.z += (_luckyV.z - lucky.group.position.z) * k
     lucky.group.rotation.y = ry
@@ -2035,9 +2037,9 @@ function openIslandPanel() {
     return
   }
 
+  if (activeIslandName === ARCTIC_ISLAND && openHuiSinStage()) return
   ui.openPanel(ISLANDS[activeIslandName], activeIslandName)
 }
-  if (activeIslandName === ARCTIC_ISLAND && openHuiSinStage()) return
 
 
 function closeIslandPanel() {
@@ -2355,7 +2357,6 @@ if (import.meta.env.DEV) {
     get huisin() { return huiSin },
     huisinPlace(turnDeg, out) {
       const spot = huiSinSpot(turnDeg, out)
-    get stage() { return hsStage },
       if (!spot || !huiSin) return false
       const parent = huiSin.group.parent
       planetGroup.attach(huiSin.group)
@@ -2363,6 +2364,7 @@ if (import.meta.env.DEV) {
       parent.attach(huiSin.group)
       return true
     },
+    get stage() { return hsStage },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
     // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
     lucky: {
@@ -2798,10 +2800,10 @@ function animate() {
 
     character.group.visible = false
     modelGroup.visible = false
-    loaderApproach.update(dt, loadDirector?.downloadFraction ?? 0)
-    if (_firstDraws) {
     // a friend already: he's in the scene but has no spot until Eric is in the world, so he waits unseen
     if (lucky && luckyFriend) lucky.group.visible = false
+    loaderApproach.update(dt, loadDirector?.downloadFraction ?? 0)
+    if (_firstDraws) {
       try { stepFirstDraws() } catch (err) { console.warn('[load] first draws skipped:', err); const fd = _firstDraws; _firstDraws = null; fd?.resolve() }
     }
     if (_shadowWarm) {
@@ -3107,8 +3109,6 @@ function animate() {
       // he turns to Eric as he comes over
       if (awake) { lucky.group.worldToLocal(_luckyV.copy(modelGroup.position)); face = Math.atan2(_luckyV.x, _luckyV.z) }
       lucky.update(dt, { awake, near: !!luckyPoi?.near, calm: reducedMotion, face })
-    }
-    if (huiSin) {
       // one bark as Eric steps into his circle
       const inRing = awake && !!luckyPoi?.near
       if (inRing && !_luckyInRing && !isInputLocked()) sfx.bark()
@@ -3120,13 +3120,15 @@ function animate() {
         if (!_luckyRingSet) { _luckyRingSet = true; luckyRing.conform(groundUnder(luckyRing.group)) }
         luckyRing.update(dt, { lit: _luckyInRing, near: _luckyInRing, reducedMotion, bpm: 70 })
       }
+    }
+    if (huiSin) {
       const awake = activeIslandName === ARCTIC_ISLAND
       let dist = Infinity, face = 0
       if (awake) { huiSin.group.worldToLocal(_hsV.copy(modelGroup.position)); dist = _hsV.length(); face = Math.atan2(_hsV.x, _hsV.z) }
       huiSin.update(dt, { awake, dist, face, calm: reducedMotion })
+      hsStage?.tick(camSystem.camera)
     }
     updateCharFade(dt)
-      hsStage?.tick(camSystem.camera)
     updateScopeFade(dt)
     // Once you're standing on Meadow, turn the props to face the camera.
     // Done here rather than at load because the planet turns after loading.
