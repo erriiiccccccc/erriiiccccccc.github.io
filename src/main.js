@@ -37,6 +37,7 @@ import { HOUSE_LOOPS } from './jukebox/houseLoops.js'
 import { fetchPattern } from './jukebox/jukeboxApi.js'
 import { DoodleBoard } from './scene/DoodleBoard.js'
 import { Lucky } from './scene/Lucky.js'
+import { HuiSin } from './scene/HuiSin.js'
 import { BOARD_DRAWINGS } from './data/doodleBoard.js'
 import { LoadDirector } from './loading/LoadDirector.js'
 import { perfMark, perfMeasure, perfNavBaseline, perfSummary, isPerfEnabled } from './loading/perfLog.js'
@@ -908,6 +909,10 @@ perfMark('world_download_start')
       setupLucky()
       await yieldToMain()
 
+      // Hui Sin, standing outside her igloo on Arctic
+      setupHuiSin()
+      await yieldToMain()
+
       // The props and markers were placed in planetGroup space, but the globe
       // itself (model) stays hidden and then slides in during the loader
       // arrival. Left as planetGroup siblings they float in empty space before
@@ -921,6 +926,7 @@ perfMark('world_download_start')
       const adopt = (obj) => { model.attach(obj); noRaycast(obj) }
       if (jukeboxProp) adopt(jukeboxProp.group)
       if (lucky && !luckyFriend) adopt(lucky.group)
+      if (huiSin) adopt(huiSin.group)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -1120,6 +1126,57 @@ function groundSpots(islandName, want = 6) {
     out.push({ position: local, normal: local.clone().normalize() })
   }
   return out
+}
+
+// ── Hui Sin: Arctic's guide, outside the igloo ───────────────────────────────
+// She stands a step out from the igloo, on the side that faces the middle of
+// the island, and turns to Eric when he's about.
+let huiSin = null
+const _hsV = new THREE.Vector3()
+
+/** Where she stands: `turnDeg` round the igloo from the side facing the island's middle, `out` igloo-widths from its centre. */
+function huiSinSpot(turnDeg = HUISIN_TURN, out = HUISIN_OUT) {
+  const igloo = planetModel.getObjectByName('igloo')
+  const meshes = islandMeshes[ARCTIC_ISLAND]
+  if (!igloo || !meshes?.length) return null
+  planetGroup.updateMatrixWorld(true)
+  const iBox = new THREE.Box3().setFromObject(igloo)
+  const centre = iBox.getCenter(new THREE.Vector3())
+  const land = new THREE.Box3()
+  for (const m of meshes) land.expandByObject(m)
+  const core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
+  const up = centre.clone().sub(core).normalize()
+  // flat on the ground: from the igloo toward the middle of the island, then round by turnDeg
+  const dir = land.getCenter(new THREE.Vector3()).sub(centre)
+  dir.addScaledVector(up, -dir.dot(up)).normalize().applyAxisAngle(up, turnDeg * Math.PI / 180)
+  const size = iBox.getSize(new THREE.Vector3())
+  const width = (size.x + size.y + size.z - Math.min(size.x, size.y, size.z)) / 2   // its two long sides, near enough
+  const skip = new Set(); igloo.traverse(o => skip.add(o)); planetModel.getObjectByName('igloo001')?.traverse(o => skip.add(o))
+  const spot = surfaceAt(ARCTIC_ISLAND, centre.clone().addScaledVector(dir, width * out), skip)
+  if (!spot) return null
+  // +Y the ground's normal, +Z away from the igloo
+  const inv = planetGroup.getWorldQuaternion(new THREE.Quaternion()).invert()
+  const z = dir.clone().applyQuaternion(inv)
+  z.addScaledVector(spot.normal, -z.dot(spot.normal)).normalize()
+  const x = new THREE.Vector3().crossVectors(spot.normal, z)
+  spot.quaternion = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, spot.normal, z))
+  return spot
+}
+const HUISIN_TURN = 75, HUISIN_OUT = 0.8
+
+function setupHuiSin() {
+  const spot = huiSinSpot()
+  if (!spot) {
+    if (import.meta.env.DEV) console.warn('[world] no igloo found on Arctic: Hui Sin skipped')
+    return
+  }
+  huiSin = new HuiSin()
+  huiSin.group.position.copy(spot.position)
+  huiSin.group.quaternion.copy(spot.quaternion)
+  planetGroup.add(huiSin.group)
+  huiSin.load(gltfLoader, ASSET_BASE + 'huisin/huisin.glb').catch((e) => {
+    if (import.meta.env.DEV) console.warn('[world] Hui Sin did not load', e)
+  })
 }
 
 function setupLucky() {
@@ -2259,6 +2316,18 @@ if (import.meta.env.DEV) {
     get about() { return aboutOverlay },
     get approach() { return loaderApproach },
     get THREE() { return THREE },
+    // Hui Sin, for testing: __ew.huisin.wave(), .nod(), .talk(true), .think(true), .hop(), .shake(), and
+    // __ew.huisin.place(turnDeg, out) to try another spot round the igloo
+    get huisin() { return huiSin },
+    huisinPlace(turnDeg, out) {
+      const spot = huiSinSpot(turnDeg, out)
+      if (!spot || !huiSin) return false
+      const parent = huiSin.group.parent
+      planetGroup.attach(huiSin.group)
+      huiSin.group.position.copy(spot.position); huiSin.group.quaternion.copy(spot.quaternion); huiSin.group.scale.setScalar(1)
+      parent.attach(huiSin.group)
+      return true
+    },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
     // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
     lucky: {
@@ -3001,6 +3070,12 @@ function animate() {
       // he turns to Eric as he comes over
       if (awake) { lucky.group.worldToLocal(_luckyV.copy(modelGroup.position)); face = Math.atan2(_luckyV.x, _luckyV.z) }
       lucky.update(dt, { awake, near: !!luckyPoi?.near, calm: reducedMotion, face })
+    }
+    if (huiSin) {
+      const awake = activeIslandName === ARCTIC_ISLAND
+      let dist = Infinity, face = 0
+      if (awake) { huiSin.group.worldToLocal(_hsV.copy(modelGroup.position)); dist = _hsV.length(); face = Math.atan2(_hsV.x, _hsV.z) }
+      huiSin.update(dt, { awake, dist, face, calm: reducedMotion })
     }
     updateCharFade(dt)
     updateScopeFade(dt)
