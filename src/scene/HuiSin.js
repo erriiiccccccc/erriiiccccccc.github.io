@@ -95,9 +95,9 @@ export class HuiSin {
     this.lift = 0
     this.glow = 0
     this._staged = false
-    this._arrived = false
+    this._arrived = true     // she is simply there, outside her igloo, from the start
     this._arriveT = -1
-    this._here = 0           // 0 not here yet, 1 arrived
+    this._here = 1
     this._drop = 0
     this._arriveGlow = 0
     this._beam = makeBeam()

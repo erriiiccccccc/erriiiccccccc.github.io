@@ -89,9 +89,9 @@ export function createHuiSinStage({ huiSin, cam, onClosed }) {
     g.matrixWorld.extractBasis(_x, _u, _z)
     const tall = portrait()
     // wide screens: she stands left of the middle, leaving the right for her bubble
-    const side = tall ? 0 : 1.05
-    const y = huiSin.lift + (tall ? 1.15 : 1.0)   // a phone held upright: lower on the screen, her bubble goes above her
-    g.localToWorld(_p.set(side, y + 0.15, tall ? 8.6 : 6.2))
+    const side = 0
+    const y = huiSin.lift + (tall ? 1.15 : 1.2)   // a phone held upright: lower on the screen, her bubble goes above her
+    g.localToWorld(_p.set(side, y + 0.15, tall ? 7.2 : 4.6))
     g.localToWorld(_l.set(side, y, 0))
     return { pos: _p, look: _l, fov: 36, up: _u.normalize() }
   }

@@ -468,13 +468,20 @@ class Sfx {
     this.tone(f, { type: 'square', a: 0.003, d: 0.03, gain: 0.005, to: f * 0.9, verb: 0 })
   }
 
-  /** Hui Sin's voice: the same idea as Eric's (a blip every second letter) but higher, softer and rounder. */
+  /**
+   * Hui Sin's voice: the same babble as Eric's, pitched up for her. Each letter has its own note on a
+   * small sing-song scale, so a sentence lilts up and down instead of sitting on one tone.
+   */
   talkHer(ch = 'a', n = 0) {
-    if (n % 2 || !this._ok() || this._throttle('talkHer', 40)) return
-    const vowel = 'aeiou'.includes(String(ch).toLowerCase())
-    const f = 587 * (vowel ? 1.122 : 1) * (1 + (Math.random() - 0.5) * 0.05)
-    this.tone(f, { type: 'sine', a: 0.006, d: 0.08, gain: 0.04, to: f * 1.06, verb: 0.1 })
-    this.tone(f * 2, { type: 'sine', a: 0.004, d: 0.05, gain: 0.012, to: f * 2.1, verb: 0 })
+    if (!this._ok() || this._throttle('talkHer', 52)) return
+    const c = String(ch).toLowerCase(), i = Math.max(0, c.charCodeAt(0) - 97) % 26
+    const step = [0, 2, 4, 7, 9][i % 5] + ('aeiou'.includes(c) ? 3 : 0)
+    const f = 494 * Math.pow(2, step / 12) * (1 + (Math.random() - 0.5) * 0.03)
+    // the body: a short round syllable that lifts at the end
+    this.tone(f, { type: 'triangle', a: 0.004, d: 0.07, gain: 0.045, to: f * 1.07, verb: 0.06 })
+    // a bright octave on top, and the same soft edge Eric's has
+    this.tone(f * 2, { type: 'sine', a: 0.003, d: 0.045, gain: 0.016, to: f * 2.12, verb: 0 })
+    this.tone(f, { type: 'square', a: 0.003, d: 0.025, gain: 0.003, to: f * 1.05, verb: 0 })
   }
 
   /** Lucky says hello: two short woofs, the second a touch higher. */
