@@ -44,7 +44,7 @@ One word, one concept. Apply these across all UI, overlays, tooltips, and copy.
 | Arctic's guide | Hui Sin | Mochi, chatbot, assistant, AI |
 | What Eric does on the About screen | Emotes (Greet, Agree, Call: his own animations) | animations, actions |
 | The list of islands on the About screen | Quest log | checklist, progress |
-| The snow creature on Arctic | Pip | mascot, NPC, pet |
+| Eric's dog, who waits on Arctic | Lucky | mascot, NPC, pet, Pip |
 | Meadow's music player | the Jukebox | music player, radio |
 | Meadow's whiteboard | the Doodle Wall | guestbook, canvas |
 | Mountain's project screen | the Hub, and the List | gallery, carousel, grid |
@@ -104,7 +104,7 @@ Every control takes its colour from the island it's on. No third-party brand col
 - Mountain, Projects: the Hub, one project at a time with its demo across the whole panel and a rail of tiles; the List is the same projects as rows. Every project leads with one outcome line.
 - Lava, Experience: Strata. Layers of rock, newest on top and molten, the outcome first. An open layer is always as tall as what it says.
 - Desert, Contact: the form asks what it's about first. The sky over it is London's real hour; drag it and the day goes by, "Now in London" brings it back.
-- Arctic, Ask Hui Sin: a guide who answers questions about Eric from facts he wrote, in a chat that behaves like a messaging app. Her suggested questions change after every answer. Pip hides in the snow outside: catch it three times and it comes with you.
+- Arctic, Ask Hui Sin: a guide who answers questions about Eric from facts he wrote, in a chat that behaves like a messaging app. Her suggested questions change after every answer. Lucky, Eric's dog, waits in the snow outside: say hello and he comes with you.
 - Pirate Ship, Travel Log: the storybook globe.
 
 **Decisions that hold everywhere:**
@@ -122,7 +122,7 @@ Every control takes its colour from the island it's on. No third-party brand col
 - Ambience (wandering wind and a low space hum) sits under everything at about -44 dB, dips while a panel is open and steps aside for the Jukebox.
 - Levels: effects stay between about -24 and -49 dB, nothing peaks above -15 dB. Options has Sound (on/off) and Volume (scales everything, the Jukebox included). The Jukebox has its own brass knob for the same Volume, so nobody has to leave it to turn the music down.
 - The music's own loudness (quieter out in the world than at the shelf) is a separate control from Volume inside the engine: one must never overwrite the other.
-- Eric's voice is a soft low blip every few letters while his line types out, and Pip squeaks when caught.
+- Eric's voice is a soft low blip every few letters while his line types out, and Lucky barks when you say hello.
 
 **Loading into the world:**
 - No gate: the world opens on its own. Sound is tried the moment the page loads and always fades in softly over 2.5 s.

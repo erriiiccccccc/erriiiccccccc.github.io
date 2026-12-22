@@ -468,12 +468,14 @@ class Sfx {
     this.tone(f, { type: 'square', a: 0.003, d: 0.03, gain: 0.005, to: f * 0.9, verb: 0 })
   }
 
-  /** Pip, caught: a tiny squeak (two quick rising chirps and a sparkle). */
-  pip() {
-    if (!this._ok() || this._throttle('pip', 200)) return
-    this.tone(1250, { type: 'triangle', a: 0.004, d: 0.07, gain: 0.04, to: 2100, verb: 0.2 })
-    this.tone(1500, { at: 0.09, type: 'triangle', a: 0.004, d: 0.09, gain: 0.04, to: 2600, verb: 0.2 })
-    this._bell(3136, { at: 0.2, gain: 0.02, d: 0.5, verb: 0.4 })
+  /** Lucky says hello: two short woofs, the second a touch higher. */
+  bark() {
+    if (!this._ok() || this._throttle('bark', 400)) return
+    for (const [at, f] of [[0, 300], [0.2, 335]]) {
+      this.tone(f, { at, type: 'sawtooth', a: 0.008, d: 0.11, gain: 0.035, to: f * 0.5, verb: 0.15 })
+      this.tone(f * 0.5, { at, type: 'triangle', a: 0.008, d: 0.13, gain: 0.05, to: f * 0.3, verb: 0.15 })
+      this.noise({ at, a: 0.004, d: 0.07, gain: 0.03, type: 'bandpass', f: 900, fTo: 500, q: 1.2, verb: 0.15 })
+    }
   }
 
   /** On rises, off falls. */

@@ -36,7 +36,7 @@ import { WorldJukebox } from './jukebox/worldPlayer.js'
 import { HOUSE_LOOPS } from './jukebox/houseLoops.js'
 import { fetchPattern } from './jukebox/jukeboxApi.js'
 import { DoodleBoard } from './scene/DoodleBoard.js'
-import { Pip } from './scene/Pip.js'
+import { Lucky } from './scene/Lucky.js'
 import { BOARD_DRAWINGS } from './data/doodleBoard.js'
 import { LoadDirector } from './loading/LoadDirector.js'
 import { perfMark, perfMeasure, perfNavBaseline, perfSummary, isPerfEnabled } from './loading/perfLog.js'
@@ -867,7 +867,7 @@ perfMark('world_download_start')
       } else if (import.meta.env.DEV) {
         console.warn(`[world] no "${TELESCOPE_NODE}" node — doodle wall marker skipped`)
       }
-      // each prop in its own frame: built together, the Doodle Wall's canvases, the Jukebox and Pip's
+      // each prop in its own frame: built together, the Doodle Wall's canvases, the Jukebox and Lucky's
       // ground-finding made one 0.1 s task while the loading camera was still moving
       await yieldToMain()
 
@@ -904,8 +904,8 @@ perfMark('world_download_start')
       }
       await yieldToMain()
 
-      // Pip, the snow imp hiding on Arctic (an easter egg: no arrow, no marker)
-      setupPip()
+      // Lucky, Eric's dog, waiting on Arctic (a surprise: no arrow, no marker)
+      setupLucky()
       await yieldToMain()
 
       // The props and markers were placed in planetGroup space, but the globe
@@ -920,7 +920,7 @@ perfMark('world_download_start')
       const noRaycast = (root) => root.traverse(o => { o.raycast = () => {} })
       const adopt = (obj) => { model.attach(obj); noRaycast(obj) }
       if (jukeboxProp) adopt(jukeboxProp.group)
-      if (pip && !pipFriend) adopt(pip.group)
+      if (lucky && !luckyFriend) adopt(lucky.group)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -1065,17 +1065,17 @@ function addPoi({ key, target, island, color, iconKey, title, sub, foundSub, ope
 
 const _dropRay = new THREE.Raycaster()
 
-// ── Pip: an easter egg on Arctic ─────────────────────────────────────────────
-// It hides in a mound of snow. Catch it (F when you're next to it) and it hides
-// somewhere else; the third time it comes with you. How far someone has got is
-// remembered in this browser.
+// ── Lucky: Eric's dog, waiting on Arctic ─────────────────────────────────────
+// He sits in the snow, tail going. Walk up and he's on his feet; say hello (F
+// when you're next to him) and he comes with you. That's remembered in this
+// browser, so he's beside you from the start next time.
 const ARCTIC_ISLAND = 'arctic_island'
-const PIP_KEY = 'ew-pip-v1'
-let pip = null, pipPoi = null, pipSpots = [], pipSpot = 0
-let pipCaught = 0, pipFriend = false
-try { const s = JSON.parse(localStorage.getItem(PIP_KEY) || '{}'); pipCaught = Math.max(0, Math.min(3, s.caught | 0)); pipFriend = !!s.friend } catch { /* no storage: it just starts over */ }
-const savePip = () => { try { localStorage.setItem(PIP_KEY, JSON.stringify({ caught: pipCaught, friend: pipFriend })) } catch { /* fine */ } }
-const _pipV = new THREE.Vector3()
+const LUCKY_KEY = 'ew-lucky-v1'
+let lucky = null, luckyPoi = null, luckySpots = [], luckySpot = 0
+let luckyFriend = false
+try { luckyFriend = !!JSON.parse(localStorage.getItem(LUCKY_KEY) || '{}').friend } catch { /* no storage: he just waits again */ }
+const saveLucky = () => { try { localStorage.setItem(LUCKY_KEY, JSON.stringify({ friend: luckyFriend })) } catch { /* fine */ } }
+const _luckyV = new THREE.Vector3()
 
 /**
  * Open ground on an island: spots a small prop can sit, spread around it.
@@ -1122,181 +1122,176 @@ function groundSpots(islandName, want = 6) {
   return out
 }
 
-function setupPip() {
-  pip = new Pip()
-  if (pipFriend) { pip.setFriend(); scene.add(pip.group); return }
-  pipSpots = groundSpots(ARCTIC_ISLAND, 6)
-  if (pipSpots.length < 2) {
-    if (import.meta.env.DEV) console.warn('[world] no open snow found on Arctic: Pip skipped')
-    pip = null
-    return
+function setupLucky() {
+  const dog = new Lucky()
+  if (!luckyFriend) {
+    luckySpots = groundSpots(ARCTIC_ISLAND, 6)
+    if (luckySpots.length < 2) {
+      if (import.meta.env.DEV) console.warn('[world] no open snow found on Arctic: Lucky skipped')
+      return
+    }
   }
-  planetGroup.add(pip.group)
-  placePip(pipCaught % pipSpots.length)
-  pipPoi = addPoi({
-    key:      'pip',
-    target:   pip.group,
-    island:   ARCTIC_ISLAND,
-    color:    0x7DD3FC,
-    iconKey:  'snowflake',
-    title:    'Something in the snow',
-    sub:      'catch it!',
-    foundSub: 'catch it again!',
-    open:     catchPip,
-    arrow:    false,                 // an easter egg: nothing points at it
-    range:    3,
-    measure:  () => pip.busy ? Infinity : pip.group.getWorldPosition(_pipV).distanceTo(modelGroup.position),
+  lucky = dog
+  if (luckyFriend) { lucky.setFriend(); scene.add(lucky.group) }
+  else {
+    planetGroup.add(lucky.group)
+    placeLucky(0)
+    luckyPoi = addPoi({
+      key:      'lucky',
+      target:   lucky.group,
+      island:   ARCTIC_ISLAND,
+      color:    0xE0A565,
+      iconKey:  'paw',
+      title:    'Lucky',
+      sub:      'say hello!',
+      foundSub: 'say hello!',
+      open:     helloLucky,
+      arrow:    false,                 // a surprise: nothing points at him
+      range:    3,
+      measure:  () => !lucky.ready || lucky.busy ? Infinity : lucky.group.getWorldPosition(_luckyV).distanceTo(modelGroup.position),
+    })
+  }
+  // his model comes in on its own time: the world never waits for it
+  lucky.load(gltfLoader, ASSET_BASE + 'lucky/lucky.glb').catch((e) => {
+    if (import.meta.env.DEV) console.warn('[world] Lucky did not load', e)
   })
 }
 
-/** Put Pip's mound on hiding spot `i` (planetGroup space), whatever it's parented to by now. */
-function placePip(i) {
-  pipSpot = i
-  const spot = pipSpots[i], parent = pip.group.parent
-  planetGroup.attach(pip.group)
-  pip.group.position.copy(spot.position)
-  pip.group.quaternion.setFromUnitVectors(WORLD_UP, spot.normal)
-  pip.group.scale.setScalar(1)
-  if (parent && parent !== planetGroup) parent.attach(pip.group)
+/** Put Lucky on waiting spot `i` (planetGroup space), whatever he's parented to by now. */
+function placeLucky(i) {
+  luckySpot = i
+  const spot = luckySpots[i], parent = lucky.group.parent
+  planetGroup.attach(lucky.group)
+  lucky.group.position.copy(spot.position)
+  lucky.group.quaternion.setFromUnitVectors(WORLD_UP, spot.normal)
+  lucky.group.scale.setScalar(1)
+  if (parent && parent !== planetGroup) parent.attach(lucky.group)
 }
 
-function catchPip() {
-  if (!pip || pipFriend || pip.busy) return
-  pipCaught++
-  savePip()
-  pip.caught()
-  sfx.pip()
-  if (pipPoi) pipPoi.title = 'Pip'                 // now you know its name
-  if (pipCaught >= 3) {
-    showDiscoverToast(`<span class="dt-row">${svgIcon('snowflake', 16)}<span><strong>You caught Pip three times!</strong> It's coming with you now.</span></span>`, 5200)
-    setTimeout(befriendPip, 1000)
-    return
-  }
-  showDiscoverToast(`<span class="dt-row">${svgIcon('snowflake', 16)}<span><strong>You caught Pip!</strong> ${pipCaught} of 3. It's hiding somewhere else now.</span></span>`, 4200)
-  setTimeout(() => {
-    // the spot farthest from this one, so the hunt takes you across the island
-    const here = pipSpots[pipSpot].position
-    let best = -1, bestD = -1
-    pipSpots.forEach((s, k) => { const d = s.position.distanceTo(here); if (k !== pipSpot && d > bestD) { best = k; bestD = d } })
-    placePip(best)
-    pip.reset()
-  }, 1100)
+function helloLucky() {
+  if (!lucky || !lucky.ready || luckyFriend || lucky.busy) return
+  lucky.hello()
+  sfx.bark()
+  showDiscoverToast(`<span class="dt-row">${svgIcon('paw', 16)}<span><strong>You found Lucky!</strong> He's coming with you now.</span></span>`, 5200)
+  if (luckyPoi) luckyPoi.island = '__nowhere__'        // no more prompt: he's not waiting any more
+  setTimeout(befriendLucky, 1000)
 }
 
-function befriendPip() {
-  pipFriend = true
-  savePip()
-  if (pipPoi) pipPoi.island = '__nowhere__'        // no more prompt: it's not hiding any more
-  scene.add(pip.group)                             // out of the planet: it walks with him now
-  pip.group.scale.setScalar(1)
-  pip.group.quaternion.identity()
-  pip.group.position.copy(modelGroup.position)
-  pip.setFriend()
-  sfx.pip()
+function befriendLucky() {
+  luckyFriend = true
+  saveLucky()
+  // out of the planet, into the scene, without moving: he trots over to Eric's side from where he was
+  lucky.group.getWorldPosition(_luckyV)
+  scene.add(lucky.group)
+  lucky.group.scale.setScalar(1)
+  lucky.group.quaternion.identity()
+  lucky.group.position.copy(_luckyV)
+  lucky.setFriend()
 }
 
 /*
- * Pip the friend: beside him and a step behind, catching up when he moves. It never just blinks out:
- *   - his jump: it stays on its own ground and does a smaller hop of its own, a beat later
- *   - About (Meadow, E): he floats up; it stays on the grass, turns to him and looks up (the camera's
- *     push-in takes it out of the bottom of the shot), then bounces when he's back down
- *   - a warp: he stands still while the planet turns under him, so it stays beside him, braced
- *   - the Meadow close-ups: it fades out and back with him
- *   - the ground: it stands on the real ground under itself, and if its spot is in a rock or up a
- *     ledge it goes to his other side (or tucks in behind him)
+ * Lucky the friend: beside Eric and a step behind, trotting when he walks, sitting when he's stood
+ * a while. He never just blinks out:
+ *   - Eric's jump: Lucky stays on his own ground and does a hop of his own, a beat later
+ *   - About (Meadow, E): Eric floats up; Lucky stays on the grass, sits, turns to him and looks up
+ *     (the camera's push-in takes him out of the bottom of the shot), then bounces when Eric's back
+ *   - a warp: Eric stands still while the planet turns under him, so Lucky stays beside him, crouched
+ *   - the Meadow close-ups: he fades out and back with Eric
+ *   - the ground: he stands on the real ground under himself, and if his spot is in a rock or up a
+ *     ledge he goes to Eric's other side (or tucks in behind him)
  */
-let _pipSide = 1                 // 1 his right, -1 his left, 0 tucked in behind him
-let _pipWatching = false         // he's up for About
-let _pipWasGrounded = true, _pipWasWarping = false
-let _pipY = null, _pipCheckIn = 0
-const _pipRay = new THREE.Raycaster()
-_pipRay.far = PLANET_RADIUS * 2
-const _pipFrom = new THREE.Vector3()
-const PIP_RIGHT = 1.15, PIP_BACK = 0.6, PIP_TUCK = 0.95
+let _luckySide = 1                 // 1 his right, -1 his left, 0 tucked in behind him
+let _luckyWatching = false         // he's up for About
+let _luckyWasGrounded = true, _luckyWasWarping = false
+let _luckyY = null, _luckyCheckIn = 0
+const _luckyRay = new THREE.Raycaster()
+_luckyRay.far = PLANET_RADIUS * 2
+const _luckyFrom = new THREE.Vector3()
+const LUCKY_RIGHT = 1.15, LUCKY_BACK = 0.6, LUCKY_TUCK = 0.95
 
-/** The ground under (x, z) beside him, and whether Pip can stand there (no rock on it, no ledge). */
-function pipGround(x, z) {
-  _pipFrom.set(x, PLANET_RADIUS * 2, z)
-  _pipRay.set(_pipFrom, _rayDir)
-  _pipRay.layers.mask = surfaceRay.layers.mask
-  const g = _pipRay.intersectObject(planetModel, true)[0]
+/** The ground under (x, z) beside him, and whether Lucky can stand there (no rock on it, no ledge). */
+function luckyGround(x, z) {
+  _luckyFrom.set(x, PLANET_RADIUS * 2, z)
+  _luckyRay.set(_luckyFrom, _rayDir)
+  _luckyRay.layers.mask = surfaceRay.layers.mask
+  const g = _luckyRay.intersectObject(planetModel, true)[0]
   if (!g) return { y: null, ok: false }
   let ok = Math.abs(g.point.y - smoothSurfY) < 0.9                     // not up a wall or down a drop
   if (ok && terrainLayerActive) {
-    _pipRay.layers.mask = obstacleRay.layers.mask
-    const o = _pipRay.intersectObject(planetModel, true)[0]
+    _luckyRay.layers.mask = obstacleRay.layers.mask
+    const o = _luckyRay.intersectObject(planetModel, true)[0]
     if (o && o.point.y > g.point.y + 0.25) ok = false                    // a rock, a tree, a prop
   }
   return { y: g.point.y, ok }
 }
 /** Where side `s` puts it, from his position and facing. */
-function pipSideSpot(s, ry, out) {
-  const back = s === 0 ? PIP_TUCK : PIP_BACK
-  return out.set(Math.cos(ry) * PIP_RIGHT * s - Math.sin(ry) * back, 0, -Math.sin(ry) * PIP_RIGHT * s - Math.cos(ry) * back).add(modelGroup.position)
+function luckySideSpot(s, ry, out) {
+  const back = s === 0 ? LUCKY_TUCK : LUCKY_BACK
+  return out.set(Math.cos(ry) * LUCKY_RIGHT * s - Math.sin(ry) * back, 0, -Math.sin(ry) * LUCKY_RIGHT * s - Math.cos(ry) * back).add(modelGroup.position)
 }
 
 /** Called from openIslandPanel when he launches into About. */
-function pipWatchHim() {
-  if (!pip || !pipFriend) return
-  _pipWatching = true
-  pip.watch(true)
+function luckyWatchHim() {
+  if (!lucky || !luckyFriend) return
+  _luckyWatching = true
+  lucky.watch(true)
 }
 
-function tickPipFriend(dt, moving) {
+function tickLuckyFriend(dt, moving) {
   const me = modelGroup.position
   // About is over once he's back on the ground: it looks ahead again and bounces
-  if (_pipWatching && !presentationMode && !presentationTurning && isGrounded && !aboutOverlay.isOpen()) {
-    _pipWatching = false
-    pip.watch(false)
-    pip.cheer()
+  if (_luckyWatching && !presentationMode && !presentationTurning && isGrounded && !aboutOverlay.isOpen()) {
+    _luckyWatching = false
+    lucky.watch(false)
+    lucky.cheer()
   }
-  if (_pipWasGrounded && !isGrounded && !_pipWatching && !presentationMode) pip.leap()
-  _pipWasGrounded = isGrounded
-  if (isTeleporting !== _pipWasWarping) {
-    _pipWasWarping = isTeleporting
-    pip.brace(isTeleporting)
-    if (!isTeleporting) pip.land()
+  if (_luckyWasGrounded && !isGrounded && !_luckyWatching && !presentationMode) lucky.leap()
+  _luckyWasGrounded = isGrounded
+  if (isTeleporting !== _luckyWasWarping) {
+    _luckyWasWarping = isTeleporting
+    lucky.brace(isTeleporting)
+    if (!isTeleporting) lucky.land()
   }
 
   let groundY = smoothSurfY
-  if (_pipWatching) {
+  if (_luckyWatching) {
     // stays where it is, turned to him
-    const g = pipGround(pip.group.position.x, pip.group.position.z)
+    const g = luckyGround(lucky.group.position.x, lucky.group.position.z)
     if (g.y != null) groundY = g.y
-    pip.group.rotation.y = Math.atan2(me.x - pip.group.position.x, me.z - pip.group.position.z)
+    lucky.group.rotation.y = Math.atan2(me.x - lucky.group.position.x, me.z - lucky.group.position.z)
   } else {
     const ry = modelGroup.rotation.y
     // a few times a second, check its spot is somewhere it can stand; if not, his other side, then behind
-    if (!isTeleporting && (_pipCheckIn -= dt) <= 0) {
-      _pipCheckIn = 0.2
-      const here = pipSideSpot(_pipSide, ry, _pipV)
-      if (!pipGround(here.x, here.z).ok) {
-        for (const s of [-_pipSide || 1, 0, _pipSide || -1]) {
-          const at = pipSideSpot(s, ry, _pipV)
-          if (pipGround(at.x, at.z).ok) { _pipSide = s; break }
+    if (!isTeleporting && (_luckyCheckIn -= dt) <= 0) {
+      _luckyCheckIn = 0.2
+      const here = luckySideSpot(_luckySide, ry, _luckyV)
+      if (!luckyGround(here.x, here.z).ok) {
+        for (const s of [-_luckySide || 1, 0, _luckySide || -1]) {
+          const at = luckySideSpot(s, ry, _luckyV)
+          if (luckyGround(at.x, at.z).ok) { _luckySide = s; break }
         }
-      } else if (_pipSide === 0) {
+      } else if (_luckySide === 0) {
         // tucked in behind: back out to a side once there's room
-        for (const s of [1, -1]) { const at = pipSideSpot(s, ry, _pipV); if (pipGround(at.x, at.z).ok) { _pipSide = s; break } }
+        for (const s of [1, -1]) { const at = luckySideSpot(s, ry, _luckyV); if (luckyGround(at.x, at.z).ok) { _luckySide = s; break } }
       }
     }
-    pipSideSpot(_pipSide, ry, _pipV)
+    luckySideSpot(_luckySide, ry, _luckyV)
     const k = 1 - Math.exp(-dt * (moving ? 5 : 8))
-    pip.group.position.x += (_pipV.x - pip.group.position.x) * k
-    pip.group.position.z += (_pipV.z - pip.group.position.z) * k
-    pip.group.rotation.y = ry
+    lucky.group.position.x += (_luckyV.x - lucky.group.position.x) * k
+    lucky.group.position.z += (_luckyV.z - lucky.group.position.z) * k
+    lucky.group.rotation.y = ry
     // in a warp the ground races past underneath, so it rides at his level; otherwise its own ground
     if (!isTeleporting) {
-      const g = pipGround(pip.group.position.x, pip.group.position.z)
+      const g = luckyGround(lucky.group.position.x, lucky.group.position.z)
       if (g.y != null && Math.abs(g.y - smoothSurfY) < 1.5) groundY = g.y
     }
   }
-  _pipY = _pipY == null || isTeleporting ? groundY : _pipY + (groundY - _pipY) * (1 - Math.exp(-dt * 14))
-  pip.group.position.y = _pipY
-  pip.group.scale.setScalar(modelGroup.scale.x)
-  pip.setFade(charFade)
-  pip.group.visible = modelGroup.visible && charFade > 0.02
-  pip.update(dt, { moving: moving && isGrounded && !_pipWatching, calm: reducedMotion })
+  _luckyY = _luckyY == null || isTeleporting ? groundY : _luckyY + (groundY - _luckyY) * (1 - Math.exp(-dt * 14))
+  lucky.group.position.y = _luckyY
+  lucky.group.scale.setScalar(modelGroup.scale.x)
+  lucky.setFade(charFade)
+  lucky.group.visible = modelGroup.visible && charFade > 0.02
+  lucky.update(dt, { moving: moving && isGrounded && !_luckyWatching, fast: controls.keys.has('shift'), calm: reducedMotion })
 }
 
 /**
@@ -1899,7 +1894,7 @@ function openIslandPanel() {
 
   if (activeIslandName === 'meadow_island') {
     sfx.open('card', 'meadow_island')
-    pipWatchHim()                      // Pip stays on the grass and watches him go up
+    luckyWatchHim()                      // Lucky stays on the grass and watches him go up
     // 1. Character jumps up from the planet — the same one the player sees
     if (modelLoaded) {
       animCtrl.triggerJump()
@@ -2264,23 +2259,23 @@ if (import.meta.env.DEV) {
     get about() { return aboutOverlay },
     get approach() { return loaderApproach },
     get THREE() { return THREE },
-    // Pip, for testing: __ew.pip.goto(1) turns the planet so hiding spot 1 is under you,
-    // __ew.pip.here() puts its mound beside you, __ew.pip.forget() starts the hunt over
-    pip: {
-      get state() { return { caught: pipCaught, friend: pipFriend, spots: pipSpots.length, spot: pipSpot, near: !!pipPoi?.near, busy: !!pip?.busy, side: _pipSide, watching: _pipWatching } },
-      get group() { return pip?.group },
+    // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
+    // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
+    lucky: {
+      get state() { return { ready: !!lucky?.ready, friend: luckyFriend, spots: luckySpots.length, spot: luckySpot, near: !!luckyPoi?.near, busy: !!lucky?.busy, side: _luckySide, watching: _luckyWatching } },
+      get group() { return lucky?.group },
       goto(i) {
-        const w = planetGroup.localToWorld(pipSpots[i].position.clone()).normalize()
+        const w = planetGroup.localToWorld(luckySpots[i].position.clone()).normalize()
         planetGroup.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(w, WORLD_UP))
       },
       here() {
         const spot = surfaceAt(ARCTIC_ISLAND, modelGroup.position.clone().add(new THREE.Vector3(1.25, 0, 0.5)))
         if (!spot) return false
-        pipSpots.push(spot); placePip(pipSpots.length - 1); pip.reset()
+        luckySpots.push(spot); placeLucky(luckySpots.length - 1)
         return true
       },
-      catch: () => catchPip(),
-      forget() { try { localStorage.removeItem(PIP_KEY) } catch { /* fine */ } },
+      hello: () => helloLucky(),
+      forget() { try { localStorage.removeItem(LUCKY_KEY) } catch { /* fine */ } },
     },
   }
 }
@@ -3000,12 +2995,12 @@ function animate() {
         ? doodleBoard.group.getWorldPosition(_jbPos).distanceTo(modelGroup.position) : Infinity
       doodleBoard.update(dt, reducedMotion, db < BOARD_ZONE)
     }
-    if (pip && !pipFriend) {
+    if (lucky && !luckyFriend) {
       const awake = activeIslandName === ARCTIC_ISLAND
       let face = 0
-      // it turns its face to the camera (which sits behind Eric), so whoever's playing sees its eyes, not its back
-      if (awake) { pip.group.worldToLocal(_pipV.copy(camSystem.camera.position)); face = Math.atan2(_pipV.x, _pipV.z) }
-      pip.update(dt, { awake, near: !!pipPoi?.near, calm: reducedMotion, face })
+      // he turns to Eric as he comes over
+      if (awake) { lucky.group.worldToLocal(_luckyV.copy(modelGroup.position)); face = Math.atan2(_luckyV.x, _luckyV.z) }
+      lucky.update(dt, { awake, near: !!luckyPoi?.near, calm: reducedMotion, face })
     }
     updateCharFade(dt)
     updateScopeFade(dt)
@@ -3246,7 +3241,7 @@ function animate() {
     _introOpenedAt = performance.now()
   }
 
-  if (pip && pipFriend) tickPipFriend(dt, moving)
+  if (lucky && luckyFriend) tickLuckyFriend(dt, moving)
   tickHop()
   applyViewShift()
   if (aboutOverlay.isOpen()) tickAboutAnchor()

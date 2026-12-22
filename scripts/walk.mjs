@@ -6,7 +6,7 @@
  *
  * It starts its own dev server (the dev build exposes window.__ew, which lets the script warp instead
  * of walking), then at each screen size: closes the intro, dives into all six islands, plays every
- * project on Mountain, opens each Meadow close-up (Jukebox, Doodle Wall, Pip) and the Island Map.
+ * project on Mountain, opens each Meadow close-up (Jukebox, Doodle Wall, Lucky) and the Island Map.
  *
  * A run fails on: a page error, a console error, a request that failed or came back 4xx/5xx, a step
  * that threw, a project whose clip did not play, or text inside a panel that is cut off or off screen.

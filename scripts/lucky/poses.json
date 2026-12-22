@@ -1,0 +1,5 @@
+{
+ "rest": {},
+ "sit": {"drop":[0.36], "hips":[-48], "upperarm":[48], "thigh":[-37], "shin":[71], "foot":[-56], "neck":[22], "head":[24], "tail":[-20]},
+ "stride": {"upperarmL":[-28], "forearmL":[10], "upperarmR":[26], "forearmR":[-30], "thighL":[24], "shinL":[-10], "thighR":[-26], "shinR":[14], "head":[6]}
+}
