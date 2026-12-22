@@ -12,11 +12,11 @@ bpy.ops.object.modifier_apply(modifier='dec')
 print('TRIS', len(me.polygons))
 
 # paint: one flat colour per face, by where the face is. Matched to the real Lucky: golden fawn,
-# dark brown ears, dark rings round his eyes, a dark nose and bridge, a grey grizzled muzzle with a
-# paler chin, a white bib and white toes.
+# dark brown ears, dark rings round his eyes, a dark nose, a thin white stripe from the nose up to
+# between his eyes, a grey grizzled muzzle with a paler chin, a white bib and white toes.
 COAT, EAR, RING = (0.75, 0.49, 0.28), (0.36, 0.22, 0.14), (0.17, 0.11, 0.08)
-BRIDGE, NOSE = (0.26, 0.21, 0.18), (0.06, 0.05, 0.05)
-GREY, CHIN, WHITE = (0.60, 0.56, 0.52), (0.76, 0.73, 0.69), (0.95, 0.92, 0.86)
+BRIDGE, NOSE, BLAZE = (0.26, 0.21, 0.18), (0.06, 0.05, 0.05), (0.93, 0.90, 0.84)
+GREY, CHIN, WHITE = (0.70, 0.67, 0.63), (0.76, 0.73, 0.69), (0.95, 0.92, 0.86)
 EYES = [Vector((sx * .064, -.412, .862)) for sx in (1, -1)]
 col = me.color_attributes.new('Color', 'BYTE_COLOR', 'CORNER')
 for p in me.polygons:
@@ -27,7 +27,9 @@ for p in me.polygons:
     if c.y < -0.15 and n.y < -0.2 and 0.36 < c.z < 0.72 and ax < 0.085: k = WHITE      # bib
     if 0.68 < c.z < 0.85 and (c.y < -0.43 or (c.y < -0.395 and c.z < 0.79)):
         k = CHIN if c.z < 0.745 else GREY                                           # muzzle, chin
-    if c.y < -0.43 and c.z > 0.80 and ax < 0.045: k = BRIDGE                          # top of the nose
+    if c.y < -0.43 and 0.80 < c.z < 0.84 and ax < 0.045: k = BRIDGE                   # top of the nose
+    if c.y < -0.37 and 0.835 < c.z < 0.915 and ax < (0.024 if c.z < 0.88 else 0.016):
+        k = BLAZE                                                                   # stripe between the eyes
     if c.y < -0.47 and 0.79 < c.z < 0.865 and ax < 0.045: k = NOSE
     if min((c - e).length for e in EYES) < 0.026: k = RING                          # round the eyes
     if (c.z > 0.905 and ax > 0.05 and c.y > -0.39) or c.z > 0.955: k = EAR            # ears
