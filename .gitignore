@@ -52,3 +52,6 @@ _raw_backup/
 
 # Pictures from the walk test (npm run walk)
 .walk/
+
+# Python caches
+__pycache__/
