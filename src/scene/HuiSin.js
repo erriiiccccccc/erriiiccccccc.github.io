@@ -6,6 +6,10 @@
 // moves her whole body in one piece. There are no clips: the moves are made
 // here, by blending between a few arm poses and adding small turns of the head.
 //
+// She isn't standing there from the start: the first time Eric steps onto
+// Arctic she arrives on a column of light, the same light she rises on when
+// you dive in (`lift` and `glow`, driven from islands/arcticStage.js).
+//
 // The group's +Y is the surface normal and +Z points away from the igloo
 // (main.js places it). `turn` is her own turn on the spot inside that.
 import * as THREE from 'three'
@@ -38,6 +42,24 @@ const WAVE_TIME = 1.7
 const HOP_TIME = 0.5
 const NOD_TIME = 0.45
 const SHAKE_TIME = 0.9
+const ARRIVE_TIME = 1.5
+
+/** The column of light she comes and goes on: brightest at the snow, gone by the top. */
+function makeBeam() {
+  const c = document.createElement('canvas')
+  c.width = 4; c.height = 128
+  const x = c.getContext('2d'), g = x.createLinearGradient(0, 128, 0, 0)
+  g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.25, 'rgba(255,255,255,0.4)'); g.addColorStop(1, 'rgba(255,255,255,0)')
+  x.fillStyle = g; x.fillRect(0, 0, 4, 128)
+  const geo = new THREE.CylinderGeometry(0.95, 0.8, 11, 24, 1, true)
+  geo.translate(0, 5.5, 0)
+  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xbfe9ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+  const beam = new THREE.Mesh(geo, mat)
+  beam.visible = false
+  beam.raycast = () => {}
+  beam.renderOrder = 3
+  return beam
+}
 
 const _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _w = new THREE.Quaternion()
 
@@ -69,6 +91,17 @@ export class HuiSin {
     this._shakeT = -1
     this._waved = false
     this._fade = 1
+    /** How high she's floating above her spot, and how bright her light is (0 to 1). The stage drives both. */
+    this.lift = 0
+    this.glow = 0
+    this._staged = false
+    this._arrived = false
+    this._arriveT = -1
+    this._here = 0           // 0 not here yet, 1 arrived
+    this._drop = 0
+    this._arriveGlow = 0
+    this._beam = makeBeam()
+    this.group.add(this._beam)
   }
 
   /** Fetch the model. Nothing shows until it's in. */
@@ -122,6 +155,17 @@ export class HuiSin {
     for (const b of ARM_BONES) this.bones[b]?.quaternion.copy(this._arms.idle[b])
   }
 
+  /** On stage she faces straight out and holds still for the camera (false: back to watching Eric). */
+  stage(on) { this._staged = on; if (on) this._waved = true }
+  /** True once she's arrived and can be talked to. */
+  get here() { return this.ready && this._arrived }
+  /** Where her head is, in the world: its middle and its top. */
+  headAt(mid, top) {
+    this.bones.Head.getWorldPosition(mid)
+    this.bones.HeadTop_End.getWorldPosition(top)
+    mid.lerp(top, 0.45)
+    return mid
+  }
   /** A wave, once. */
   wave() { if (this._waveT < 0) this._waveT = 0 }
   /** One happy hop: her whole body, in one piece. */
@@ -144,7 +188,7 @@ export class HuiSin {
     this._applyFade()
   }
   _applyFade() {
-    const f = this._fade
+    const f = this._fade * this._here
     for (const m of this._mats) { m.transparent = f < 1; m.opacity = f; m.depthWrite = f > 0.6 }
     this.turn.visible = f > 0.02
   }
@@ -167,11 +211,25 @@ export class HuiSin {
       if (this[key] >= len) { this[key] = -1; return -1 }
       return this[key] / len
     }
+    // she arrives the first time Eric is on her island: down a column of light, fading in as she comes
+    if (!this._arrived && (awake || this._staged)) {
+      if (this._arriveT < 0) this._arriveT = 0
+      this._arriveT += dt
+      const k = calm ? 1 : Math.min(1, this._arriveT / ARRIVE_TIME)
+      this._here = Math.min(1, k / 0.55)
+      this._drop = (1 - k) * (1 - k) * 1.1
+      this._arriveGlow = Math.sin(k * Math.PI)
+      if (k >= 1) { this._arrived = true; this._here = 1; this._drop = 0; this._arriveGlow = 0 }
+      this._applyFade()
+    }
+    const light = Math.max(this.glow, this._arriveGlow)
+    this._beam.visible = light > 0.01
+    this._beam.material.opacity = light * 0.55
     const wave = play('_waveT', WAVE_TIME), hop = play('_hopT', HOP_TIME)
     const nod = play('_nodT', NOD_TIME), shake = play('_shakeT', SHAKE_TIME)
 
     // she turns to Eric when he's about: her body most of the way, her head the rest
-    const near = awake && dist < 9
+    const near = awake && dist < 9 && !this._staged
     const want = near ? face : 0
     let d = want - this._yaw
     d = Math.atan2(Math.sin(d), Math.cos(d))
@@ -181,8 +239,8 @@ export class HuiSin {
     left = clamp(Math.atan2(Math.sin(left), Math.cos(left)), -0.7, 0.7)
     this._headYaw = calm ? left : ease(this._headYaw, near ? left : 0, dt, 5)
     this.turn.rotation.y = this._yaw
-    if (near && dist < 4.5 && !this._waved) { this._waved = true; this.wave() }
-    if (!awake || dist > 10) this._waved = false
+    if (near && dist < 4.5 && !this._waved && this._arrived) { this._waved = true; this.wave() }
+    if (!this._staged && (!awake || dist > 10)) this._waved = false
 
     this._talk   = calm ? +this._talking : ease(this._talk, +this._talking, dt, 8)
     this._both   = ease(this._both, this._bothWant || 0, dt, 5)
@@ -190,7 +248,9 @@ export class HuiSin {
     this._listen = calm ? +this._listening : ease(this._listen, +this._listening, dt, 6)
     this._beat   = ease(this._beat, 0, dt, 9)
 
-    this.turn.position.y = hop >= 0 ? Math.sin(hop * Math.PI) * 0.32 : 0
+    // floating, she bobs a little
+    const float = calm ? 0 : Math.min(1, this.lift) * Math.sin(this._t * 1.3) * 0.07
+    this.turn.position.y = this.lift + this._drop + float + (hop >= 0 ? Math.sin(hop * Math.PI) * 0.32 : 0)
     this._pose(calm ? 0 : 1, wave, nod, shake)
   }
 

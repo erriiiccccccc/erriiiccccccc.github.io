@@ -38,6 +38,8 @@ import { fetchPattern } from './jukebox/jukeboxApi.js'
 import { DoodleBoard } from './scene/DoodleBoard.js'
 import { Lucky } from './scene/Lucky.js'
 import { HuiSin } from './scene/HuiSin.js'
+import { GroundRing } from './scene/GroundRing.js'
+import { createHuiSinStage } from './islands/arcticStage.js'
 import { BOARD_DRAWINGS } from './data/doodleBoard.js'
 import { LoadDirector } from './loading/LoadDirector.js'
 import { perfMark, perfMeasure, perfNavBaseline, perfSummary, isPerfEnabled } from './loading/perfLog.js'
@@ -193,6 +195,7 @@ const aboutOverlay    = new AboutOverlay()
 // exist. See openCloseUp() for the camera glide and Eric's walk.
 const closeUp = new CloseUp({ canvas: renderer.domElement, camera: camSystem.camera })
 let closeUpActive = false      // from F until the camera has glided back out
+let hsStage = null             // Hui Sin's stage in the sky (islands/arcticStage.js), made the first time it is opened
 let closeUpWhich  = null       // 'jukebox' | 'studio' | 'board'
 
 aboutOverlay.onStartClose = () => {
@@ -342,13 +345,14 @@ hudBtnsEl.querySelector('#btn-settings').addEventListener('click', () => setting
 function isAnyOverlayOpen() {
   return mapOverlay.isOpen() || helpOverlay.isOpen()
       || settingsOverlay.isOpen() || aboutOverlay.isOpen()
-      || closeUpActive
+      || closeUpActive || !!hsStage?.isOpen()
 }
 function closeAnyOpenOverlay() {
   // Innermost first: pad sits on the wall, studio sits on the shelf, and both
   // of those sit on the world
   if (closeUp.isOpen())         { closeUp.back();          return true }
   if (closeUpActive)            return true   // gliding in or out: let it land
+  if (hsStage?.isOpen())        { hsStage.close();         return true }
   if (aboutOverlay.isOpen())    { aboutOverlay.close();    return true }
   if (settingsOverlay.isOpen()) { settingsOverlay.close(); return true }
   if (helpOverlay.isOpen())     { helpOverlay.close();     return true }
@@ -926,6 +930,7 @@ perfMark('world_download_start')
       const adopt = (obj) => { model.attach(obj); noRaycast(obj) }
       if (jukeboxProp) adopt(jukeboxProp.group)
       if (lucky && !luckyFriend) adopt(lucky.group)
+      if (luckyRing) adopt(luckyRing.group)
       if (huiSin) adopt(huiSin.group)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
@@ -1078,6 +1083,8 @@ const _dropRay = new THREE.Raycaster()
 const ARCTIC_ISLAND = 'arctic_island'
 const LUCKY_KEY = 'ew-lucky-v1'
 let lucky = null, luckyPoi = null, luckySpots = [], luckySpot = 0
+let luckyRing = null, _luckyRingSet = false, _luckyInRing = false   // his dotted circle on the snow, like the Jukebox's
+const LUCKY_RING = 1.5, LUCKY_BESIDE = 1.7
 let luckyFriend = false
 try { luckyFriend = !!JSON.parse(localStorage.getItem(LUCKY_KEY) || '{}').friend } catch { /* no storage: he just waits again */ }
 const saveLucky = () => { try { localStorage.setItem(LUCKY_KEY, JSON.stringify({ friend: luckyFriend })) } catch { /* fine */ } }
@@ -1132,6 +1139,22 @@ function groundSpots(islandName, want = 6) {
 // She stands a step out from the igloo, on the side that faces the middle of
 // the island, and turns to Eric when he's about.
 let huiSin = null
+
+/** E on Arctic: up she goes, and the chat opens around her. False if her model hasn't loaded yet (the panel opens instead). */
+function openHuiSinStage() {
+  if (!huiSin?.ready) return false
+  hsStage ??= createHuiSinStage({
+    huiSin, cam: camSystem,
+    onClosed: () => {
+      syncOverlayInputGate()
+      if (islandUIState === 'detail') islandUIState = 'near'
+      if (activeIslandName && islandUIState === 'near') ui.showPopup(ISLANDS[activeIslandName], activeIslandName)
+    },
+  })
+  hsStage.open()
+  syncOverlayInputGate()
+  return true
+}
 const _hsV = new THREE.Vector3()
 
 /** Where she stands: `turnDeg` round the igloo from the side facing the island's middle, `out` igloo-widths from its centre. */
@@ -1182,8 +1205,12 @@ function setupHuiSin() {
 function setupLucky() {
   const dog = new Lucky()
   if (!luckyFriend) {
-    luckySpots = groundSpots(ARCTIC_ISLAND, 6)
-    if (luckySpots.length < 2) {
+    // he waits beside Hui Sin, on her right; failing that, on any open snow
+    const hs = huiSinSpot()
+    const side = hs && new THREE.Vector3(-LUCKY_BESIDE, 0, 0.35).applyQuaternion(hs.quaternion).add(hs.position)
+    const beside = side && surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(side))
+    luckySpots = beside ? [beside] : groundSpots(ARCTIC_ISLAND, 6)
+    if (!luckySpots.length) {
       if (import.meta.env.DEV) console.warn('[world] no open snow found on Arctic: Lucky skipped')
       return
     }
@@ -1193,6 +1220,11 @@ function setupLucky() {
   else {
     planetGroup.add(lucky.group)
     placeLucky(0)
+    // his circle: step in and he barks, F takes him with you
+    luckyRing = new GroundRing(LUCKY_RING)
+    luckyRing.group.position.copy(lucky.group.position)
+    luckyRing.group.quaternion.copy(lucky.group.quaternion)
+    planetGroup.add(luckyRing.group)
     luckyPoi = addPoi({
       key:      'lucky',
       target:   lucky.group,
@@ -1200,11 +1232,11 @@ function setupLucky() {
       color:    0xE0A565,
       iconKey:  'paw',
       title:    'Lucky',
-      sub:      'say hello!',
-      foundSub: 'say hello!',
+      sub:      'take him with you',
+      foundSub: 'take him with you',
       open:     helloLucky,
       arrow:    false,                 // a surprise: nothing points at him
-      range:    3,
+      range:    LUCKY_RING,
       measure:  () => !lucky.ready || lucky.busy ? Infinity : lucky.group.getWorldPosition(_luckyV).distanceTo(modelGroup.position),
     })
   }
@@ -2005,6 +2037,8 @@ function openIslandPanel() {
 
   ui.openPanel(ISLANDS[activeIslandName], activeIslandName)
 }
+  if (activeIslandName === ARCTIC_ISLAND && openHuiSinStage()) return
+
 
 function closeIslandPanel() {
   if (islandUIState !== 'detail') return
@@ -2321,6 +2355,7 @@ if (import.meta.env.DEV) {
     get huisin() { return huiSin },
     huisinPlace(turnDeg, out) {
       const spot = huiSinSpot(turnDeg, out)
+    get stage() { return hsStage },
       if (!spot || !huiSin) return false
       const parent = huiSin.group.parent
       planetGroup.attach(huiSin.group)
@@ -2765,6 +2800,8 @@ function animate() {
     modelGroup.visible = false
     loaderApproach.update(dt, loadDirector?.downloadFraction ?? 0)
     if (_firstDraws) {
+    // a friend already: he's in the scene but has no spot until Eric is in the world, so he waits unseen
+    if (lucky && luckyFriend) lucky.group.visible = false
       try { stepFirstDraws() } catch (err) { console.warn('[load] first draws skipped:', err); const fd = _firstDraws; _firstDraws = null; fd?.resolve() }
     }
     if (_shadowWarm) {
@@ -3072,12 +3109,24 @@ function animate() {
       lucky.update(dt, { awake, near: !!luckyPoi?.near, calm: reducedMotion, face })
     }
     if (huiSin) {
+      // one bark as Eric steps into his circle
+      const inRing = awake && !!luckyPoi?.near
+      if (inRing && !_luckyInRing && !isInputLocked()) sfx.bark()
+      _luckyInRing = inRing
+    }
+    if (luckyRing) {
+      if (luckyFriend) luckyRing.group.visible = false          // he's come along: nothing left to step into
+      else if (activeIslandName === ARCTIC_ISLAND) {
+        if (!_luckyRingSet) { _luckyRingSet = true; luckyRing.conform(groundUnder(luckyRing.group)) }
+        luckyRing.update(dt, { lit: _luckyInRing, near: _luckyInRing, reducedMotion, bpm: 70 })
+      }
       const awake = activeIslandName === ARCTIC_ISLAND
       let dist = Infinity, face = 0
       if (awake) { huiSin.group.worldToLocal(_hsV.copy(modelGroup.position)); dist = _hsV.length(); face = Math.atan2(_hsV.x, _hsV.z) }
       huiSin.update(dt, { awake, dist, face, calm: reducedMotion })
     }
     updateCharFade(dt)
+      hsStage?.tick(camSystem.camera)
     updateScopeFade(dt)
     // Once you're standing on Meadow, turn the props to face the camera.
     // Done here rather than at load because the planet turns after loading.

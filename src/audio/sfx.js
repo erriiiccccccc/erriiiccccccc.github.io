@@ -468,6 +468,15 @@ class Sfx {
     this.tone(f, { type: 'square', a: 0.003, d: 0.03, gain: 0.005, to: f * 0.9, verb: 0 })
   }
 
+  /** Hui Sin's voice: the same idea as Eric's (a blip every second letter) but higher, softer and rounder. */
+  talkHer(ch = 'a', n = 0) {
+    if (n % 2 || !this._ok() || this._throttle('talkHer', 40)) return
+    const vowel = 'aeiou'.includes(String(ch).toLowerCase())
+    const f = 587 * (vowel ? 1.122 : 1) * (1 + (Math.random() - 0.5) * 0.05)
+    this.tone(f, { type: 'sine', a: 0.006, d: 0.08, gain: 0.04, to: f * 1.06, verb: 0.1 })
+    this.tone(f * 2, { type: 'sine', a: 0.004, d: 0.05, gain: 0.012, to: f * 2.1, verb: 0 })
+  }
+
   /** Lucky says hello: two short woofs, the second a touch higher. */
   bark() {
     if (!this._ok() || this._throttle('bark', 400)) return

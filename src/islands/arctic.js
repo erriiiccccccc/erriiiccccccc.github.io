@@ -18,14 +18,14 @@ import { sfx } from '../audio/sfx.js'
 import { SUGGEST, REACH } from '../../api/_huisin/suggestions.mjs'
 import { BASE, calm, esc } from '../ui/util.js'
 
-const ENDPOINT = /\.github\.io$/i.test(location.hostname) ? 'https://www.ericng.my/api/huisin' : '/api/huisin'
-const KEEP = 8         // messages sent with each question (the server keeps the same)
-const MAX_IN = 400
-const GREETING = "Hello, I'm Hui Sin! I'm someone special to Eric, and I'm here to answer your questions because I know all about him. Ask me anything: his work, his projects, the places he's been."
-const FOGGY = "My snow globe's a bit foggy right now. Try again in a moment, or reach Eric at ericng8766@gmail.com."
+export const ENDPOINT = /\.github\.io$/i.test(location.hostname) ? 'https://www.ericng.my/api/huisin' : '/api/huisin'
+export const KEEP = 8         // messages sent with each question (the server keeps the same)
+export const MAX_IN = 400
+export const GREETING = "Hello, I'm Hui Sin! I'm someone special to Eric, and I'm here to answer your questions because I know all about him. Ask me anything: his work, his projects, the places he's been."
+export const FOGGY = "My snow globe's a bit foggy right now. Try again in a moment, or reach Eric at ericng8766@gmail.com."
 // Too many questions too fast: the server's own limit sends this in the visitor's language; Vercel's
 // firewall limit (20 messages in 10 minutes from one address) sends a bare 429, and then this is shown.
-const BUSY = "Phew, that's a lot of questions! Let me catch my breath. Try again in a little while."
+export const BUSY = "Phew, that's a lot of questions! Let me catch my breath. Try again in a little while."
 // Suggested questions, by topic. Five show at a time. After each answer they change: two more on what
 // was just asked, then one from each other topic, so there is always somewhere new to go. Every one of
 // these is answered by a line in api/_huisin/knowledge.mjs. The list itself lives in api/_huisin/suggestions.mjs,
@@ -48,7 +48,7 @@ const askedQs = new Set()                 // kept while the page is open, like t
 let shownQs = CHIPS.slice(), turn = 0
 
 /** The next five suggestions after `last` was asked. */
-function nextSuggestions(last) {
+export function nextSuggestions(last) {
   askedQs.add(norm(last))
   turn++
   const topic = topicOf(last)
@@ -81,10 +81,12 @@ const EFFECTS = [
   { fx: null,      tap: 'haha',  re: /\b(lol|haha+|hehe+|lmao)\b|哈哈/i },
 ]
 const isLoud = (q) => /!!\s*$/.test(q) || (q.replace(/[^A-Za-z]/g, '').length >= 4 && q === q.toUpperCase() && /[A-Z]/.test(q))
-const effectFor = (q) => EFFECTS.find(e => e.re.test(q)) || null
+export const effectFor = (q) => EFFECTS.find(e => e.re.test(q)) || null
 
 /** This visit's chat: { role: 'user' | 'assistant', content, tap? } */
-const history = []
+export const history = []
+/** The five suggestions showing right now (the panel and the stage share them). */
+export const suggestions = () => shownQs
 let busy = false
 let greeted = false          // the opening sequence plays once per visit
 let startedAt = ''           // "Today 3:42 pm", fixed at the first open

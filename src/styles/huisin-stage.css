@@ -1,0 +1,80 @@
+/* ── ASK HUI SIN, ON STAGE (islands/arcticStage.js) ──────────────────────────
+   Only her, a glass box to type in, and her speech bubble. The 3D shows through
+   everywhere: the layer itself takes no clicks, only its pieces do. */
+#hs-stage { position: fixed; inset: 0; z-index: 60; pointer-events: none; font-family: var(--font-body, 'Inter', system-ui, sans-serif);
+  --ice: #7dd3fc; animation: hss-in 0.4s ease-out both; }
+#hs-stage[hidden] { display: none; }
+#hs-stage.is-closing { animation: hss-out 0.3s ease-in both; }
+@keyframes hss-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hss-out { from { opacity: 1; } to { opacity: 0; } }
+/* a soft dark at the foot of the screen so the glass box reads on any sky */
+#hs-stage::before { content: ""; position: absolute; inset: auto 0 0 0; height: 46%; background: linear-gradient(180deg, transparent, rgba(6, 8, 26, 0.5)); }
+
+/* the glass box, floating in front of her */
+.hss-box { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box;
+  width: min(620px, calc(100vw - 28px)); padding: 12px 12px 8px; border-radius: 26px; pointer-events: auto; display: flex; flex-direction: column; gap: 9px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 18px 50px rgba(3, 6, 24, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  animation: hss-box-in 0.5s cubic-bezier(0.2, 1.2, 0.3, 1) both; }
+@keyframes hss-box-in { from { transform: translateX(-50%) translateY(26px) scale(0.96); } to { transform: translateX(-50%); } }
+.hss-asked { margin: 0 6px; font-size: 0.8rem; line-height: 1.3; color: rgba(255, 255, 255, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hss-asked::before { content: "You asked  "; font: 500 0.66rem/1 var(--font-mono, ui-monospace, monospace); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ice); }
+.hss-chips { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; padding: 1px 2px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); }
+.hss-chips::-webkit-scrollbar { display: none; }
+.hss-chip { all: unset; box-sizing: border-box; flex: none; min-height: 34px; display: flex; align-items: center; padding: 0 13px; border-radius: 999px; cursor: pointer;
+  font-size: 0.8rem; font-weight: 500; color: #fff; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.22); transition: background 0.18s, transform 0.18s; }
+.hss-chip:last-child { margin-right: 26px; }
+.hss-chip:hover { background: rgba(255, 255, 255, 0.24); }
+.hss-chip:active { transform: scale(0.96); }
+.hss-chip:disabled { opacity: 0.45; cursor: default; }
+.hss-form { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 16px; border-radius: 999px; background: rgba(8, 12, 36, 0.42); border: 1px solid rgba(255, 255, 255, 0.2); transition: border-color 0.2s, background 0.2s; }
+.hss-form:focus-within { border-color: var(--ice); background: rgba(8, 12, 36, 0.58); }
+.hss-input { all: unset; flex: 1; min-width: 0; height: 44px; font-size: 1rem; color: #fff; }
+.hss-input::placeholder { color: rgba(255, 255, 255, 0.62); }
+.hss-send { all: unset; box-sizing: border-box; flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #06223a; background: var(--ice); transition: transform 0.18s, filter 0.18s; }
+.hss-send:hover { filter: brightness(1.1); }
+.hss-send:disabled { opacity: 0.5; cursor: default; }
+.hss-send.is-sent { animation: hss-sent 0.34s cubic-bezier(0.2, 1.4, 0.3, 1); }
+@keyframes hss-sent { 40% { transform: scale(0.84); } }
+.hss-note { margin: 0; text-align: center; font-size: 0.68rem; color: rgba(255, 255, 255, 0.6); }
+.hss-chip:focus-visible, .hss-send:focus-visible, .hss-x:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+
+/* the world's own buttons and prompts step aside: up here it is only her */
+body.hs-staged :is(#hud-left, #hud-buttons, #controls-hint, #island-popup, #sub-popup, #touch-controls) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
+
+/* the way out, top left, where the bubble never goes */
+.hss-x { all: unset; box-sizing: border-box; position: absolute; top: max(18px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); height: 44px; padding: 0 16px 0 13px; border-radius: 999px; display: flex; align-items: center; gap: 7px; cursor: pointer; pointer-events: auto; white-space: nowrap;
+  font-size: 0.82rem; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.28); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.hss-x:hover { background: rgba(255, 255, 255, 0.24); }
+
+/* her speech bubble: the same white bubble Eric talks in on Meadow */
+.hss-bubble { position: absolute; box-sizing: border-box; width: max-content; min-width: 64px; padding: 0.68rem 0.95rem 0.74rem; border-radius: 18px; pointer-events: auto; overflow-y: auto; scrollbar-width: thin;
+  background: #fff; color: #17122b; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42); }
+.hss-bubble[hidden] { display: none; }
+.hss-bubble[data-side="right"] { transform-origin: 0 100%; }
+.hss-bubble[data-side="above"] { transform-origin: var(--tx, 50%) 100%; }
+/* the tail is its own piece outside the scrolling part, so a long answer can scroll without cutting it off */
+.hss-tail { position: absolute; width: 15px; height: 15px; background: #fff; border-radius: 3px; transform: rotate(45deg); pointer-events: none; }
+.hss-tail[hidden] { display: none; }
+.hss-bubble.is-pop { animation: hss-pop 0.34s cubic-bezier(0.2, 1.4, 0.3, 1); }
+@keyframes hss-pop { from { transform: scale(0.72); } to { transform: none; } }
+.hss-text { margin: 0; font-size: clamp(0.98rem, 1.22vw, 1.1rem); line-height: 1.4; font-weight: 600; text-wrap: pretty; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hss-bubble.is-waiting .hss-text { display: none; }
+.hss-dots { display: none; gap: 5px; padding: 5px 2px; }
+.hss-bubble.is-waiting .hss-dots { display: flex; }
+.hss-dots i { width: 7px; height: 7px; border-radius: 50%; background: #7c6f9c; animation: hss-dot 1s ease-in-out infinite; }
+.hss-dots i:nth-child(2) { animation-delay: 0.15s; }
+.hss-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes hss-dot { 0%, 60%, 100% { transform: none; opacity: 0.45; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+@media (max-width: 640px) {
+  .hss-box { padding: 10px 10px 6px; border-radius: 22px; bottom: max(12px, env(safe-area-inset-bottom)); }
+  .hss-text { font-size: 0.95rem; }
+  .hss-x { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
+}
+/* short screens (a phone on its side, a small laptop): the note goes so she keeps her room */
+@media (max-height: 460px) { .hss-note { display: none; } .hss-box { gap: 6px; padding-top: 8px; } .hss-input, .hss-send { height: 40px; } .hss-send { width: 40px; } }
+@media (prefers-reduced-motion: reduce) { #hs-stage, .hss-box, .hss-bubble, .hss-dots i, .hss-send { animation: none !important; } }
+body.reduced-motion :is(#hs-stage, .hss-box, .hss-bubble, .hss-dots i, .hss-send) { animation: none !important; }
