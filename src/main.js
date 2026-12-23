@@ -1381,9 +1381,9 @@ function huiSinSpot(turnDeg = HUISIN_TURN, out = HUISIN_OUT) {
   spot.skip = skip
   return spot
 }
-// (75 and 0.8 until the island got its banks: its outline grew, so "toward the middle" moved a little.
-// These two put her on exactly the spot she had.)
-const HUISIN_TURN = 82.04, HUISIN_OUT = 0.7378
+// Round from the doorway (which is at about 43), past the chair and the rod, on open snow with the
+// wall behind her; further round (150) she is on the island's edge and Lucky hangs off it.
+const HUISIN_TURN = 125, HUISIN_OUT = 0.686
 
 function setupHuiSin() {
   const spot = huiSinSpot()
