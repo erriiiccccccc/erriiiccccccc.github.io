@@ -1222,7 +1222,9 @@ const ARCTIC_ISLAND = 'arctic_island'
 const LUCKY_KEY = 'ew-lucky-v1'
 let lucky = null, luckyPoi = null, luckySpots = [], luckySpot = 0
 let luckyRing = null, _luckyRingSet = false, _luckyInRing = false   // his dotted circle on the snow, like the Jukebox's
-const LUCKY_RING = 1.5 * SIZE, LUCKY_BESIDE = 1.7 * SIZE
+const LUCKY_RING = 1.5 * SIZE
+// where he waits, from her, as the camera that talks to her sees it: sat at her side, between her and the snowman
+const WAIT_RIGHT = -0.83 * SIZE, WAIT_BACK = -0.13 * SIZE
 let luckyFriend = false
 try { luckyFriend = !!JSON.parse(localStorage.getItem(LUCKY_KEY) || '{}').friend } catch { /* no storage: he just waits again */ }
 const saveLucky = () => { try { localStorage.setItem(LUCKY_KEY, JSON.stringify({ friend: luckyFriend })) } catch { /* fine */ } }
@@ -1352,38 +1354,68 @@ function hopFromStage(dir) {
 }
 const _hsV = new THREE.Vector3()
 
-/** Where she stands: `turnDeg` round the igloo from the side facing the island's middle, `out` igloo-widths from its centre. */
-function huiSinSpot(turnDeg = HUISIN_TURN, out = HUISIN_OUT) {
+/**
+ * Where she stands: `turnDeg` round the igloo from the side facing the island's middle, `out` igloo-widths
+ * from its centre. `faceDeg` is which way she faces, round from straight away from the igloo; the camera
+ * that talks to her stands STAGE_SIDE (60 degrees) further round than that, so it is also what is behind her.
+ */
+function huiSinSpot(turnDeg = HUISIN_TURN, out = HUISIN_OUT, faceDeg = HUISIN_FACE) {
   const igloo = findInWorld(planetModel, 'arctic:igloo') || planetModel.getObjectByName('igloo')
   const meshes = islandMeshes[ARCTIC_ISLAND]
   if (!igloo || !meshes?.length) return null
+  // all of it measured on the planet itself, so the answer is the same however the planet is turned
   planetGroup.updateMatrixWorld(true)
-  const iBox = new THREE.Box3().setFromObject(igloo)
+  const iBox = boxOnPlanet([igloo])
   const centre = iBox.getCenter(new THREE.Vector3())
-  const land = new THREE.Box3()
-  for (const m of meshes) land.expandByObject(m)
-  const core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
-  const up = centre.clone().sub(core).normalize()
+  const up = centre.clone().normalize()
   // flat on the ground: from the igloo toward the middle of the island, then round by turnDeg
-  const dir = land.getCenter(new THREE.Vector3()).sub(centre)
+  const dir = boxOnPlanet(meshes).getCenter(new THREE.Vector3()).sub(centre)
   dir.addScaledVector(up, -dir.dot(up)).normalize().applyAxisAngle(up, turnDeg * Math.PI / 180)
   const size = iBox.getSize(new THREE.Vector3())
   const width = (size.x + size.y + size.z - Math.min(size.x, size.y, size.z)) / 2   // its two long sides, near enough
   const skip = new Set(); igloo.traverse(o => skip.add(o)); planetModel.getObjectByName('igloo001')?.traverse(o => skip.add(o))
-  const spot = surfaceAt(ARCTIC_ISLAND, centre.clone().addScaledVector(dir, width * out), skip)
+  const spot = surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(centre.clone().addScaledVector(dir, width * out)), skip)
   if (!spot) return null
-  // +Y the ground's normal, +Z away from the igloo
-  const inv = planetGroup.getWorldQuaternion(new THREE.Quaternion()).invert()
-  const z = dir.clone().applyQuaternion(inv)
+  // +Y the ground's normal, +Z the way she faces
+  const z = dir.clone().applyAxisAngle(up, faceDeg * Math.PI / 180)
   z.addScaledVector(spot.normal, -z.dot(spot.normal)).normalize()
   const x = new THREE.Vector3().crossVectors(spot.normal, z)
   spot.quaternion = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, spot.normal, z))
   spot.skip = skip
   return spot
 }
-// Round from the doorway (which is at about 43), past the chair and the rod, on open snow with the
-// wall behind her; further round (150) she is on the island's edge and Lucky hangs off it.
-const HUISIN_TURN = 125, HUISIN_OUT = 0.686
+// She stands in the yard in front of the igloo's door, chosen for what the camera that talks to her then
+// has behind her: trees and the snowman to her left, the photo at her right shoulder, then the fishing
+// chair and the igloo with its doorway. (Worked out on a map of the island round the igloo: the doorway
+// is at about 43 on this scale, the chair at 76, the snowman out past the door, every tree toward the
+// island's middle. `__ew.huisinPlace(turn, out, face)` tries another spot with the photo and Lucky.)
+const HUISIN_TURN = 57, HUISIN_OUT = 0.993, HUISIN_FACE = -1
+
+/** The box round some objects, measured on the planet (in planetGroup's own space), point by point. */
+function boxOnPlanet(objects) {
+  const box = new THREE.Box3(), m = new THREE.Matrix4(), v = new THREE.Vector3()
+  const inv = new THREE.Matrix4().copy(planetGroup.matrixWorld).invert()
+  for (const o of objects) o.traverse(c => {
+    const pos = c.isMesh && c.geometry.attributes.position
+    if (!pos) return
+    c.updateWorldMatrix(true, false)
+    m.multiplyMatrices(inv, c.matrixWorld)
+    for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m))
+  })
+  return box
+}
+/** Stand something on the planet at a spot, whatever it is parented to at the moment. */
+function standOnPlanet(obj, position, quaternion) {
+  const parent = obj.parent
+  planetGroup.attach(obj)
+  obj.position.copy(position); obj.quaternion.copy(quaternion); obj.scale.setScalar(SIZE)
+  if (parent && parent !== planetGroup) parent.attach(obj)
+}
+/** A place beside her as the camera that talks to her sees it: `right` of her on screen, `back` away from that camera. */
+function besideHuiSin(hs, right, back) {
+  const a = STAGE_SIDE
+  return new THREE.Vector3(Math.cos(a) * right - Math.sin(a) * back, 0, -Math.sin(a) * right - Math.cos(a) * back).applyQuaternion(hs.quaternion).add(hs.position)
+}
 
 function setupHuiSin() {
   const spot = huiSinSpot()
@@ -1415,24 +1447,23 @@ function setupHuiSin() {
 let photoPost = null
 const POST_RIGHT = 1.08 * SIZE, POST_BACK = -0.3 * SIZE          // from her, as that camera sees it
 function setupPhotoPost(hs) {
-  const a = STAGE_SIDE
-  const off = new THREE.Vector3(Math.cos(a) * POST_RIGHT - Math.sin(a) * POST_BACK, 0, -Math.sin(a) * POST_RIGHT - Math.cos(a) * POST_BACK)
-  const at = off.applyQuaternion(hs.quaternion).add(hs.position)
-  const ground = surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(at.clone()), hs.skip)
   photoPost = new PhotoPost(PHOTO.print)
-  photoPost.group.scale.setScalar(SIZE)
-  photoPost.group.position.copy(ground?.position ?? at)
-  photoPost.group.quaternion.copy(hs.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a - 0.16))
   planetGroup.add(photoPost.group)
+  placePhotoPost(hs)
+}
+function placePhotoPost(hs) {
+  const at = besideHuiSin(hs, POST_RIGHT, POST_BACK)
+  const ground = surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(at.clone()), hs.skip)
+  standOnPlanet(photoPost.group, ground?.position ?? at,
+    hs.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), STAGE_SIDE - 0.16)))
 }
 
 function setupLucky() {
   const dog = new Lucky()
   if (!luckyFriend) {
-    // he waits beside Hui Sin, on her right; failing that, on any open snow
+    // he waits beside Hui Sin; failing that, on any open snow
     const hs = huiSinSpot()
-    const side = hs && new THREE.Vector3(-LUCKY_BESIDE, 0, 0.35 * SIZE).applyQuaternion(hs.quaternion).add(hs.position)
-    const beside = side && surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(side))
+    const beside = hs && surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(besideHuiSin(hs, WAIT_RIGHT, WAIT_BACK)))
     luckySpots = beside ? [beside] : groundSpots(ARCTIC_ISLAND, 6)
     if (!luckySpots.length) {
       if (import.meta.env.DEV) console.warn('[world] no open snow found on Arctic: Lucky skipped')
@@ -1481,6 +1512,7 @@ function placeLucky(i) {
   lucky.group.quaternion.setFromUnitVectors(WORLD_UP, spot.normal)
   lucky.group.scale.setScalar(SIZE)
   if (parent && parent !== planetGroup) parent.attach(lucky.group)
+  if (luckyRing) { luckyRing.group.position.copy(spot.position); luckyRing.group.quaternion.setFromUnitVectors(WORLD_UP, spot.normal) }
 }
 
 function helloLucky() {
@@ -2627,13 +2659,13 @@ if (import.meta.env.DEV) {
     // Hui Sin, for testing: __ew.huisin.wave(), .nod(), .talk(true), .think(true), .hop(), .shake(), and
     // __ew.huisin.place(turnDeg, out) to try another spot round the igloo
     get huisin() { return huiSin },
-    huisinPlace(turnDeg, out) {
-      const spot = huiSinSpot(turnDeg, out)
+    huisinPlace(turnDeg, out, faceDeg, waitRight = WAIT_RIGHT, waitBack = WAIT_BACK) {
+      const spot = huiSinSpot(turnDeg, out, faceDeg)
       if (!spot || !huiSin) return false
-      const parent = huiSin.group.parent
-      planetGroup.attach(huiSin.group)
-      huiSin.group.position.copy(spot.position); huiSin.group.quaternion.copy(spot.quaternion); huiSin.group.scale.setScalar(SIZE)
-      parent.attach(huiSin.group)
+      standOnPlanet(huiSin.group, spot.position, spot.quaternion)
+      if (photoPost) placePhotoPost(spot)
+      const wait = !luckyFriend && lucky && surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(besideHuiSin(spot, waitRight, waitBack)))
+      if (wait) { luckySpots = [wait]; placeLucky(0) }
       return true
     },
     get stage() { return hsStage },

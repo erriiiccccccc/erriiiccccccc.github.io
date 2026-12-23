@@ -48,7 +48,7 @@ The Jukebox, the Doodle Wall, Hui Sin, her photo and Lucky are not in this file.
 ## The rules that keep it working
 
 1. **Every object is named `<place>:<item>`**, for example `arctic:igloo`. The place is one of `meadow`, `lava`, `desert`, `arctic`, `mountain`, `pirate`, `sea`, `planet`. The game reads the place from the name: a prop named `desert:...` lights up when you step onto Desert, and anything named `sea:...` belongs to no island and keeps its own light. Put a new prop in the matching collection too, so the outliner stays honest.
-2. **The game looks these up by name, so do not rename them:** the six grounds (`meadow:island`, `lava:island`, `desert:island`, `arctic:island`, `mountain:island`, `pirate:ship`), `planet:sea`, `meadow:telescope` (the Doodle Wall stands beside it) and `arctic:igloo` (Hui Sin stands beside it).
+2. **The game looks these up by name, so do not rename them:** the six grounds (`meadow:island`, `lava:island`, `desert:island`, `arctic:island`, `mountain:island`, `pirate:ship`), `planet:sea`, `meadow:telescope` (the Doodle Wall stands beside it) and `arctic:igloo` (Hui Sin stands in front of its door, placed so the camera that talks to her has the trees, the snowman, the chair and the igloo behind her: move any of those and look at her screen again).
 3. **The planet's centre is 0,0,0** and stays there. The islands and the sea have their origin at that centre, so rotating an island about its origin slides it round the planet.
 4. **Each prop is one object**: origin at its foot, Z pointing up out of the ground, scale 1. To move one, grab it and slide it along the ground; to turn it, rotate about its own Z. Copies of a prop (the trees, the tumbleweeds, the jetskis, four of the foxes) share one mesh, so editing one edits them all.
 5. **The planet is always shown at the same size and place** (`WORLD_SCALE` and `WORLD_OFFSET` in `src/main.js`). A tall new prop or a boat moved far out no longer shifts or shrinks everything, which it used to.
@@ -63,7 +63,7 @@ The game decides this from the name alone (`KINDS` in `src/character/Footing.js`
 - **Solid** (a wall): everything else, and **anything new you add**. To let him through a new prop, add its name to `KINDS`.
 - **Climbed**: only `pirate:ship` (`CLIMB` in the same file). Walk into it and he goes up.
 
-Eric is 1.65 units tall in the game (`src/character/size.js`: 75% of the 2.2 he was made at; Hui Sin, Lucky, the Jukebox, the Doodle Wall and the photo follow the same number). For scale: a tree is 2.15, the tent 2.0, the igloo 1.3, the snowman 1.2, a fox 0.45. `scripts/world/sizes.py` is the record of the props that were made bigger on 23 Dec 2026.
+Eric is 1.65 units tall in the game (`src/character/size.js`: 75% of the 2.2 he was made at; Hui Sin, Lucky, the Jukebox, the Doodle Wall and the photo follow the same number). For scale: a tree is 2.15, the igloo 2.1, the tent 2.0, the snowman 1.2, a fox 0.45. `scripts/world/sizes.py` is the record of the props that were made bigger on 23 Dec 2026, and `scripts/world/igloo.py` of the igloo (1.5 times the size, with its doorway rebuilt as a tunnel of snow blocks).
 
 ## Island ground
 
