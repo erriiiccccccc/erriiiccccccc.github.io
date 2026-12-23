@@ -9,9 +9,14 @@ const ANIM_STATE = {
   WALK_JUMP: 'walkJump',
   RUN_JUMP:  'runJump',
   EMOTE:     'emote',
+  CLIMB:     'climb',
 }
 
-const AIRBORNE = new Set([ANIM_STATE.JUMP, ANIM_STATE.WALK_JUMP, ANIM_STATE.RUN_JUMP])
+// (a climb is off the ground too: nothing else takes over until the game says he has landed)
+const AIRBORNE = new Set([ANIM_STATE.JUMP, ANIM_STATE.WALK_JUMP, ANIM_STATE.RUN_JUMP, ANIM_STATE.CLIMB])
+
+// The part of the climb clip that is the climb: it opens with a beat of standing and ends with a second of it.
+const CLIMB_FROM = 0.3, CLIMB_TO = 2.2, CLIMB_FPS = 24
 
 // ─── Crossfade durations (seconds) ───────────────────────────────────────────
 // Keys are FROM_TO using state names uppercased.
@@ -43,6 +48,11 @@ const FADE = {
   // Emotes
   IDLE_TO_EMOTE:      0.20,
   EMOTE_TO_IDLE:      0.28,
+
+  // Up onto the ship: he is standing by the end of the clip, so coming out of it is gentle
+  CLIMB_TO_IDLE:      0.30,
+  CLIMB_TO_WALK:      0.25,
+  CLIMB_TO_RUN:       0.22,
 }
 
 const fadeDur = (from, to) =>
@@ -75,9 +85,10 @@ export class AnimationController {
     this._named  = {}     // the same clips by name, cut to the gesture (see loadGlbClips)
     this.emotesEnabled = true
 
-    // Eric's rig has walk and run clips; idle is his bind pose held still. There are no jump clips
-    // yet, so a jump keeps whatever was playing (the state machine no-ops on a missing action).
+    // Eric's rig has walk, run and climb clips; idle is his bind pose held still. There are no jump
+    // clips yet, so a jump keeps whatever was playing (the state machine no-ops on a missing action).
     this._anims = { idle: null, walk: null, run: null, jump: null, walkJump: null, runJump: null }
+    this._climb = null    // { action, times, rise }: the climb clip and how far up he is at each of its moments
   }
 
   // ─── Load from pre-parsed GLB clips (Tripo rig) ──────────────────────────────
@@ -116,12 +127,63 @@ export class AnimationController {
       this._named[name] = this.mixer.clipAction(cut)
     }
 
+    if (clips.climb) this._setupClimb(root, clips.climb)
+
     this._anims.idle.setLoop(THREE.LoopRepeat)
     this._anims.idle.play()
     this._action = this._anims.idle
 
     this._state = ANIM_STATE.IDLE
     this.ready  = true
+  }
+
+  // The climb clip carries him up by moving his hips. The game has to do that part itself, because how
+  // high he climbs depends on what he is climbing. So the steady rise is taken out of the clip (he tucks,
+  // reaches and pushes on the spot) and kept as a curve from 0 to 1 that the game lifts him by.
+  _setupClimb(root, clip) {
+    const cut = THREE.AnimationUtils.subclip(clip, 'climb', Math.round(CLIMB_FROM * CLIMB_FPS), Math.round(CLIMB_TO * CLIMB_FPS), CLIMB_FPS)
+    const hip = root.getObjectByName('Hip'), track = cut.tracks.find(t => t.name === 'Hip.position')
+    if (!hip || !track) return
+    // which way is up, in the space his hips move in
+    const q = new THREE.Quaternion()
+    for (let o = hip.parent; o && o !== root.parent; o = o.parent) q.premultiply(o.quaternion)
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q.invert())
+    const v = track.values, n = track.times.length, rise = new Float32Array(n)
+    const height = i => (v[i * 3] - v[0]) * up.x + (v[i * 3 + 1] - v[1]) * up.y + (v[i * 3 + 2] - v[2]) * up.z
+    const top = height(n - 1)
+    if (!(top > 0)) return
+    let most = 0
+    for (let i = 0; i < n; i++) {
+      most = Math.max(most, Math.min(1, height(i) / top))
+      rise[i] = most
+      v[i * 3] -= up.x * most * top; v[i * 3 + 1] -= up.y * most * top; v[i * 3 + 2] -= up.z * most * top
+    }
+    this._climb = { action: this.mixer.clipAction(cut), times: track.times, rise }
+  }
+
+  /** Does he have a climb clip? */
+  get canClimb() { return !!this._climb }
+
+  /**
+   * Start the climb. From here until the game reports him landed (update's `airborne` false), the clip owns him.
+   * @returns {boolean} false if he has no climb clip, or is already off the ground
+   */
+  triggerClimb(pace = 1) {
+    if (!this.ready || !this._climb || AIRBORNE.has(this._state)) return false
+    this._clearFinishCb()
+    this._crossFadeOnce(this._climb.action, 0.15, pace)
+    this._climb.action.setEffectiveTimeScale(pace)     // (the crossfade would stretch the clip to match the one it follows)
+    this._state = ANIM_STATE.CLIMB
+    return true
+  }
+
+  /** How far up the climb has taken him, 0 to 1, read from where the clip is now; and whether the clip is over. */
+  climbNow() {
+    const c = this._climb, t = c.action.time, T = c.times
+    let i = 0
+    while (i < T.length - 2 && T[i + 1] <= t) i++
+    const u = Math.min(1, Math.max(0, (t - T[i]) / (T[i + 1] - T[i])))
+    return { rise: c.rise[i] + (c.rise[i + 1] - c.rise[i]) * u, over: c.action.paused || t >= T[T.length - 1] - 1e-3 }
   }
 
   // Build a 1-second clip that holds every bone at its current (bind) transform,

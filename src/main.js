@@ -2055,7 +2055,8 @@ gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
     loadGLB(LOCO_BASE + 'idleagree.glb'),
     loadGLB(LOCO_BASE + 'idlecall.glb'),
     loadGLB(LOCO_BASE + 'idlegreet.glb'),
-  ]).then(([w, r, a, c, g]) => {
+    loadGLB(LOCO_BASE + 'climb.glb'),
+  ]).then(([w, r, a, c, g, cl]) => {
     const walkClip = clipOf(w)
     const runClip  = clipOf(r)
     if (!walkClip) console.warn('[AnimCtrl] walk.glb had no animation')
@@ -2067,7 +2068,7 @@ gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
     // ...and the same three by name for the About emote buttons, each cut to where its gesture is
     // (the greet opens with three seconds of standing; the call holds the phone to his ear for twelve)
     const named = { greet: { clip: clipOf(g), from: 3.2, to: 7.0 }, agree: { clip: clipOf(a), from: 0.8, to: 3.7 }, call: { clip: clipOf(c), from: 2.6, to: 8.2 } }
-    animCtrl.loadGlbClips(root, { idle: null, walk: walkClip, run: runClip, emotes, named })
+    animCtrl.loadGlbClips(root, { idle: null, walk: walkClip, run: runClip, emotes, named, climb: clipOf(cl) })
     modelLoaded = true
 
     _footBones.L = root.getObjectByName('L_Foot')
@@ -3090,17 +3091,28 @@ let _trySize = 1              // dev only (__ew.size): Eric at another size, to 
 // ─── Climbing ────────────────────────────────────────────────────────────────
 // A few things are too tall to step onto but are meant to be stood on: the ship is an island. Keep
 // walking into one for a moment and, if there is a place on top to set him down, up he goes by himself:
-// no key, no prompt. The climb is a jump, only higher: straight up past the edge, then across to that place.
+// no key, no prompt. He climbs it with his own climb clip: he reaches up, tucks and pushes, and the game
+// lifts him by as much as the clip says he has risen, then carries him over the edge to that place.
+// (Without the clip the climb is a jump, only higher: straight up past the edge, then across.)
 const CLIMB_CLEAR = 0.35      // how far over the top the jump carries him
 const CLIMB_PUSH  = 0.18      // seconds of walking into it before he goes up (brushing past it is not a climb)
+const CLIMB_PACE  = 1.25      // the clip, a little quicker than it was made
+const CLIMB_OVER  = [0.5, 0.95]   // he crosses the edge while the clip has him between this much of the way up
 let _climbPush = 0            // how long he has been walking into something he can climb
-let _hop = null               // the climb under way: { x, z, left, speed, rise, base }
+let _hop = null               // the climb under way: { x, z, left, speed, rise, base }, and `clip: true, dist` when his clip drives it
 let _climbRest = 0            // once up he stands a moment: forward is not read until it is let go, or this runs out
 function climbUp(land) {
   if (!land || _hop || !isGrounded || !modelLoaded || floorY === null || isInputLocked()) return false
   const { x, z, dist, rise } = land
   heading = Math.atan2(x, -z)                            // face where he is going
   walkVel = 0
+  if (animCtrl.triggerClimb(CLIMB_PACE)) {
+    jumpVelocity = 0
+    isGrounded = false
+    _jumpSounding = true                                 // his feet are heard coming down on top
+    _hop = { x, z, left: dist, dist, rise, base: floorY, clip: true }
+    return true
+  }
   animCtrl.triggerJump()
   jumpVelocity = Math.sqrt(2 * GRAVITY * (rise + CLIMB_CLEAR))
   isGrounded = false
@@ -3279,8 +3291,10 @@ function animate() {
       // the climb: once his feet are over the top, across to where he lands (no walls: the place was checked)
       walkVel = 0
       const feet = floorY + jumpOffset
-      if (feet - _hop.base >= _hop.rise + 0.04 && _hop.left > 0) {
-        const d = Math.min(_hop.left, _hop.speed * dt)
+      // (with his clip: across as it lifts him over the edge; without: at a steady pace once he is above it)
+      const d = !_hop.clip ? (feet - _hop.base >= _hop.rise + 0.04 ? Math.min(_hop.left, _hop.speed * dt) : 0)
+        : Math.max(0, _hop.left - _hop.dist * (1 - THREE.MathUtils.smoothstep(animCtrl.climbNow().rise, CLIMB_OVER[0], CLIMB_OVER[1])))
+      if (d > 0 && _hop.left > 0) {
         _walkAxis.set(-_hop.z, 0, _hop.x)
         _walkQ.setFromAxisAngle(_walkAxis, d / feet)
         planetGroup.quaternion.premultiply(_walkQ)
@@ -3342,7 +3356,16 @@ function animate() {
   }
 
   // Jump physics (skip when presentation mode holds the character in place)
-  if (!isGrounded && !presentationMode) {
+  if (_hop?.clip && !isGrounded && !presentationMode) {
+    // climbing: his feet are as far up as his clip has taken him, measured from where he started
+    const now = animCtrl.climbNow()
+    jumpOffset = Math.max(0, _hop.base + _hop.rise * now.rise - floorY)
+    jumpVelocity = 0
+    if (now.over) {
+      _hop.clip = false                                  // set down: whatever is left of the way is an ordinary fall
+      if (jumpOffset <= 0.02) { jumpOffset = 0; isGrounded = true; if (_jumpSounding) { _jumpSounding = false; sfx.land(activeIslandName) } }
+    }
+  } else if (!isGrounded && !presentationMode) {
     jumpVelocity -= GRAVITY * dt
     jumpOffset   += jumpVelocity * dt
     if (jumpOffset <= 0) {
