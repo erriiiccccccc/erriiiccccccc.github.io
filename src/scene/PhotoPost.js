@@ -17,6 +17,8 @@ const MOULD = 0.078                         // how wide its wood is
 const MOUNT = 0.062                         // how wide the mount shows, round the print
 const LEDGE_Y = 0.46                        // how high the frame sits
 const APEX = new THREE.Vector3(0, 1.6, -0.17)
+const CUT = 0.86                              // how much of the photo's width and height the print keeps
+const SHARP = '-1.0'                         // how many texture copies finer the print is read (see below)
 const FOOT_X = 0.34, FOOT_Z = 0.15, BACK_Z = -0.38
 
 /** Wood grain, running up the picture: long streaks, a few darker ones, a little speckle. */
@@ -55,7 +57,7 @@ function makeMounted(url, w, h, border) {
   const x = c.getContext('2d')
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = 8
+  tex.anisotropy = 16
   const b = Math.round(border * S), pw = c.width - b * 2, ph = c.height - b * 2
   let img = null
   const draw = () => {
@@ -68,10 +70,12 @@ function makeMounted(url, w, h, border) {
     x.fillRect(0, 0, c.width, c.height)
     // the print
     if (img) {
+      // a print is cut a little tighter than the negative: lose some ice off the top and sides, keep everyone's boots
       const want = pw / ph, got = img.naturalWidth / img.naturalHeight
-      let sw = img.naturalWidth, sh = img.naturalHeight
+      let sw = img.naturalWidth * CUT, sh = img.naturalHeight * CUT
       if (got > want) sw = sh * want; else sh = sw / want
-      x.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, b, b, pw, ph)
+      x.imageSmoothingQuality = 'high'
+      x.drawImage(img, (img.naturalWidth - sw) * 0.45, img.naturalHeight - sh, sw, sh, b, b, pw, ph)
     } else {
       x.fillStyle = '#9fc3d4'
       x.fillRect(b, b, pw, ph)
@@ -108,9 +112,9 @@ function makeSheen() {
   const g = x.createLinearGradient(0, 256, 256, 0)
   g.addColorStop(0.0, 'rgba(255,255,255,0)')
   g.addColorStop(0.30, 'rgba(255,255,255,0)')
-  g.addColorStop(0.40, 'rgba(255,255,255,0.20)')
-  g.addColorStop(0.47, 'rgba(255,255,255,0.03)')
-  g.addColorStop(0.55, 'rgba(255,255,255,0.11)')
+  g.addColorStop(0.40, 'rgba(255,255,255,0.09)')
+  g.addColorStop(0.47, 'rgba(255,255,255,0.015)')
+  g.addColorStop(0.55, 'rgba(255,255,255,0.05)')
   g.addColorStop(0.64, 'rgba(255,255,255,0)')
   g.addColorStop(1.0, 'rgba(255,255,255,0)')
   x.fillStyle = g
@@ -189,7 +193,16 @@ export class PhotoPost {
     // mount and print
     const inW = slipW - 0.03, inH = slipH - 0.03
     const mounted = makeMounted(url, inW, inH, MOUNT)
-    const print = put(frame, new THREE.PlaneGeometry(inW, inH), new THREE.MeshStandardMaterial({ map: mounted, roughness: 0.92, emissive: 0xffffff, emissiveMap: mounted, emissiveIntensity: 0.3 }), 0, FRAME_H / 2, 0.016, false)
+    const paper = new THREE.MeshStandardMaterial({ map: mounted, roughness: 0.92, emissive: 0xffffff, emissiveMap: mounted, emissiveIntensity: 0.3 })
+    // On screen the print is a few times smaller than its picture, and the usual blend between the
+    // smaller copies of a texture then reads from one coarser than the screen: that shows as blur.
+    // Read one copy finer, so the faces stay crisp.
+    paper.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', `texture2D( map, vMapUv, ${SHARP} )`))
+        .replace('#include <emissivemap_fragment>', THREE.ShaderChunk.emissivemap_fragment.replace('texture2D( emissiveMap, vEmissiveMapUv )', `texture2D( emissiveMap, vEmissiveMapUv, ${SHARP} )`))
+    }
+    const print = put(frame, new THREE.PlaneGeometry(inW, inH), paper, 0, FRAME_H / 2, 0.016, false)
     print.receiveShadow = true
     // the glass
     const glass = put(frame, new THREE.PlaneGeometry(inW, inH), new THREE.MeshBasicMaterial({ map: makeSheen(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 0, FRAME_H / 2, 0.024, false)
