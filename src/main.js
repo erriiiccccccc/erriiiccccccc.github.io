@@ -10,6 +10,7 @@ import { buildBoundsTreeOffThread } from './loading/bvhOffThread.js'
 import { Lighting } from './scene/Lighting.js'
 import { Character } from './character/Character.js'
 import { Controls } from './character/Controls.js'
+import { Footing, FLOOR_LAYER, CLIMB_MAX } from './character/Footing.js'
 import { TouchControls } from './character/TouchControls.js'
 import { AnimationController } from './character/AnimationController.js'
 import { Camera } from './scene/Camera.js'
@@ -797,6 +798,11 @@ perfMark('world_download_start')
       surfaceRay.layers.set(1)
       terrainLayerActive = true
     }
+    // The tidied world says what everything is by name: ground, solid, or walked through (character/Footing.js)
+    if (tidy && footing.read(model, worldName)) {
+      surfaceRay.layers.set(FLOOR_LAYER)
+      terrainLayerActive = true
+    }
     await yieldToMain()
 
     // CRITICAL: keep invisible until triggerArrival parks it off-screen.
@@ -1040,6 +1046,14 @@ perfMark('world_download_start')
 
 // ─── Surface raycaster ───────────────────────────────────────────────────────
 let planetModel = null
+const footing = new Footing()        // what is ground, what is a wall, what he walks through
+// The props built in code take no rays, so each gets a shape on the ground he cannot walk into
+// (sizes measured off the models, in the world's units; x is the prop's width, z its depth).
+footing.block(() => jukeboxProp?.group, { r: 1.0, x: 0.1, z: -0.1 })           // the cabinet; the horn is over his head
+footing.block(() => doodleBoard?.group, { w: 2.3, d: 1.5, z: -0.45 })          // the board and the easel legs behind it
+footing.block(() => huiSin?.group,      { r: 0.42 })
+footing.block(() => photoPost?.group,   { w: 0.94, d: 0.76, z: -0.1 })
+footing.block(() => lucky?.group,       { r: 0.34, z: -0.12, when: () => !luckyFriend })   // only while he waits; once a friend he walks with Eric
 const surfaceRay  = new THREE.Raycaster()
 const obstacleRay = new THREE.Raycaster()
 obstacleRay.layers.set(2)   // only intersects obstacle-layer meshes
@@ -1061,9 +1075,16 @@ function getIslandAncestor(obj) {
   return null
 }
 
-// Raycasts straight down through the character; sets activeIslandName from first hit
-function sampleSurfaceHeight() {
+// The ground under the character; sets activeIslandName from what he stands on. `fromY` is where to
+// look down from: just above his feet while he walks (so a sail or an arch overhead is not ground),
+// the sky when where he stands is not known yet (the first frame, a warp).
+function sampleSurfaceHeight(fromY = Infinity) {
   if (!planetModel) return PLANET_RADIUS
+  if (footing.ready) {
+    const f = footing.floorAt(0, 0, fromY) || (Number.isFinite(fromY) ? footing.floorAt(0, 0, Infinity) : null)
+    activeIslandName = f ? (meshToIsland.get(f.object) ?? getIslandAncestor(f.object)) : null
+    return f ? f.y : PLANET_RADIUS
+  }
   surfaceRay.set(_rayOrigin, _rayDir)
   const hits = surfaceRay.intersectObject(planetModel, true)
   if (hits.length > 0) {
@@ -2479,7 +2500,7 @@ function openPoi(poi = activePoi) {
 
 // Popup tap / click callback (works for both mouse and touch)
 ui.onPopupTap    = openIslandPanel
-ui.onSubPopupTap = () => openPoi()
+ui.onSubPopupTap = () => { if (!(_climb && !activePoi && climbUp())) openPoi() }
 
 /**
  * Dev only (scripts/capture-loader-planet.mjs): the loader's stand-in picture. The planet exactly as
@@ -2522,6 +2543,19 @@ if (import.meta.env.DEV) {
   // Dev-only probe for tuning the poi triggers. Stripped from the build.
   window.__ew = {
     get island() { return activeIslandName },
+    // Walking rules (character/Footing.js): what each thing is, where he stands, and a way to stand him somewhere.
+    get footing() { return footing },
+    set size(v) { _trySize = v },
+    get stand() {
+      const here = new THREE.Vector3(0, 1, 0).applyQuaternion(planetGroup.quaternion.clone().invert())
+      return { y: floorY, jump: jumpOffset, heading, speed: walkVel, island: activeIslandName, at: here.toArray().map(v => +v.toFixed(5)) }
+    },
+    // Stand him over a point of the planet (a direction in the planet's own space), facing `h`
+    put: (dir, h = heading) => {
+      planetGroup.quaternion.setFromUnitVectors(new THREE.Vector3().fromArray(dir).normalize(), new THREE.Vector3(0, 1, 0))
+      planetGroup.updateMatrixWorld(true)
+      heading = h; walkVel = 0; jumpOffset = 0; jumpVelocity = 0; isGrounded = true; floorY = null
+    },
     // Where Hui Sin would stand for a given turn and distance (in the world file's own space), for tuning
     spotFor: (turn, out) => { const sp = huiSinSpot(turn, out); return sp && planetModel.worldToLocal(planetGroup.localToWorld(sp.position.clone())).toArray() },
     // Where the world and the props built onto it ended up (to compare before and after a new world file)
@@ -2569,6 +2603,8 @@ if (import.meta.env.DEV) {
     sfx,
     worldJukebox,
     get jukebox() { return jukeboxProp },
+    get board() { return doodleBoard },
+    get lucky() { return lucky },
     get me() { return modelGroup.position },
     get audioOwner() { return audio.owner },
     feet: () => ({ L: { ..._footSt.L }, R: { ..._footSt.R } }),
@@ -2670,7 +2706,7 @@ document.addEventListener('keydown', e => {
     else { ui.pressPopup(); openIslandPanel() }
   }
   // F opens whatever point of interest you're standing next to
-  if (key === 'f') { ui.pressSubPopup(); openPoi() }
+  if (key === 'f') { ui.pressSubPopup(); if (!(_climb && !activePoi && climbUp())) openPoi() }
   // While a detail panel is open, only Esc / E / X act — ignore the map key
   if (key === 'm' && !ui.isPanelOpen()) mapOverlay.toggle()
 })
@@ -3002,11 +3038,39 @@ const _walkQ    = new THREE.Quaternion()
 const _autoQ    = new THREE.Quaternion()
 const _savedQ   = new THREE.Quaternion()
 
-// Obstacle collision — max height the character can step over without jumping
-const MAX_STEP        = 1.5
+// What stops him and what he steps up is in character/Footing.js. Here: how his height follows the ground.
+const MAX_STEP        = 1.5   // (the old world file only) the tallest thing walked up
 const CLIMB_SPEED     = 5.0   // units/sec when stepping up
 const STEP_DOWN_SPEED = 9.0   // units/sec when stepping down
+const SINK_MAX        = 0.06  // going up a slope his feet never lag further than this under the ground
+const FLOOR_REACH     = 1.0   // the ground is looked for from this far above his feet
 let smoothSurfY = PLANET_RADIUS
+let floorY = null             // the ground truly under him last frame (smoothSurfY eases toward it)
+let _trySize = 1              // dev only (__ew.size): Eric at another size, to judge the world's scale by eye
+
+// ─── Climbing ────────────────────────────────────────────────────────────────
+// A few things are too tall to step onto but are meant to be stood on: the ship is an island. Walk up
+// against one and, if there is a place on top to set him down, a prompt offers the climb (F, or a tap).
+// The climb is his own jump, only higher: straight up past the edge, then across to that place.
+const CLIMB_CLEAR = 0.35      // how far over the top the jump carries him
+let _climb = null             // { label, land, q, poi }: what he is up against, where he would land, and where the planet was then
+let _hop = null               // the climb under way: { x, z, left, speed, rise, base }
+function climbUp() {
+  if (!_climb || _hop || !isGrounded || !modelLoaded || floorY === null || isInputLocked()) return false
+  const { x, z, dist, rise } = _climb.land
+  heading = Math.atan2(x, -z)                            // face where he is going
+  walkVel = 0
+  animCtrl.triggerJump()
+  jumpVelocity = Math.sqrt(2 * GRAVITY * (rise + CLIMB_CLEAR))
+  isGrounded = false
+  _jumpSounding = true
+  sfx.jump()
+  // he is above the top for about this long; the crossing is fitted into most of it
+  const over = (Math.sqrt(2 * GRAVITY * CLIMB_CLEAR) / GRAVITY) * 2
+  _hop = { x, z, left: dist, speed: dist / (over * 0.75), rise, base: floorY }
+  _climb = null
+  return true
+}
 
 let _pageHidden = document.hidden
 document.addEventListener('visibilitychange', () => {
@@ -3130,10 +3194,13 @@ function animate() {
   const tLft = tJX < -0.15
   const tRgt = tJX >  0.15
   // Movement is allowed in the air — keeps forward momentum through the jump
-  const fwd    = keys.has('w') || keys.has('arrowup')    || tFwd
-  const bwd    = keys.has('s') || keys.has('arrowdown')  || tBwd
-  const lft    = keys.has('a') || keys.has('arrowleft')  || tLft
-  const rgt    = keys.has('d') || keys.has('arrowright') || tRgt
+  // mid climb he does not steer: the hop takes him where it was going
+  if (_hop && isGrounded) _hop = null
+  const climbing = !!_hop
+  const fwd    = !climbing && (keys.has('w') || keys.has('arrowup')    || tFwd)
+  const bwd    = !climbing && (keys.has('s') || keys.has('arrowdown')  || tBwd)
+  const lft    = !climbing && (keys.has('a') || keys.has('arrowleft')  || tLft)
+  const rgt    = !climbing && (keys.has('d') || keys.has('arrowright') || tRgt)
   const moving = fwd || bwd || lft || rgt
   if (moving || camSystem._rmbDown) _lastActiveAt = performance.now()
 
@@ -3165,7 +3232,38 @@ function animate() {
     const walkTarget = fwd ? speed : bwd ? -speed : 0
     walkVel += (walkTarget - walkVel) * (1 - Math.exp(-DAMP * dt))
 
-    if (Math.abs(walkVel) > 0.001) {
+    if (_hop) {
+      // the climb: once his feet are over the top, across to where he lands (no walls: the place was checked)
+      walkVel = 0
+      const feet = floorY + jumpOffset
+      if (feet - _hop.base >= _hop.rise + 0.04 && _hop.left > 0) {
+        const d = Math.min(_hop.left, _hop.speed * dt)
+        _walkAxis.set(-_hop.z, 0, _hop.x)
+        _walkQ.setFromAxisAngle(_walkAxis, d / feet)
+        planetGroup.quaternion.premultiply(_walkQ)
+        planetGroup.updateMatrixWorld(true)
+        _hop.left -= d
+      }
+    } else if (Math.abs(walkVel) > 0.001 && footing.ready && floorY !== null) {
+      // He goes the way he faces, (sin h, 0, -cos h), and the planet turns the other way under him.
+      // The step is checked first: a wall stops it or turns it along the wall, an edge too tall stops it.
+      const feet = floorY + jumpOffset, turn = walkVel * dt, way = Math.sign(turn)
+      const step = footing.plan(Math.sin(heading) * way, -Math.cos(heading) * way, Math.abs(turn) * feet, feet, !isGrounded)
+      // up against something he can climb: remember which way it is, and where he stood
+      const up = isGrounded && footing.touched
+      if (up && !(_climb && planetGroup.quaternion.angleTo(_climb.q) < 0.008)) {       // not worked out again for the same spot
+        const land = footing.landing(-up.nx, -up.nz, floorY, up.label)
+        _climb = land ? { label: up.label, land: { ...land }, q: planetGroup.quaternion.clone(), poi: _climb?.label === up.label ? _climb.poi : null } : null
+      }
+      if (step) {
+        _walkAxis.set(-step.z, 0, step.x)
+        _walkQ.setFromAxisAngle(_walkAxis, step.dist / feet)
+        planetGroup.quaternion.premultiply(_walkQ)
+        planetGroup.updateMatrixWorld(true)              // the ground is read again below, from where he now is
+      } else {
+        walkVel = 0                                      // against a wall he has no speed stored up
+      }
+    } else if (Math.abs(walkVel) > 0.001) {
       _savedQ.copy(planetGroup.quaternion)
       _walkAxis.set(Math.cos(heading), 0, Math.sin(heading))
       _walkQ.setFromAxisAngle(_walkAxis, walkVel * dt)
@@ -3211,13 +3309,20 @@ function animate() {
     jumpOffset = presentationJumpOffset  // hold frozen height
   }
 
-  if (needSurfaceRay) surfY = sampleSurfaceHeight()
+  if (needSurfaceRay) {
+    const known = footing.ready && floorY !== null && !isTeleporting && !presentationMode
+    surfY = sampleSurfaceHeight(known ? floorY + jumpOffset + FLOOR_REACH : Infinity)
+    // Mid jump the ground can change under him (he clears an edge, or runs up a slope): he keeps the
+    // height he is at, so he lands on the new ground and is not lifted by it.
+    if (known && !isGrounded) jumpOffset = Math.max(0, jumpOffset - (surfY - floorY))
+  }
+  floorY = surfY
 
   // Smooth surface following — prevents snap on step-on/step-off
   if (!isGrounded || isTeleporting) {
     smoothSurfY = surfY        // airborne or teleporting: snap for accurate landing
   } else if (surfY > smoothSurfY) {
-    smoothSurfY = Math.min(surfY, smoothSurfY + CLIMB_SPEED * dt)
+    smoothSurfY = Math.max(Math.min(surfY, smoothSurfY + CLIMB_SPEED * dt), surfY - SINK_MAX)
   } else {
     smoothSurfY = Math.max(surfY, smoothSurfY - STEP_DOWN_SPEED * dt)
   }
@@ -3382,8 +3487,11 @@ function animate() {
       }
     }
 
+    // the climb prompt goes once he has walked away from what he was up against
+    if (_climb && (planetGroup.quaternion.angleTo(_climb.q) > 0.06 || !isGrounded)) _climb = null
     const wantSub = (activePoi && islandUIState === 'near' && !isInputLocked())
       ? activePoi
+      : (_climb && !isInputLocked()) ? (_climb.poi ||= { title: _climb.label, sub: '', color: '#e9c46a', climb: true })
       : null
     if (wantSub !== _subPromptPoi) {
       _subPromptPoi = wantSub
@@ -3576,7 +3684,7 @@ function animate() {
 
   if (!presentationMode) {
     modelGroup.position.set(0, charWorldY + teleportLift, 0)
-    modelGroup.scale.setScalar(teleportScale)
+    modelGroup.scale.setScalar(teleportScale * _trySize)
     character.group.position.set(0, charWorldY + teleportLift, 0)
     character.group.scale.setScalar(teleportScale)
     // During the E-press rise GSAP owns the yaw (turn-to-face-camera), so don't
