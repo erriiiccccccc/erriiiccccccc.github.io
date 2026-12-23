@@ -14,9 +14,9 @@ const row = ([badge, what]) => `
  */
 export function controlsHtml(p, spots) {
   const desktop = [['E', 'Open island'], spots && ['F', 'Open a marked spot'], ['Esc', 'Close panel'],
-    ['RMB drag', 'Rotate camera'], ['Scroll', 'Zoom in / out'], ['M', 'World Map']].filter(Boolean)
+    ['RMB drag', 'Rotate camera'], ['Scroll', 'Zoom in / out'], ['M', 'Island Map']].filter(Boolean)
   const mobile = [['Drag right', 'Rotate camera'], ['↑ button', 'Jump'], ['E button', 'Open island'], ['Tap popup', 'Open island'],
-    spots && ['Tap gold prompt', 'Open a marked spot'], ['Map button', 'World Map']].filter(Boolean)
+    spots && ['Tap gold prompt', 'Open a marked spot'], ['Map button', 'Island Map']].filter(Boolean)
   return `
         <div class="help-tabs" role="tablist" aria-label="Control reference">
           <button class="help-tab ${IS_TOUCH ? '' : 'active'}" type="button" role="tab"

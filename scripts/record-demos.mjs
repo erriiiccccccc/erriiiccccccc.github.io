@@ -107,6 +107,10 @@ const SHOTS = [
   { slug: 'ada-hack',       url: (process.env.EW_URL || 'http://localhost:5173/') + 'scripts/ada-hack-clip.html?hold', plain: true, local: true, cap: [2200, 800],
     ready: async (page) => { await page.waitForFunction(() => window.__clip?.ready, null, { timeout: 60000 }); await page.waitForTimeout(1200) },
     steps: [{ run: '__clip.start()' }, { wait: 16000 }] },
+  // Market Brief runs on a phone, so its clip is drawn too: a day on a lock screen (scripts/market-brief-clip.html), one 16 s loop
+  { slug: 'market-brief',   url: (process.env.EW_URL || 'http://localhost:5173/') + 'scripts/market-brief-clip.html?hold', plain: true, local: true,
+    ready: async (page) => { await page.waitForFunction(() => window.__clip?.ready, null, { timeout: 60000 }); await page.waitForTimeout(1200) },
+    steps: [{ run: '__clip.start()' }, { wait: 16000 }] },
   { slug: 'erics-world',    url: process.env.EW_URL || 'http://localhost:5173/', ready: gameReady, steps: GAME_TOUR, plain: true, local: true },
 ]
 

@@ -29,7 +29,8 @@ const BASE = import.meta.env.BASE_URL || '/'
 // a soft feathered seam (ffmpeg, 2560 x 1600 at CRF 30 and 1280 x 800 at CRF 32; 10.5 MB -> 3.4 / 1.3 MB).
 // 'elk-pipeline' isn't Eric's build either: see the note on it below. 'ada-hack' is drawn, not filmed:
 // a wall of Rubik's cubes made for this slide (scripts/ada-hack-clip.html, `npm run record ada-hack`).
-const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline', 'ada-hack', 'scoopbot', 'makerspace', 'keyboard'])
+// 'market-brief' is drawn the same way: a day on a lock screen (scripts/market-brief-clip.html).
+const HAS_DEMO = new Set(['erics-world', 'medmatch', 'sotwds', 'petaling-utama', 'foundtech', 'ygo', 'blender', 'elk-pipeline', 'ada-hack', 'scoopbot', 'makerspace', 'keyboard', 'market-brief'])
 
 const RAW = [
   {
@@ -142,6 +143,18 @@ const RAW = [
       { img: 'keyboard-b2.jpg', line: 'Build two. Black and yellow, built for a friend.' },
       { img: 'keyboard-b3.jpg', line: 'Build three. Peach and black on a coiled cable, for a friend.' },
     ],
+  },
+  {
+    id: 'market-brief',
+    title: 'Market Brief',
+    role: 'Personal',
+    year: '2025',
+    outcome: 'One notification each morning tells me if the market is worth a look today.',
+    blurb: "A script on my iPhone, run by Shortcuts. At 07:30 it sends US and crypto Fear & Greed, the VIX, GBP to MYR and the day's big economic events. Then it checks back through the day and only speaks up when something really moves. No API keys, no accounts, every source is free.",
+    tags: ['JavaScript', 'Scriptable', 'iOS Shortcuts', 'Automation'],
+    accent: '#EF5350',
+    repo: 'https://github.com/erriiiccccccc/ios-daily-fear-and-greed-notifier',
+    demoLabel: 'Watch a day',
   },
   {
     id: 'ada-hack',

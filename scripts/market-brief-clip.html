@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<!--
+  The Market Brief slide's clip: a day on a lock screen (a 16 s loop).
+  07:30 the morning briefing is there. It is swiped away, the clock runs on to 15:00 and 17:00 where the
+  monitor checks and stays quiet, and at 19:00 it speaks up because the US index jumped. Then back to morning.
+  The briefing's numbers are a real one of Eric's (23 Dec 2026); the 19:00 alert is made up to show the idea.
+
+  Not part of the site: it is opened by the dev server and filmed by `npm run record market-brief`
+  (see scripts/record-demos.mjs). `?t=6.5` freezes it at that second, for looking at one frame.
+
+  Where things sit: the Game Hub lays its words over the left of the clip and its tiles along the bottom, and
+  crops the top and bottom on a wide laptop. So everything that matters is right of centre, in the middle band
+  (on a 1280 x 585 screen only rows 224 to 544 of the 800 are clear).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Market Brief clip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07060d; }
+  #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; transform-origin: 0 0; overflow: hidden;
+    font-family: Inter, -apple-system, 'Segoe UI', sans-serif; color: #fff; background: #0b0a16; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(90px); will-change: transform; }
+  #b1 { left: 520px; top: -120px; width: 620px; height: 520px; background: #7a2231; opacity: 0.85; }
+  #b2 { left: 860px; top: 330px; width: 560px; height: 520px; background: #1d3a7a; opacity: 0.9; }
+  #b3 { left: 120px; top: 380px; width: 520px; height: 460px; background: #3a1d5c; opacity: 0.7; }
+  .veil { position: absolute; inset: 0; background: radial-gradient(70% 80% at 62% 46%, rgba(8, 7, 16, 0) 0%, rgba(8, 7, 16, 0.55) 100%); }
+
+  .col { position: absolute; left: 560px; top: 0; width: 600px; }
+  #clock { position: absolute; top: 222px; width: 100%; text-align: center; font-size: 60px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1;
+    font-variant-numeric: tabular-nums; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35); will-change: transform, opacity; }
+
+  .note { position: absolute; top: 300px; left: 0; width: 100%; box-sizing: border-box; display: flex; gap: 16px; align-items: center;
+    padding: 15px 20px 16px 16px; border-radius: 26px; background: rgba(52, 52, 62, 0.9); border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); transform-origin: 50% 0; will-change: transform, opacity; opacity: 0; }
+  .app { flex: none; width: 46px; height: 46px; border-radius: 11px; background: linear-gradient(160deg, #1d2b4f, #0d1428); display: grid; place-items: center;
+    font: 600 23px/1 Inter, sans-serif; color: #b9cdf7; letter-spacing: 1px; padding-bottom: 3px; box-sizing: border-box; }
+  .txt { flex: 1; min-width: 0; font-size: 16px; line-height: 21.5px; color: #fff; }
+  .txt b { font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 8px; white-space: pre; }
+  .row.gap { margin-top: 10px; }
+  .when { flex: none; align-self: flex-start; font-size: 13.5px; color: rgba(255, 255, 255, 0.5); margin-top: 1px; }
+  .dot { flex: none; width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.25); }
+  .dot.w { background: #e9e9ee; } .dot.r { background: #ef4444; } .dot.o { background: #f59e0b; }
+  .ic { flex: none; width: 15px; height: 15px; }
+
+  .quiet { position: absolute; left: 0; width: 100%; text-align: center; font: 500 14px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.62); opacity: 0; }
+  #q1 { top: 320px; } #q2 { top: 352px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="blob" id="b1"></div><div class="blob" id="b2"></div><div class="blob" id="b3"></div>
+  <div class="veil"></div>
+  <div class="col">
+    <div id="clock">07:30</div>
+
+    <div class="quiet" id="q1">15:00 · checked · nothing new</div>
+    <div class="quiet" id="q2">17:00 · checked · nothing new</div>
+
+    <div class="note" id="brief">
+      <div class="app">{}</div>
+      <div class="txt">
+        <div class="row"><b>Market Brief  ·  Wed 23 Dec</b></div>
+        <div class="row"><b>Fear &amp; Greed · CNN &amp; Alternative.me</b></div>
+        <div class="row"><i class="dot w"></i>US  50/100 · Neutral ↑</div>
+        <div class="row"><i class="dot r"></i>Crypto  10/100 · Extreme Fear ↓</div>
+        <div class="row"><svg class="ic" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="2.5" fill="#f4f4f6"/><rect x="3.4" y="8" width="2.4" height="5" fill="#3b82f6"/><rect x="6.8" y="5" width="2.4" height="8" fill="#22c55e"/><rect x="10.2" y="9.5" width="2.4" height="3.5" fill="#ef4444"/></svg>VIX close  17.35 ↑</div>
+        <div class="row"><svg class="ic" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="2.5" fill="#3f3f46"/><text x="8" y="12" text-anchor="middle" font-family="Inter, sans-serif" font-size="10.5" font-weight="600" fill="#e4e4e7">£</text></svg>GBP/MYR  5.3465 ↓</div>
+        <div class="row gap"><svg class="ic" viewBox="0 0 16 16"><rect x="1" y="1.5" width="14" height="13.5" rx="2.5" fill="#f4f4f6"/><path d="M1 4a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 15 4v1.6H1z" fill="#ef4444"/><text x="8" y="13" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.5" font-weight="600" fill="#18181b">23</text></svg>Today · London time</div>
+        <div class="row">13:30  ·  US Core PCE Price Index m/m</div>
+        <div class="row">13:30  ·  US Final GDP q/q</div>
+      </div>
+      <div class="when">now</div>
+    </div>
+
+    <div class="note" id="alert">
+      <div class="app">{}</div>
+      <div class="txt">
+        <div class="row"><b>Fear &amp; Greed Alert</b></div>
+        <div class="row"><b>CNN &amp; Alternative.me</b></div>
+        <div class="row"><i class="dot o"></i>US  38/100 · Fear ↓</div>
+        <div class="row">-12 pts vs prior close</div>
+      </div>
+      <div class="when">now</div>
+    </div>
+  </div>
+</div>
+<script>
+const LOOP = 16
+const $ = (id) => document.getElementById(id)
+const stage = $('stage'), clock = $('clock'), brief = $('brief'), alertN = $('alert'), q1 = $('q1'), q2 = $('q2')
+const blobs = [$('b1'), $('b2'), $('b3')]
+const briefRows = [...brief.querySelectorAll('.row')]
+
+const clamp = (x) => Math.max(0, Math.min(1, x))
+const ramp = (t, a, b) => clamp((t - a) / (b - a))
+const out3 = (x) => 1 - Math.pow(1 - x, 3)
+const in2 = (x) => x * x
+
+// [from this second, the clock reads]
+const TIMES = [[0, '07:30'], [6.2, '15:00'], [7.5, '17:00'], [8.8, '19:00'], [14.4, '07:30']]
+
+// A notification: drops in from just above, leaves upward. `k` is how far in (0..1), `gone` how far out.
+function card(el, k, gone) {
+  const e = out3(k), g = in2(gone)
+  el.style.opacity = (e * (1 - g)).toFixed(3)
+  el.style.transform = `translateY(${((1 - e) * -30 - g * 18).toFixed(2)}px) scale(${(0.955 + 0.045 * e - 0.03 * g).toFixed(4)})`
+}
+
+function pose(t) {
+  // the clock: a quick dip as the time changes
+  let label = TIMES[0][1], near = 1
+  for (const [at, text] of TIMES) { if (t >= at) label = text; if (at > 0) near = Math.min(near, Math.abs(t - at) / 0.2) }
+  if (clock.textContent !== label) clock.textContent = label
+  const n = clamp(near)
+  clock.style.opacity = (0.15 + 0.85 * n).toFixed(3)
+  clock.style.transform = `translateY(${((1 - n) * 5).toFixed(2)}px)`
+
+  // morning briefing: there from the start, swiped away at 5.5, back at 14.8 so the loop closes on it
+  const back = t >= 14.8
+  card(brief, back ? ramp(t, 14.8, 15.5) : 1, back ? 0 : ramp(t, 5.5, 6.0))
+  briefRows.forEach((r, i) => { r.style.opacity = back ? ramp(t, 14.95 + i * 0.045, 15.3 + i * 0.045).toFixed(3) : 1 })
+
+  // the quiet checks
+  q1.style.opacity = (ramp(t, 6.45, 6.8) * (1 - ramp(t, 8.9, 9.2))).toFixed(3)
+  q2.style.opacity = (ramp(t, 7.75, 8.1) * (1 - ramp(t, 8.9, 9.2))).toFixed(3)
+
+  // the evening alert
+  card(alertN, ramp(t, 9.25, 9.95), ramp(t, 13.6, 14.1))
+
+  // the wallpaper drifts once a loop, so the last frame meets the first
+  const a = (t / LOOP) * Math.PI * 2
+  blobs[0].style.transform = `translate(${(Math.sin(a) * 40).toFixed(1)}px, ${(Math.cos(a) * 26 - 26).toFixed(1)}px)`
+  blobs[1].style.transform = `translate(${(Math.cos(a) * -36 + 36).toFixed(1)}px, ${(Math.sin(a) * 30).toFixed(1)}px)`
+  blobs[2].style.transform = `translate(${(Math.sin(a * 2) * 24).toFixed(1)}px, ${(Math.sin(a) * -28).toFixed(1)}px)`
+}
+
+function size() { stage.style.transform = `scale(${Math.max(innerWidth / 1280, innerHeight / 800)})` }
+size(); addEventListener('resize', size)
+
+const frozen = new URLSearchParams(location.search).get('t')
+let t0 = null
+function frame(now) {
+  pose(frozen != null ? +frozen : t0 == null ? 0 : ((now - t0) / 1000) % LOOP)
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+window.__clip = { ready: false, start: () => { t0 = performance.now() }, LOOP }
+document.fonts.ready.then(() => { window.__clip.ready = true })
+if (frozen == null && !new URLSearchParams(location.search).has('hold')) window.__clip.start()
+</script>
+</body>
+</html>
