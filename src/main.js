@@ -40,6 +40,7 @@ import { Lucky } from './scene/Lucky.js'
 import { HuiSin } from './scene/HuiSin.js'
 import { GroundRing } from './scene/GroundRing.js'
 import { createHuiSinStage, STAGE_SIDE } from './islands/arcticStage.js'
+import { LiquidGlass } from './scene/LiquidGlass.js'
 import { PHOTO } from './islands/arctic.js'
 import { PhotoPost } from './scene/PhotoPost.js'
 import { BOARD_DRAWINGS } from './data/doodleBoard.js'
@@ -126,6 +127,9 @@ applyGlassCss(qualitySettings)
 const glow = new Glow(renderer)
 glow.enabled = qualitySettings.glow
 glow.warm()   // its four small shaders compile now, before anything is on screen
+// the clear lens Hui Sin's ask box is made of (scene/LiquidGlass.js): drawn over the finished frame
+const liquidGlass = new LiquidGlass(renderer)
+liquidGlass.warm()
 
 function showBootFatal(msg) {
   const label = document.getElementById('ldr-label')
@@ -1292,6 +1296,7 @@ function huiSinStage() {
   return hsStage ??= createHuiSinStage({
     huiSin, cam: camSystem,
     pxHeight: () => renderer.domElement.height,
+    glass: liquidGlass,
     // it is her picture: Eric (and Lucky, if he's following) step out of it, and back once the camera has left
     onEric: (shown) => { charFadeTo = shown ? 1 : 0 },
     onHop: hopFromStage,
@@ -3606,7 +3611,7 @@ function animate() {
   // laptop that GPU time is what the panel's video needs. Everything above still ticks, so the world is
   // exactly where it should be on the first frame the panel starts to leave.
   if (_drawAhead.length && !ui.worldCovered) _drawAhead.shift()()          // one hidden first draw a frame (firstDrawAhead)
-  if (!ui.worldCovered) { renderer.render(scene, camSystem.camera); glow.render() }
+  if (!ui.worldCovered) { renderer.render(scene, camSystem.camera); glow.render(); liquidGlass.render(time) }
 }
 
 // The first frame. The sky's and the loader's shaders compile on the GPU in the background before

@@ -3,9 +3,10 @@
 // Dive in and the camera swings quietly round to stand in front of her. She
 // stays where she lives: on the snow outside her igloo, the trees behind her,
 // the northern lights hanging over them, snow coming down all round her
-// (scene/Snowfall.js). Under her is one line to type on, set like the island
-// title cards: a small label, serif words, a thin rule of ice, a keycap to
-// send. Her answer is a speech bubble beside her
+// (scene/Snowfall.js). Under her is one piece of liquid glass to type on: a
+// real lens drawn over the 3D picture (scene/LiquidGlass.js), which bends the
+// snow and the trees behind it round its rim. The page only lays the words
+// and the send button on top. Her answer is a speech bubble beside her
 // head: it types out a letter at a time with her voice, her hand moving with
 // it, a nod at the end of each sentence. The photo of Eric and his friends on
 // the glacier is in the picture too: framed, on an easel in the snow at her
@@ -21,7 +22,7 @@
 // does not have the keys, and the left and right arrows fly on to the next
 // island (from the box too, while it is empty).
 //
-// There are no suggestion buttons. The line's own grey words change every few
+// There are no suggestion buttons. The glass's own grey words change every few
 // seconds between "Ask Hui Sin about Eric" and a question she can answer, and
 // sending the box empty asks the one on show.
 //
@@ -64,12 +65,13 @@ const HTML = `
   <p class="sr-only hss-said" role="log" aria-live="polite"></p>
   <div class="hss-dock">
     <p class="hss-asked" aria-label="You asked" hidden></p>
-    <p class="hss-eb" aria-hidden="true">04 / 06 · Ask Hui Sin</p>
     <form class="hss-pill" autocomplete="off">
       <label class="sr-only" for="hss-input">Ask Hui Sin a question</label>
       <input id="hss-input" class="hss-input" name="q" maxlength="${MAX_IN}" enterkeyhint="send">
       <span class="hss-ph" aria-hidden="true">${ASK}</span>
-      <button type="submit" class="hss-send" aria-label="Send"><span class="tc-cap" aria-hidden="true">${TOUCH ? 'Ask' : 'Enter'}</span></button>
+      <button type="submit" class="hss-send" aria-label="Send">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+      </button>
     </form>
     <p class="hss-note">AI guide · answers can be wrong, so check with Eric</p>
   </div>
@@ -86,12 +88,13 @@ const turn = (d) => Math.atan2(Math.sin(d), Math.cos(d))        // the short way
  * @param {object} o
  * @param {import('../scene/HuiSin.js').HuiSin} o.huiSin
  * @param {import('../scene/Camera.js').Camera} o.cam
+ * @param {import('../scene/LiquidGlass.js').LiquidGlass} o.glass   the lens the ask box is made of
  * @param {() => number} o.pxHeight             the height of the 3D picture in real pixels
  * @param {(shown: boolean) => void} o.onEric   Eric steps out of the picture (false) and back into it (true)
  * @param {(dir: number) => void} o.onHop       the arrow keys: on to the next island (1) or the one before (-1)
  * @param {() => void} o.onClosed               the camera is home
  */
-export function createHuiSinStage({ huiSin, cam, pxHeight, onEric, onHop, onClosed }) {
+export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop, onClosed }) {
   const el = document.createElement('div')
   el.id = 'hs-stage'
   el.hidden = true
@@ -437,6 +440,11 @@ export function createHuiSinStage({ huiSin, cam, pxHeight, onEric, onHop, onClos
         if (state !== 'opening') return
         state = 'open'
         el.classList.add('is-ready')
+        if (glass) {
+          const rc = form.getBoundingClientRect()
+          glass.setRect(rc.left, rc.top, rc.width, rc.height, rc.height / 2)
+          gsap.killTweensOf(glass); gsap.to(glass, { opacity: 1, duration: quick ? 0.01 : 0.7, ease: 'sine.out' })
+        }
         startPh(true)
         hasText()
         if (!TOUCH) input.focus({ preventScroll: true })
@@ -458,6 +466,7 @@ export function createHuiSinStage({ huiSin, cam, pxHeight, onEric, onHop, onClos
       const quick = calm()
       el.classList.add('is-closing')
       el.classList.remove('is-ready', 'is-up')
+      if (glass) { gsap.killTweensOf(glass); gsap.to(glass, { opacity: 0, duration: quick ? 0.01 : 0.28, ease: 'sine.in' }) }
       input.blur()
       huiSin.talk(false); huiSin.think(false); huiSin.listen(false)
       huiSin.stage(false)
@@ -477,6 +486,7 @@ export function createHuiSinStage({ huiSin, cam, pxHeight, onEric, onHop, onClos
         bubble.hidden = true
         tail.hidden = true
         snow.opacity = 0
+        if (glass) { gsap.killTweensOf(glass); glass.opacity = 0 }
         document.body.classList.remove('hs-staged')
         state = 'closed'
         onClosed?.()
@@ -488,6 +498,8 @@ export function createHuiSinStage({ huiSin, cam, pxHeight, onEric, onHop, onClos
       view = camera
       lights.update(0, performance.now() / 1000, calm())
       if (snow.points.visible) snow.update(performance.now() / 1000, camera, pxHeight?.() ?? window.innerHeight)
+      // the lens follows the box the words sit in (it slides up as it arrives, and rides above a phone's keyboard)
+      if (glass && glass.opacity > 0) { const rc = form.getBoundingClientRect(); glass.setRect(rc.left, rc.top, rc.width, rc.height, rc.height / 2) }
       if (state !== 'open') return
       huiSin.headAt(_mid, _top)
       g.getWorldPosition(_feet)

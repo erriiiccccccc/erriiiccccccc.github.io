@@ -1,8 +1,8 @@
 /* ── ASK HUI SIN, ON STAGE (islands/arcticStage.js) ──────────────────────────
-   Her, on the snow outside her igloo. One line to type on and her speech bubble.
-   The line is set like the island title cards (overlay.css, .tc-*): a small label,
-   serif words, a thin rule in the island's ice, a keycap. Nothing is frosted or
-   boxed: the 3D shows through everywhere.
+   Her, on the snow outside her igloo. One piece of liquid glass to type on and her
+   speech bubble. The glass itself is not here: it is a lens drawn in the 3D picture
+   (scene/LiquidGlass.js), exactly under .hss-pill. This file only lays the words and
+   the send button on it.
    The layer takes clicks: one that lands on nothing is how you leave. */
 #hs-stage { position: fixed; inset: 0; z-index: 60; overflow: hidden; font-family: var(--font-body, 'Inter', system-ui, sans-serif); --ice: #bfe6ff; --kb: 0px;
   /* Arctic's keycap, the same one its title card wears */
@@ -14,46 +14,35 @@
 #hs-stage > * { transition: opacity 0.3s ease; }
 #hs-stage.is-closing > * { opacity: 0 !important; pointer-events: none !important; }
 /* a soft shade at the foot of the screen, so the words read on bright snow */
-#hs-stage::before { content: ""; position: absolute; inset: auto 0 0 0; height: 46%; pointer-events: none; opacity: 0; transition: opacity 1.2s ease;
-  background: linear-gradient(180deg, transparent, rgba(8, 6, 20, 0.42) 58%, rgba(8, 6, 20, 0.66)); }
+#hs-stage::before { content: ""; position: absolute; inset: auto 0 0 0; height: 30%; pointer-events: none; opacity: 0; transition: opacity 1.2s ease;
+  background: linear-gradient(180deg, transparent, rgba(8, 6, 20, 0.2) 60%, rgba(8, 6, 20, 0.34)); }
 #hs-stage.is-ready::before { opacity: 1; }
 
 /* the line and what sits with it: they arrive once the camera is nearly there */
-.hss-dock { position: absolute; left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) + var(--kb)); box-sizing: border-box; width: min(640px, calc(100vw - 28px));
-  display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none; opacity: 0; transform: translate(-50%, 16px);
+.hss-dock { position: absolute; left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) + var(--kb)); box-sizing: border-box; width: min(580px, calc(100vw - 28px));
+  display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; opacity: 0; transform: translate(-50%, 16px);
   transition: opacity 0.7s ease, transform 0.9s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), bottom 0.25s ease !important; }
 #hs-stage.is-ready .hss-dock { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 
-/* a soft dark wash behind the words, the same one the title cards sit on: they read on white snow */
-.hss-dock::before { content: ""; position: absolute; inset: -46% -14% -60%; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse 50% 50% at 50% 56%, rgba(8,6,20,.78) 0%, rgba(8,6,20,.6) 30%, rgba(8,6,20,.3) 54%, rgba(8,6,20,.1) 70%, rgba(8,6,20,0) 84%); }
-/* the small label over the line, as on a title card */
-.hss-eb { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; white-space: nowrap; color: color-mix(in srgb, var(--ice) 55%, #fff);
-  text-shadow: 0 0 1px rgba(0,0,0,.95), 0 1px 3px rgba(0,0,0,.9), 0 0 14px rgba(0,0,0,.6); }
-
-/* the line you type on: serif words, centred, over one thin rule of ice that fades out at both ends */
-.hss-pill { position: relative; align-self: stretch; height: 62px; --pad: 92px; }
-.hss-pill::after { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 1.5px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ice) 70%, transparent) 16%, var(--ice) 50%, color-mix(in srgb, var(--ice) 70%, transparent) 84%, transparent);
-  box-shadow: 0 0 6px rgba(0,0,0,.6); opacity: .7; transform: scaleX(.86); transition: opacity .3s ease, transform .5s var(--ease-out, ease-out), box-shadow .3s ease; }
-.hss-pill:focus-within::after { opacity: 1; transform: none; box-shadow: 0 0 6px rgba(0,0,0,.6), 0 0 16px color-mix(in srgb, var(--ice) 55%, transparent); }
-.hss-input, .hss-ph { font-family: var(--font-display); font-weight: 400; font-size: clamp(25px, 2.5vw, 33px); line-height: 1.1; letter-spacing: .01em; text-align: center;
-  text-shadow: 0 0 1px rgba(0,0,0,.95), 0 1px 2px rgba(0,0,0,.9), 0 2px 18px rgba(0,0,0,.7); }
-.hss-input { all: unset; box-sizing: border-box; display: block; width: 100%; height: 100%; padding: 0 var(--pad) 8px; color: #fff; caret-color: var(--ice);
-  font-family: var(--font-display); font-weight: 400; font-size: clamp(25px, 2.5vw, 33px); line-height: 1.1; letter-spacing: .01em; text-align: center;
-  text-shadow: 0 0 1px rgba(0,0,0,.95), 0 1px 2px rgba(0,0,0,.9), 0 2px 18px rgba(0,0,0,.7); }
+/* the glass: only the words and the button. The lens under them is drawn in the 3D picture, and
+   follows this box wherever it is (arcticStage.js reads its place every frame). */
+.hss-pill { position: relative; align-self: stretch; display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 8px 0 26px; border-radius: 999px; }
+.hss-input { all: unset; box-sizing: border-box; flex: 1; min-width: 0; height: 100%; font-size: 1.08rem; font-weight: 500; letter-spacing: 0.005em; color: #fff; caret-color: var(--ice); text-shadow: 0 1px 8px rgba(4, 10, 34, 0.55); }
 /* the grey words: they change, so they are their own piece and not the box's placeholder */
-.hss-ph { position: absolute; left: var(--pad); right: var(--pad); top: calc(50% - 4px); transform: translateY(-50%); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: rgba(255, 255, 255, 0.72); transition: opacity 0.28s ease; }
+.hss-ph { position: absolute; left: 26px; right: 64px; top: 50%; transform: translateY(-50%); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 1.08rem; font-weight: 500; color: rgba(255, 255, 255, 0.78); text-shadow: 0 1px 8px rgba(4, 10, 34, 0.6); transition: opacity 0.28s ease; }
 .hss-ph.is-out, .hss-pill.has-text .hss-ph { opacity: 0; }
 .hss-pill.has-text .hss-ph { transition: none; }
-/* the send key: the island's own keycap, at the end of the line. It wakes when there is something to send. */
-.hss-send { all: unset; box-sizing: border-box; position: absolute; right: 0; top: calc(50% - 4px); transform: translateY(-50%); min-width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
-  opacity: .62; transition: opacity .25s ease; }
-.hss-pill.has-text .hss-send, .hss-send:hover { opacity: 1; }
-.hss-pill.has-text .hss-send .tc-cap { box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 3px 16px color-mix(in srgb, var(--ice) 55%, transparent); }
-.hss-send:active .tc-cap, .hss-send.is-sent .tc-cap { transform: translateY(3px); border-bottom-width: 1px; }
-.hss-send:disabled { opacity: .4; cursor: default; }
+/* the send button: a bead of glass until there is something to send, then it lights */
+.hss-send { all: unset; box-sizing: border-box; flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.7), inset 0 -6px 9px -6px rgba(150, 210, 255, 0.45), 0 2px 8px rgba(4, 10, 34, 0.2);
+  transition: background 0.25s ease, color 0.25s ease, transform 0.18s ease, opacity 0.2s ease, box-shadow 0.25s ease; }
+.hss-send:hover { background: rgba(255, 255, 255, 0.28); }
+.hss-pill.has-text .hss-send { color: #0a2540; background: linear-gradient(180deg, #ffffff, #cfeaff); box-shadow: 0 4px 14px rgba(120, 190, 255, 0.5), inset 0 1px 0 #fff; }
+.hss-send:active { transform: scale(0.94); }
+.hss-send:disabled { opacity: 0.5; cursor: default; }
+.hss-send.is-sent { animation: hss-sent 0.4s var(--ease-out, ease-out); }
+@keyframes hss-sent { 40% { transform: scale(0.88); } }
 .hss-send:focus-visible, .hss-x:focus-visible { outline: 2px solid #fbbf24; outline-offset: 3px; }
 
 /* what you just asked: a quiet line over the label, in quotes */
@@ -94,18 +83,18 @@ body.hs-staged :is(#hud-left, #hud-buttons, #controls-hint, #island-popup, #sub-
 @keyframes hss-dot { 0%, 60%, 100% { transform: none; opacity: 0.4; } 30% { transform: translateY(-3px); opacity: 1; } }
 
 @media (max-width: 640px) {
-  .hss-dock { bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--kb)); gap: 5px; }
-  .hss-pill { height: 54px; --pad: 66px; }
-  .hss-input, .hss-ph { font-size: 23px; }
-  .hss-eb { font-size: 10px; }
+  .hss-dock { bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--kb)); gap: 8px; }
+  .hss-pill { height: 54px; padding-left: 22px; }
+  .hss-ph { left: 22px; }
+  .hss-input, .hss-ph { font-size: 1rem; }
   .hss-text { font-size: 0.95rem; }
 }
 /* short screens (a phone on its side, a small laptop): the note goes so she keeps her room */
 @media (max-height: 460px) {
-  .hss-note, .hss-eb { display: none; }
-  .hss-dock { bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--kb)); gap: 4px; }
-  .hss-pill { height: 48px; }
-  .hss-input, .hss-ph { font-size: 23px; }
+  .hss-note { display: none; }
+  .hss-dock { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--kb)); gap: 6px; }
+  .hss-pill { height: 50px; }
+  .hss-send { width: 40px; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #hs-stage *, #hs-stage::before { animation: none !important; transition-duration: 0.01s !important; transition-delay: 0s !important; }
