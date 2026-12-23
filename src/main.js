@@ -10,7 +10,7 @@ import { buildBoundsTreeOffThread } from './loading/bvhOffThread.js'
 import { Lighting } from './scene/Lighting.js'
 import { Character } from './character/Character.js'
 import { Controls } from './character/Controls.js'
-import { Footing, FLOOR_LAYER, CLIMB_MAX } from './character/Footing.js'
+import { Footing, FLOOR_LAYER } from './character/Footing.js'
 import { TouchControls } from './character/TouchControls.js'
 import { AnimationController } from './character/AnimationController.js'
 import { Camera } from './scene/Camera.js'
@@ -1081,7 +1081,7 @@ function getIslandAncestor(obj) {
 function sampleSurfaceHeight(fromY = Infinity) {
   if (!planetModel) return PLANET_RADIUS
   if (footing.ready) {
-    const f = footing.floorAt(0, 0, fromY) || (Number.isFinite(fromY) ? footing.floorAt(0, 0, Infinity) : null)
+    const f = footing.standAt(0, 0, fromY, fromY - FLOOR_REACH) || (Number.isFinite(fromY) ? footing.floorAt(0, 0, Infinity) : null)
     activeIslandName = f ? (meshToIsland.get(f.object) ?? getIslandAncestor(f.object)) : null
     return f ? f.y : PLANET_RADIUS
   }
@@ -2500,7 +2500,7 @@ function openPoi(poi = activePoi) {
 
 // Popup tap / click callback (works for both mouse and touch)
 ui.onPopupTap    = openIslandPanel
-ui.onSubPopupTap = () => { if (!(_climb && !activePoi && climbUp())) openPoi() }
+ui.onSubPopupTap = openPoi
 
 /**
  * Dev only (scripts/capture-loader-planet.mjs): the loader's stand-in picture. The planet exactly as
@@ -2706,7 +2706,7 @@ document.addEventListener('keydown', e => {
     else { ui.pressPopup(); openIslandPanel() }
   }
   // F opens whatever point of interest you're standing next to
-  if (key === 'f') { ui.pressSubPopup(); if (!(_climb && !activePoi && climbUp())) openPoi() }
+  if (key === 'f') { ui.pressSubPopup(); openPoi() }
   // While a detail panel is open, only Esc / E / X act — ignore the map key
   if (key === 'm' && !ui.isPanelOpen()) mapOverlay.toggle()
 })
@@ -3049,15 +3049,17 @@ let floorY = null             // the ground truly under him last frame (smoothSu
 let _trySize = 1              // dev only (__ew.size): Eric at another size, to judge the world's scale by eye
 
 // ─── Climbing ────────────────────────────────────────────────────────────────
-// A few things are too tall to step onto but are meant to be stood on: the ship is an island. Walk up
-// against one and, if there is a place on top to set him down, a prompt offers the climb (F, or a tap).
-// The climb is his own jump, only higher: straight up past the edge, then across to that place.
+// A few things are too tall to step onto but are meant to be stood on: the ship is an island. Keep
+// walking into one for a moment and, if there is a place on top to set him down, up he goes by himself:
+// no key, no prompt. The climb is a jump, only higher: straight up past the edge, then across to that place.
 const CLIMB_CLEAR = 0.35      // how far over the top the jump carries him
-let _climb = null             // { label, land, q, poi }: what he is up against, where he would land, and where the planet was then
+const CLIMB_PUSH  = 0.18      // seconds of walking into it before he goes up (brushing past it is not a climb)
+let _climbPush = 0            // how long he has been walking into something he can climb
 let _hop = null               // the climb under way: { x, z, left, speed, rise, base }
-function climbUp() {
-  if (!_climb || _hop || !isGrounded || !modelLoaded || floorY === null || isInputLocked()) return false
-  const { x, z, dist, rise } = _climb.land
+let _climbRest = 0            // once up he stands a moment: forward is not read until it is let go, or this runs out
+function climbUp(land) {
+  if (!land || _hop || !isGrounded || !modelLoaded || floorY === null || isInputLocked()) return false
+  const { x, z, dist, rise } = land
   heading = Math.atan2(x, -z)                            // face where he is going
   walkVel = 0
   animCtrl.triggerJump()
@@ -3068,7 +3070,6 @@ function climbUp() {
   // he is above the top for about this long; the crossing is fitted into most of it
   const over = (Math.sqrt(2 * GRAVITY * CLIMB_CLEAR) / GRAVITY) * 2
   _hop = { x, z, left: dist, speed: dist / (over * 0.75), rise, base: floorY }
-  _climb = null
   return true
 }
 
@@ -3195,9 +3196,12 @@ function animate() {
   const tRgt = tJX >  0.15
   // Movement is allowed in the air — keeps forward momentum through the jump
   // mid climb he does not steer: the hop takes him where it was going
-  if (_hop && isGrounded) _hop = null
+  if (_hop && isGrounded) { _hop = null; _climbRest = 0.7 }
   const climbing = !!_hop
-  const fwd    = !climbing && (keys.has('w') || keys.has('arrowup')    || tFwd)
+  const wantFwd = keys.has('w') || keys.has('arrowup') || tFwd
+  // he does not walk straight on across the deck and off the far side because the key was still down
+  if (_climbRest > 0) _climbRest = wantFwd ? _climbRest - dt : 0
+  const fwd    = !climbing && _climbRest <= 0 && wantFwd
   const bwd    = !climbing && (keys.has('s') || keys.has('arrowdown')  || tBwd)
   const lft    = !climbing && (keys.has('a') || keys.has('arrowleft')  || tLft)
   const rgt    = !climbing && (keys.has('d') || keys.has('arrowright') || tRgt)
@@ -3249,13 +3253,16 @@ function animate() {
       // The step is checked first: a wall stops it or turns it along the wall, an edge too tall stops it.
       const feet = floorY + jumpOffset, turn = walkVel * dt, way = Math.sign(turn)
       const step = footing.plan(Math.sin(heading) * way, -Math.cos(heading) * way, Math.abs(turn) * feet, feet, !isGrounded)
-      // up against something he can climb: remember which way it is, and where he stood
-      const up = isGrounded && footing.touched
-      if (up && !(_climb && planetGroup.quaternion.angleTo(_climb.q) < 0.008)) {       // not worked out again for the same spot
-        const land = footing.landing(-up.nx, -up.nz, floorY, up.label)
-        _climb = land ? { label: up.label, land: { ...land }, q: planetGroup.quaternion.clone(), poi: _climb?.label === up.label ? _climb.poi : null } : null
+      // walking on into something he can climb: after a moment, up he goes
+      const up = isGrounded && way > 0 && footing.touched
+      if (!up) _climbPush = 0
+      else if ((_climbPush += dt) > CLIMB_PUSH) {
+        _climbPush = 0
+        climbUp(footing.landing(-up.nx, -up.nz, floorY, up.label))
       }
-      if (step) {
+      if (_hop) {
+        // on his way up
+      } else if (step) {
         _walkAxis.set(-step.z, 0, step.x)
         _walkQ.setFromAxisAngle(_walkAxis, step.dist / feet)
         planetGroup.quaternion.premultiply(_walkQ)
@@ -3487,12 +3494,7 @@ function animate() {
       }
     }
 
-    // the climb prompt goes once he has walked away from what he was up against
-    if (_climb && (planetGroup.quaternion.angleTo(_climb.q) > 0.06 || !isGrounded)) _climb = null
-    const wantSub = (activePoi && islandUIState === 'near' && !isInputLocked())
-      ? activePoi
-      : (_climb && !isInputLocked()) ? (_climb.poi ||= { title: _climb.label, sub: '', color: '#e9c46a', climb: true })
-      : null
+    const wantSub = (activePoi && islandUIState === 'near' && !isInputLocked()) ? activePoi : null
     if (wantSub !== _subPromptPoi) {
       _subPromptPoi = wantSub
       if (wantSub) {

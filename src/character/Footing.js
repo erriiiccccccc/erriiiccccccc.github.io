@@ -1,12 +1,14 @@
 // What Eric can walk on, what he steps over, and what stops him.
 //
 // Everything in the world file is one of three kinds, read from its name (assets/README.md):
-//   ground    the islands, the ship, the dock, the sea, the low beds of stones. He walks on it. A gentle slope
-//             is a slope, a low edge is a step, a steep face is a wall, and a drop is a drop: he
-//             can walk off it but not back up it. What he can jump onto, he can stand on.
-//   solid     every other prop: trees, boulders, the igloo, the animals, the boats. A wall, whatever its
+//   ground    the islands, the ship, the dock, the sea. He walks on it. A gentle slope is a slope, a
+//             low edge is a step, a steep face is a wall, and a drop is a drop: he can walk off it
+//             but not back up it. What he can jump onto, he can stand on. A narrow gap in it (between
+//             two planks of the dock) is closed: he walks over it.
+//   solid     every other prop: trees, boulders, the igloo, the bear, the boats. A wall, whatever its
 //             shape, and never something to stand on.
-//   through   light things not worth being stopped by: tumbleweeds, the fishing rod.
+//   through   small things lying about that are not worth being stopped by: the tumbleweeds, the skull,
+//             the stones and small rocks on Desert, the foxes, the snowman and the fishing spot on Arctic.
 // A prop added to the world later is solid until KINDS says otherwise, so nothing turns into a
 // ramp by accident.
 //
@@ -22,11 +24,13 @@ export const GROUND = 'ground', SOLID = 'solid', THROUGH = 'through'
 // By full name first, then by the item's name with any "_3" taken off. Anything not here is solid.
 const KINDS = {
   'pirate:ship': GROUND, 'planet:sea': GROUND, 'planet:core': GROUND,
-  island: GROUND, dock: GROUND, rock_group: GROUND,
-  tumbleweed: THROUGH, fishing_rod: THROUGH,
+  island: GROUND, dock: GROUND,
+  tumbleweed: THROUGH, skull: THROUGH, rock_group: THROUGH,
+  'desert:big_rock_4': THROUGH, 'desert:big_rock_5': THROUGH, 'desert:big_rock_6': THROUGH,   // the three small ones
+  fox: THROUGH, snowman: THROUGH, chair: THROUGH, fishing_bucket: THROUGH, fishing_rod: THROUGH,
 }
-// What is too tall to step onto but can be climbed, and what the prompt says when he walks up against it.
-const CLIMB = { 'pirate:ship': 'Climb aboard' }
+// What is too tall to step onto but is meant to be stood on. Walk into one and he climbs it (main.js).
+const CLIMB = { 'pirate:ship': 'ship' }
 export const CLIMB_MAX = 1.7         // the tallest climb (the ship's deck is about 1.1 above the water)
 
 export function kindOf(name) {
@@ -41,6 +45,10 @@ const STEP = 0.25                    // the tallest edge he walks up without a j
 const MAX_SLOPE = 50                 // degrees: ground steeper than this is a wall (the islands' banks are about 33)
 const RADIUS = 0.3                   // how close his middle gets to a wall
 const REACH = 1.0                    // the ground is looked for from this far above his feet, so a sail or an arch overhead is not ground
+const GAP = [0.09, 0.2]              // a gap in the ground is closed when there is level ground this near on both sides of it
+                                     // (two tries a side: the dock's planks are 0.15 wide, and one try can land in the next gap)
+const GAP_DROP = 0.1                 // and only a fall of more than this counts as a gap
+const GAP_WAYS = [[1, 0], [0, 1], [0.7071, 0.7071], [0.7071, -0.7071]]
 const HEIGHTS = [0.12, 0.32, 0.9, 1.6] // where on his body a wall is felt for; the lowest only feels solid things, so a step is still a step
 const FAN = [0, -0.52, 0.52, -1.05, 1.05]   // and in which directions, either side of the way he is going
 const COS_SLOPE = Math.cos(MAX_SLOPE * Math.PI / 180), TAN_SLOPE = Math.tan(MAX_SLOPE * Math.PI / 180)
@@ -56,9 +64,9 @@ export class Footing {
     this.floors = []                 // meshes he can stand on
     this.walls = []                  // meshes that can stop him (ground included: its steep faces)
     this.kind = new Map()            // mesh -> kind
-    this.climb = new Map()           // mesh -> the prompt, for things he can climb onto
+    this.climb = new Map()           // mesh -> which climbable thing it is part of
     this.touched = null              // { label, nx, nz }: the climbable thing the last step ran into, if any
-    this._climbs = new Map()         // the prompt -> that thing's meshes
+    this._climbs = new Map()         // that thing -> its meshes
     this._land = { x: 0, z: 0, dist: 0, rise: 0 }
     this._wallMesh = null
     this.blocks = []                 // the game's own props
@@ -141,6 +149,38 @@ export class Footing {
   }
 
   /**
+   * The ground he stands on at a point: floorAt, with narrow gaps closed. Where the ground found is a
+   * fall from `feet`, and there is level ground at one height on both sides of the point, he is on that.
+   * @param {number} feet  how high his feet are now
+   */
+  standAt(x, z, fromY, feet) {
+    const f = this.floorAt(x, z, fromY)
+    const y0 = f ? f.y : -Infinity
+    if (!Number.isFinite(feet) || y0 > feet - GAP_DROP) return f
+    const steep0 = f ? f.steep : false, object0 = f ? f.object : null
+    for (const [ax, az] of GAP_WAYS) {
+      const ya = this._side(x, z, ax, az, fromY, y0)
+      if (ya === null) continue
+      const yb = this._side(x, z, -ax, -az, fromY, y0)
+      if (yb === null || Math.abs(yb - ya) > 0.12) continue
+      this._floor.y = (ya + yb) / 2                         // _floor is now the ground on the second side
+      return this._floor
+    }
+    if (!f) return null
+    f.y = y0; f.steep = steep0; f.object = object0       // floorAt keeps one answer: put the first back
+    return f
+  }
+
+  /** Ground to stand on a little way off to one side, higher than `y0`: its height, or null. */
+  _side(x, z, ax, az, fromY, y0) {
+    for (const g of GAP) {
+      const a = this.floorAt(x + ax * g, z + az * g, fromY)
+      if (a && !a.steep && a.y >= y0 + GAP_DROP) return a.y
+    }
+    return null
+  }
+
+  /**
    * He wants to go `dist` along (dx, dz), a unit direction on the flat. Where can he actually go?
    * @param {number} feet      how high his feet are now
    * @param {boolean} inAir    mid jump
@@ -164,7 +204,7 @@ export class Footing {
       out.x = dx; out.z = dz; out.dist = dist; out.slid = true
     }
     // and the ground where that step ends
-    const f = this.floorAt(dx * dist, dz * dist, feet + REACH)
+    const f = this.standAt(dx * dist, dz * dist, feet + REACH, feet)
     if (f) {
       const rise = f.y - feet
       if (rise > STEP + dist * TAN_SLOPE) return null      // an edge too tall to step up
