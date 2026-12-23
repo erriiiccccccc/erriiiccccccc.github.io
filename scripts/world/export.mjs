@@ -4,6 +4,7 @@
  *   assets/source/world.blend  --(export.py: checks names)-->  assets/source/world.glb
  *   then `npm run optimize:world -- small` writes public/world.glb
  *   then `npm run world:map` redraws the Island Map's flat map of the planet
+ *   then `npm run capture:loader` retakes the loading screen's picture of the planet, so it never shows the old one
  *
  * Blender is found on PATH, or in its usual Windows / macOS folder, or at BLENDER=<path>.
  */
@@ -42,3 +43,5 @@ if (run.status !== 0 || !lines.some(l => l.startsWith('WORLD OK'))) {
 execFileSync(process.execPath, [join(root, 'scripts', 'optimize-world.mjs'), process.argv[2] || 'small'], { stdio: 'inherit', cwd: root })
 // the Island Map's picture of the planet is drawn from the same file
 execFileSync(process.execPath, [join(root, 'scripts', 'world', 'map.mjs')], { stdio: 'inherit', cwd: root })
+// and so is the picture of the planet that the loading screen flies toward
+execFileSync(process.execPath, [join(root, 'scripts', 'capture-loader-planet.mjs')], { stdio: 'inherit', cwd: root })

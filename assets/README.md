@@ -19,14 +19,9 @@ Save the .blend, then:
 npm run world
 ```
 
-That exports the world, checks every name (it stops and tells you if something has no place), and compresses it into `public/world.glb`. The compression takes about 12 minutes, nearly all of it the pictures on the props. It then redraws the Island Map's flat map of the planet, so an island you moved shows where it now is.
+That exports the world, checks every name (it stops and tells you if something has no place), and compresses it into `public/world.glb`. The compression takes about 12 minutes, nearly all of it the pictures on the props. It then redraws the Island Map's flat map of the planet, so an island you moved shows where it now is. Last, because the loading screen flies toward a photo of the planet, it retakes that photo (`public/loader-planet.webp`).
 
-Then, because the loading screen shows a photo of the planet:
-
-```bash
-npm run dev                # in one terminal
-npm run capture:loader     # in another
-```
+The photo also goes stale when the game's own props change (the Jukebox, the Doodle Wall, anyone's size). `npm test` takes a fresh one and fails if the saved one no longer matches. To retake it by hand: `npm run capture:loader` (it starts its own dev server).
 
 ## How the world is laid out
 
@@ -96,4 +91,4 @@ The compressor moves each object's origin to the middle of its mesh, so the game
 - The Doodle Wall or Hui Sin is missing: `meadow:telescope` or `arctic:igloo` was renamed or deleted.
 - A prop stays bright on a sleeping island: its name has the wrong place.
 - Pink or missing pictures: `public/basis/` is missing.
-- The loading screen shows the old planet, then jumps: run `npm run capture:loader`.
+- The loading screen shows the old planet, then jumps: the photo is stale. `npm run test:loader` says so; `npm run capture:loader` retakes it.
