@@ -18,6 +18,7 @@
 // Eric stands still at the top of the world and the planet turns under him, so everything here is
 // measured where he is: up is +Y, he is at x = z = 0, and the ground nearby is as good as flat.
 import * as THREE from 'three'
+import { SIZE } from './size.js'
 
 export const GROUND = 'ground', SOLID = 'solid', THROUGH = 'through'
 
@@ -39,17 +40,17 @@ export function kindOf(name) {
   return KINDS[item] || SOLID
 }
 
-// In the world's units. Eric is 2.2 tall and the world is a toy beside him: a fox is 0.35 high, the
-// igloo 1.3, a tree 2.15, and an island rises about 1.5 out of the sea over all its plates.
-const STEP = 0.25                    // the tallest edge he walks up without a jump (his jump clears about 0.55)
+// In the world's units. Eric is 2.2 x SIZE tall and the world is small beside him: a fox is 0.45 high,
+// the igloo 1.3, a tree 2.15, and an island rises about 1.5 out of the sea over all its plates.
+const STEP = 0.25                    // the tallest edge he walks up without a jump (his jump clears about 0.45); the world's edges do not shrink with him
 const MAX_SLOPE = 50                 // degrees: ground steeper than this is a wall (the islands' banks are about 33)
-const RADIUS = 0.3                   // how close his middle gets to a wall
-const REACH = 1.0                    // the ground is looked for from this far above his feet, so a sail or an arch overhead is not ground
+const RADIUS = 0.3 * SIZE            // how close his middle gets to a wall
+const REACH = 1.0 * SIZE             // the ground is looked for from this far above his feet, so a sail or an arch overhead is not ground
 const GAP = [0.09, 0.2]              // a gap in the ground is closed when there is level ground this near on both sides of it
                                      // (two tries a side: the dock's planks are 0.15 wide, and one try can land in the next gap)
 const GAP_DROP = 0.1                 // and only a fall of more than this counts as a gap
 const GAP_WAYS = [[1, 0], [0, 1], [0.7071, 0.7071], [0.7071, -0.7071]]
-const HEIGHTS = [0.12, 0.32, 0.9, 1.6] // where on his body a wall is felt for; the lowest only feels solid things, so a step is still a step
+const HEIGHTS = [0.12, 0.32, 0.9 * SIZE, 1.6 * SIZE] // where on his body a wall is felt for; the lowest only feels solid things, so a step is still a step
 const FAN = [0, -0.52, 0.52, -1.05, 1.05]   // and in which directions, either side of the way he is going
 const COS_SLOPE = Math.cos(MAX_SLOPE * Math.PI / 180), TAN_SLOPE = Math.tan(MAX_SLOPE * Math.PI / 180)
 
@@ -69,6 +70,7 @@ export class Footing {
     this._climbs = new Map()         // that thing -> its meshes
     this._land = { x: 0, z: 0, dist: 0, rise: 0 }
     this._wallMesh = null
+    this._k = 1
     this.blocks = []                 // the game's own props
     this.ready = false
     this._ray = new THREE.Raycaster()
@@ -117,7 +119,7 @@ export class Footing {
    * @param {() => THREE.Object3D | null | undefined} get   the prop, once it exists; its origin is its foot, +Y up
    * @param {{ r?: number, w?: number, d?: number, x?: number, z?: number, when?: () => boolean }} shape
    *   a circle of radius `r`, or a box `w` wide (its X) and `d` deep (its Z), moved by `x`, `z` in its own
-   *   space; all in the world's units. `when` says whether it counts right now.
+   *   space, so it grows and shrinks with the prop. `when` says whether it counts right now.
    */
   block(get, shape) {
     this.blocks.push({ get, r: shape.r || 0, hw: (shape.w || 0) / 2, hd: (shape.d || 0) / 2, x: shape.x || 0, z: shape.z || 0, when: shape.when || null })
@@ -231,7 +233,7 @@ export class Footing {
         if (rise < 0.2) continue
         const b = this.floorAt(x * (d + 0.3), z * (d + 0.3), from, on)
         if (!b || b.steep || Math.abs(b.y - top) > 0.15) continue          // an edge or a rail, not a place to stand
-        const head = this.floorAt(x * (d + 0.15), z * (d + 0.15), top + 2.3, on)
+        const head = this.floorAt(x * (d + 0.15), z * (d + 0.15), top + 2.3 * SIZE, on)
         if (!head || head.y > top + 0.2) continue                         // a mast, a sail or a cabin is in the way
         const L = this._land
         L.x = x; L.z = z; L.dist = d + 0.15; L.rise = rise
@@ -297,6 +299,7 @@ export class Footing {
       o.matrixWorld.extractBasis(_ax, _ay, _az)
       _bp.setFromMatrixPosition(o.matrixWorld)
       if (Math.abs(_bp.y - feet) > 4) continue             // not on this part of the planet
+      this._k = _ax.length()                               // the prop's own size
       _ax.y = 0; _az.y = 0
       if (_ax.lengthSq() < 1e-8 || _az.lengthSq() < 1e-8) continue
       _ax.normalize(); _az.normalize()
@@ -311,13 +314,14 @@ export class Footing {
 
   /** How far a point (from the prop's middle, on the flat) is outside the prop's shape, his own width counted. Negative: inside. */
   _gap(b, px, pz, wantNormal = false) {
-    let lx = px * _ax.x + pz * _ax.z - b.x, lz = px * _az.x + pz * _az.z - b.z
+    const k = this._k
+    let lx = px * _ax.x + pz * _ax.z - b.x * k, lz = px * _az.x + pz * _az.z - b.z * k
     let gx, gz, gap
     if (b.r) {
       const len = Math.hypot(lx, lz) || 1e-6
-      gap = len - b.r; gx = lx / len; gz = lz / len
+      gap = len - b.r * k; gx = lx / len; gz = lz / len
     } else {
-      const qx = Math.abs(lx) - b.hw, qz = Math.abs(lz) - b.hd
+      const qx = Math.abs(lx) - b.hw * k, qz = Math.abs(lz) - b.hd * k
       if (qx > 0 && qz > 0) { gap = Math.hypot(qx, qz); gx = Math.sign(lx) * qx / gap; gz = Math.sign(lz) * qz / gap }
       else if (qx > qz) { gap = qx; gx = Math.sign(lx) || 1; gz = 0 }
       else { gap = qz; gx = 0; gz = Math.sign(lz) || 1 }

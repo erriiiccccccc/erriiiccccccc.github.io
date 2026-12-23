@@ -11,6 +11,7 @@ import { Lighting } from './scene/Lighting.js'
 import { Character } from './character/Character.js'
 import { Controls } from './character/Controls.js'
 import { Footing, FLOOR_LAYER } from './character/Footing.js'
+import { SIZE } from './character/size.js'
 import { TouchControls } from './character/TouchControls.js'
 import { AnimationController } from './character/AnimationController.js'
 import { Camera } from './scene/Camera.js'
@@ -910,8 +911,9 @@ perfMark('world_download_start')
           spot = surfaceAt(MEADOW_ISLAND, behind, skip) || spot
         }
         if (spot) {
-          doodleBoard = new DoodleBoard(BOARD_ZONE)
+          doodleBoard = new DoodleBoard(BOARD_ZONE / SIZE)
           doodleBoard.setDrawings(BOARD_DRAWINGS)
+          doodleBoard.group.scale.setScalar(SIZE)
           doodleBoard.group.position.copy(spot.position)
           doodleBoard.group.quaternion.copy(faceTowards(spot, spot.position.clone().addScaledVector(toCam, 10)))
           planetGroup.add(doodleBoard.group)
@@ -950,7 +952,8 @@ perfMark('world_download_start')
       const spot = (scopeAt && ringSpot(MEADOW_ISLAND, scopeAt, JUKEBOX_ZONE, doodleBoard?.group, BOARD_ZONE))
         || dropOntoIsland(MEADOW_ISLAND, scopeAt, [0.36, 0.28, 0.2, 0])
       if (spot) {
-        jukeboxProp = new Gramophone(JUKEBOX_ZONE, JUKEBOX_SIZE)
+        jukeboxProp = new Gramophone(JUKEBOX_ZONE / SIZE, JUKEBOX_SIZE)
+        jukeboxProp.group.scale.setScalar(SIZE)
         jukeboxProp.group.position.copy(spot.position)
         jukeboxProp.group.quaternion.setFromUnitVectors(WORLD_UP, spot.normal)
         planetGroup.add(jukeboxProp.group)
@@ -1162,9 +1165,11 @@ let activePoi     = null   // the one you're closest to right now, or null
 let _subPromptPoi = null   // whose prompt is currently on screen
 /** @type {import('./scene/Gramophone.js').Gramophone | null} */
 let jukeboxProp   = null
-const JUKEBOX_ZONE = 2.2      // radius of the gramophone's music circle
-const JUKEBOX_SIZE = 1.3      // the gramophone itself, a size up from the other props
-const BOARD_ZONE   = 1.5      // radius of the whiteboard's circle (smaller than the jukebox's)
+// The props the game builds are made at Eric's old size and then set to SIZE as a whole (group.scale),
+// so each is built with its numbers as they were and its circle comes out at the radius here.
+const JUKEBOX_ZONE = 2.2 * SIZE   // radius of the gramophone's music circle
+const JUKEBOX_SIZE = 1.3          // the gramophone itself, a size up from the other props
+const BOARD_ZONE   = 1.5 * SIZE   // radius of the whiteboard's circle (smaller than the jukebox's)
 const worldJukebox = new WorldJukebox()
 let doodleBoard   = null   // the Doodle Wall's whiteboard on Meadow
 let _prevActiveIslandForLerp = null
@@ -1217,7 +1222,7 @@ const ARCTIC_ISLAND = 'arctic_island'
 const LUCKY_KEY = 'ew-lucky-v1'
 let lucky = null, luckyPoi = null, luckySpots = [], luckySpot = 0
 let luckyRing = null, _luckyRingSet = false, _luckyInRing = false   // his dotted circle on the snow, like the Jukebox's
-const LUCKY_RING = 1.5, LUCKY_BESIDE = 1.7
+const LUCKY_RING = 1.5 * SIZE, LUCKY_BESIDE = 1.7 * SIZE
 let luckyFriend = false
 try { luckyFriend = !!JSON.parse(localStorage.getItem(LUCKY_KEY) || '{}').friend } catch { /* no storage: he just waits again */ }
 const saveLucky = () => { try { localStorage.setItem(LUCKY_KEY, JSON.stringify({ friend: luckyFriend })) } catch { /* fine */ } }
@@ -1387,6 +1392,7 @@ function setupHuiSin() {
     return
   }
   huiSin = new HuiSin()
+  huiSin.group.scale.setScalar(SIZE)
   huiSin.group.position.copy(spot.position)
   huiSin.group.quaternion.copy(spot.quaternion)
   planetGroup.add(huiSin.group)
@@ -1407,13 +1413,14 @@ function setupHuiSin() {
 // It stands where the camera that talks to her sees it beside her (that camera is STAGE_SIDE round
 // from straight out), a step nearer that camera than she is so its legs clear the igloo, and faces it.
 let photoPost = null
-const POST_RIGHT = 1.08, POST_BACK = -0.3          // from her, as that camera sees it
+const POST_RIGHT = 1.08 * SIZE, POST_BACK = -0.3 * SIZE          // from her, as that camera sees it
 function setupPhotoPost(hs) {
   const a = STAGE_SIDE
   const off = new THREE.Vector3(Math.cos(a) * POST_RIGHT - Math.sin(a) * POST_BACK, 0, -Math.sin(a) * POST_RIGHT - Math.cos(a) * POST_BACK)
   const at = off.applyQuaternion(hs.quaternion).add(hs.position)
   const ground = surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(at.clone()), hs.skip)
   photoPost = new PhotoPost(PHOTO.print)
+  photoPost.group.scale.setScalar(SIZE)
   photoPost.group.position.copy(ground?.position ?? at)
   photoPost.group.quaternion.copy(hs.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a - 0.16))
   planetGroup.add(photoPost.group)
@@ -1424,7 +1431,7 @@ function setupLucky() {
   if (!luckyFriend) {
     // he waits beside Hui Sin, on her right; failing that, on any open snow
     const hs = huiSinSpot()
-    const side = hs && new THREE.Vector3(-LUCKY_BESIDE, 0, 0.35).applyQuaternion(hs.quaternion).add(hs.position)
+    const side = hs && new THREE.Vector3(-LUCKY_BESIDE, 0, 0.35 * SIZE).applyQuaternion(hs.quaternion).add(hs.position)
     const beside = side && surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(side))
     luckySpots = beside ? [beside] : groundSpots(ARCTIC_ISLAND, 6)
     if (!luckySpots.length) {
@@ -1472,7 +1479,7 @@ function placeLucky(i) {
   planetGroup.attach(lucky.group)
   lucky.group.position.copy(spot.position)
   lucky.group.quaternion.setFromUnitVectors(WORLD_UP, spot.normal)
-  lucky.group.scale.setScalar(1)
+  lucky.group.scale.setScalar(SIZE)
   if (parent && parent !== planetGroup) parent.attach(lucky.group)
 }
 
@@ -1492,7 +1499,7 @@ function befriendLucky() {
   // out of the planet, into the scene, without moving: he trots over to Eric's side from where he was
   lucky.group.getWorldPosition(_luckyV)
   scene.add(lucky.group)
-  lucky.group.scale.setScalar(1)
+  lucky.group.scale.setScalar(SIZE)
   lucky.group.quaternion.identity()
   lucky.group.position.copy(_luckyV)
   lucky.setFriend()
@@ -1517,7 +1524,7 @@ let _luckyPlaced = false          // his first frame in the world: straight to E
 const _luckyRay = new THREE.Raycaster()
 _luckyRay.far = PLANET_RADIUS * 2
 const _luckyFrom = new THREE.Vector3()
-const LUCKY_RIGHT = 1.15, LUCKY_BACK = 0.6, LUCKY_TUCK = 0.95
+const LUCKY_RIGHT = 1.15 * SIZE, LUCKY_BACK = 0.6 * SIZE, LUCKY_TUCK = 0.95 * SIZE
 
 /** The ground under (x, z) beside him, and whether Lucky can stand there (no rock on it, no ledge). */
 function luckyGround(x, z) {
@@ -1599,7 +1606,7 @@ function tickLuckyFriend(dt, moving) {
   }
   _luckyY = _luckyY == null || isTeleporting ? groundY : _luckyY + (groundY - _luckyY) * (1 - Math.exp(-dt * 14))
   lucky.group.position.y = _luckyY
-  lucky.group.scale.setScalar(modelGroup.scale.x)
+  lucky.group.scale.setScalar(modelGroup.scale.x * SIZE)
   lucky.setFade(charFade)
   lucky.group.visible = modelGroup.visible && charFade > 0.02
   lucky.update(dt, { moving: moving && isGrounded && !_luckyWatching, fast: controls.keys.has('shift'), calm: reducedMotion })
@@ -1743,10 +1750,10 @@ function boardShot() {
   face.updateWorldMatrix(true, false)
   face.matrixWorld.extractBasis(_bx, _shotU, _bz)
   _bx.normalize(); _shotU.normalize(); _bz.normalize()
-  _bc.setFromMatrixPosition(face.matrixWorld).addScaledVector(_shotU, BOARD_BOX.cy)
+  _bc.setFromMatrixPosition(face.matrixWorld).addScaledVector(_shotU, BOARD_BOX.cy * SIZE)
   const f = closeUp.frameFor('board'), aspect = camSystem.camera.aspect
   const t = Math.tan(THREE.MathUtils.degToRad(BOARD_FOV / 2)), fill = 0.94
-  const d = Math.max(BOARD_BOX.w / (2 * t * aspect * f.w * fill), BOARD_BOX.h / (2 * t * f.h * fill))
+  const d = Math.max(BOARD_BOX.w * SIZE / (2 * t * aspect * f.w * fill), BOARD_BOX.h * SIZE / (2 * t * f.h * fill))
   const vh = 2 * d * t, vw = vh * aspect
   _shotL.copy(_bc).addScaledVector(_bx, -(f.cx - 0.5) * vw).addScaledVector(_shotU, (f.cy - 0.5) * vh)
   _shotP.copy(_shotL).addScaledVector(_bz, d)
@@ -1963,9 +1970,9 @@ const gltfCharLoader = new GLTFLoader()
 gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
   const root = gltf.scene
 
-  // Scale to 2.2 units tall, feet at y=0
+  // 2.2 units tall at full size, feet at y=0
   const box = new THREE.Box3().setFromObject(root)
-  root.scale.setScalar(2.2 / box.getSize(new THREE.Vector3()).y)
+  root.scale.setScalar(2.2 * SIZE / box.getSize(new THREE.Vector3()).y)
   const box2 = new THREE.Box3().setFromObject(root)
   root.position.y = -box2.min.y
 
@@ -2053,7 +2060,7 @@ gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
 const controls = new Controls()
 
 // ─── Jump key ────────────────────────────────────────────────────────────────
-const JUMP_VEL = 5.0
+const JUMP_VEL = 4.5   // clears about 0.45: his jump shrank a little with him
 const GRAVITY  = 22
 let jumpOffset   = 0
 let jumpVelocity = 0
@@ -2068,7 +2075,7 @@ let presentationJumpOffset = 0
 // to face the camera WHILE flying up (one fluid motion instead of fly-then-spin).
 // The per-frame rotation lock below is suppressed while this is true.
 let presentationTurning    = false
-let _savedCamDist          = 16
+let _savedCamDist          = 14.5
 // Drives the About sun/lights independently of presentationMode so they can
 // rise with the character on the way up, and fade out the instant the exit
 // pan-out begins (before presentationMode is released ~350 ms later).
@@ -2236,7 +2243,7 @@ function openIslandPanel() {
       _distRestoreTo = null
     }
     _savedCamDist = camSystem._distTarget
-    camSystem._distTarget = 2.5  // closer = character bigger on screen
+    camSystem._distTarget = 2.5 * SIZE  // closer = character bigger on screen
 
     // 3. ~360 ms later (near apex of the jump): freeze character floating in
     //    mid-air. The turn (started on E press) is already settling, so we just
@@ -2349,13 +2356,13 @@ function aboutTrackingTick() {
 /** Where his head is on screen: his speech bubble sits beside it. */
 const _aboutHeadV = new THREE.Vector3()
 function tickAboutAnchor() {
-  if (_aboutBones.head) { _aboutBones.head.getWorldPosition(_aboutHeadV); _aboutHeadV.y += 0.14 }
-  else { modelGroup.getWorldPosition(_aboutHeadV); _aboutHeadV.y += 1.9 }
+  if (_aboutBones.head) { _aboutBones.head.getWorldPosition(_aboutHeadV); _aboutHeadV.y += 0.14 * SIZE }
+  else { modelGroup.getWorldPosition(_aboutHeadV); _aboutHeadV.y += 1.9 * SIZE }
   const up = _aboutHeadV.y
   _aboutHeadV.project(camSystem.camera)
   const x = (_aboutHeadV.x * 0.5 + 0.5) * window.innerWidth, y = (-_aboutHeadV.y * 0.5 + 0.5) * window.innerHeight
   // the top of his hair, the same way (the bubble sits above it on phones)
-  _aboutHeadV.unproject(camSystem.camera); _aboutHeadV.y = up + 0.5; _aboutHeadV.project(camSystem.camera)
+  _aboutHeadV.unproject(camSystem.camera); _aboutHeadV.y = up + 0.5 * SIZE; _aboutHeadV.project(camSystem.camera)
   aboutOverlay.setAnchor(x, y, (-_aboutHeadV.y * 0.5 + 0.5) * window.innerHeight)
 }
 /** The quest log and the music card, as things stand right now. */
@@ -2625,7 +2632,7 @@ if (import.meta.env.DEV) {
       if (!spot || !huiSin) return false
       const parent = huiSin.group.parent
       planetGroup.attach(huiSin.group)
-      huiSin.group.position.copy(spot.position); huiSin.group.quaternion.copy(spot.quaternion); huiSin.group.scale.setScalar(1)
+      huiSin.group.position.copy(spot.position); huiSin.group.quaternion.copy(spot.quaternion); huiSin.group.scale.setScalar(SIZE)
       parent.attach(huiSin.group)
       return true
     },
@@ -3027,7 +3034,7 @@ function startScene() {
 const clock   = new THREE.Clock()
 let   time    = 0
 let   idleTimer = 0
-const WALK_SPEED = 0.7
+const WALK_SPEED = 0.7 * SIZE   // radians of planet a second: his stride shrank with him
 const TURN_SPEED = 2.4
 const SPRINT_MULT = 1.8
 const DAMP = 5.0
@@ -3043,7 +3050,7 @@ const MAX_STEP        = 1.5   // (the old world file only) the tallest thing wal
 const CLIMB_SPEED     = 5.0   // units/sec when stepping up
 const STEP_DOWN_SPEED = 9.0   // units/sec when stepping down
 const SINK_MAX        = 0.06  // going up a slope his feet never lag further than this under the ground
-const FLOOR_REACH     = 1.0   // the ground is looked for from this far above his feet
+const FLOOR_REACH     = 1.0 * SIZE   // the ground is looked for from this far above his feet
 let smoothSurfY = PLANET_RADIUS
 let floorY = null             // the ground truly under him last frame (smoothSurfY eases toward it)
 let _trySize = 1              // dev only (__ew.size): Eric at another size, to judge the world's scale by eye
@@ -3598,7 +3605,7 @@ function animate() {
       m.emissiveIntensity += (emiTarget - m.emissiveIntensity) * lerpF
     }
     // Raise the camera framing so his head isn't cut off (taller-than-default model)
-    camSystem._pivotYExtra += ((onLights ? 0.7 : 0) - camSystem._pivotYExtra) * lerpF
+    camSystem._pivotYExtra += ((onLights ? 0.7 * SIZE : 0) - camSystem._pivotYExtra) * lerpF
   }
 
   if (aboutLightsOn) {
@@ -3612,7 +3619,7 @@ function animate() {
     _camRight.crossVectors(_camDir, WORLD_UP).normalize()
 
     // Aim point: his chest. Both suns point here.
-    _presSunPos.set(modelGroup.position.x, modelGroup.position.y + 1.4, modelGroup.position.z)
+    _presSunPos.set(modelGroup.position.x, modelGroup.position.y + 1.4 * SIZE, modelGroup.position.z)
 
     const FWD = 8, UP = 8, SIDE = 5.5   // front-top angle + how far the pair straddle
     const SUN_PWR = 0.7                 // minimal — just a hint of form; the self-glow does the work
@@ -3688,7 +3695,7 @@ function animate() {
     modelGroup.position.set(0, charWorldY + teleportLift, 0)
     modelGroup.scale.setScalar(teleportScale * _trySize)
     character.group.position.set(0, charWorldY + teleportLift, 0)
-    character.group.scale.setScalar(teleportScale)
+    character.group.scale.setScalar(teleportScale * SIZE)
     // During the E-press rise GSAP owns the yaw (turn-to-face-camera), so don't
     // fight it. Position/scale still update so he flies up normally.
     if (!presentationTurning) {

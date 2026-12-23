@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SIZE } from '../character/size.js'
 
 // ─── Spherical orbit camera (Genshin / Fortnite style) ───────────────────────
 //
@@ -8,7 +9,7 @@ import * as THREE from 'three'
 // Camera always looks at the pivot → character is always centred on screen.
 //
 // Tweak these three numbers:
-const DIST        = 16     // orbit radius (world units from character)
+const DIST        = 14.5   // orbit radius (world units from character)
 const PITCH_DEF   = 0.38   // default pitch in radians (~22° above horizon)
 const PITCH_MIN   = 0.05   // max looking up   (~3°)
 const PITCH_MAX   = 1.1    // max looking down  (~63°)
@@ -209,7 +210,7 @@ export class Camera {
     this._dist  += (this._distTarget  - this._dist)   * (1 - Math.exp(-8  * dt))
 
     // ── Pivot = character world position (centre of character body) ──────────
-    const pivotY = charY + 0.75 + this._pivotYExtra  // 0.75 = half of default height
+    const pivotY = charY + 0.75 * SIZE + this._pivotYExtra  // about his waist
     this._pivot.set(0, pivotY, 0)
 
     // ── Spherical → Cartesian ────────────────────────────────────────────────

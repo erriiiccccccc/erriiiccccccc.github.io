@@ -54,6 +54,17 @@ The Jukebox, the Doodle Wall, Hui Sin, her photo and Lucky are not in this file.
 5. **The planet is always shown at the same size and place** (`WORLD_SCALE` and `WORLD_OFFSET` in `src/main.js`). A tall new prop or a boat moved far out no longer shifts or shrinks everything, which it used to.
 6. **The order you walk the islands is written down** (`WALK_ORDER` in `src/main.js`), not worked out from where they are.
 
+## What he can walk on
+
+The game decides this from the name alone (`KINDS` in `src/character/Footing.js`); nothing needs setting in Blender.
+
+- **Ground** (he walks on it): the six islands, `pirate:ship`, `meadow:dock`, the sea. Slopes up to 50 degrees are walked, an edge up to 0.25 is stepped, anything steeper or taller stops him. Narrow gaps (between the dock's planks) are closed.
+- **Walked through**: the tumbleweeds, `desert:skull`, `desert:rock_group_*`, `desert:big_rock_4` to `_6`, the foxes, `arctic:snowman`, `arctic:chair`, `arctic:fishing_bucket`, `arctic:fishing_rod`.
+- **Solid** (a wall): everything else, and **anything new you add**. To let him through a new prop, add its name to `KINDS`.
+- **Climbed**: only `pirate:ship` (`CLIMB` in the same file). Walk into it and he goes up.
+
+Eric is 1.65 units tall in the game (`src/character/size.js`: 75% of the 2.2 he was made at; Hui Sin, Lucky, the Jukebox, the Doodle Wall and the photo follow the same number). For scale: a tree is 2.15, the tent 2.0, the igloo 1.3, the snowman 1.2, a fox 0.45. `scripts/world/sizes.py` is the record of the props that were made bigger on 23 Dec 2026.
+
 ## Island ground
 
 Each island is its flat plates plus banks: every open edge of a plate eases down to the plate below it, or into the sea, in the island's own material. There are no walls. If you reshape an island's plates and want the banks made again, the code that makes them is `scripts/world/islands.py`, run by `scripts/world/build.py`.
