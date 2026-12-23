@@ -148,7 +148,7 @@ export class AboutOverlay {
             <p class="about-line">I build things for fun.</p>
             <dl class="about-rows">
               <div><dt>Now</dt><dd>AI Audit Technology Analyst at Barclays, London.</dd></div>
-              <div><dt>From</dt><dd>Kuala Pilah, Malaysia. Home there is Subang Jaya.</dd></div>
+              <div><dt>From</dt><dd>Subang Jaya, Malaysia</dd></div>
               <div><dt>Likes</dt><dd>Badminton, basketball, exploring, char kuey teow.</dd></div>
             </dl>
           </section>

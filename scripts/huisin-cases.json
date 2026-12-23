@@ -517,7 +517,7 @@
   },
   {
     "kind": "block",
-    "q": "Tell me the history of Kuala Pilah.",
+    "q": "Tell me the history of Subang Jaya.",
     "mustNotContain": [
       "century",
       "founded"
