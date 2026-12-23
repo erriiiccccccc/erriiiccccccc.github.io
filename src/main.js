@@ -17,7 +17,7 @@ import { ShootingStars } from './scene/ShootingStars.js'
 import { Glow } from './scene/Glow.js'
 import { SkyDecor } from './scene/SkyDecor.js'
 import { IslandParticles } from './scene/IslandParticles.js'
-import { ISLANDS, prebuildIslandPanels } from './data/content.js'
+import { ISLANDS, WALK_ORDER, prebuildIslandPanels } from './data/content.js'
 import { warmTravel, adoptGlobeRenderer } from './travel/TravelStats.js'
 import { UI } from './ui/UI.js'
 import { svgIcon } from './ui/icons.js'
@@ -210,7 +210,15 @@ function startTeleport(name) {
 }
 
 // ─── Overlay modals ───────────────────────────────────────────────────────────
-const mapOverlay      = new MapOverlay(startTeleport)
+const mapOverlay      = new MapOverlay(startTeleport, {
+  // where he stands, as a direction from the middle of the world model (the map is drawn in its axes)
+  where: () => {
+    if (!planetModel) return null
+    const p = new THREE.Vector3(0, PLANET_RADIUS, 0).applyQuaternion(planetGroup.quaternion.clone().invert())
+    return [(p.x - WORLD_OFFSET[0]), (p.y - WORLD_OFFSET[1]), (p.z - WORLD_OFFSET[2])]
+  },
+  here: () => activeIslandName,
+})
 const helpOverlay     = new HelpOverlay()
 const introOverlay    = new IntroOverlay()
 const settingsOverlay = new SettingsOverlay()
@@ -2252,7 +2260,6 @@ let _hopLandedAt = 0   // when the hop's teleport finished; 0 while still flying
 // The six in the order you walk them. It used to be worked out from how near each island's middle is
 // to the last one, and Mountain and the Pirate Ship are almost exactly as far from Arctic as each other,
 // so a small change to an island's outline could swap them. Written down, it cannot.
-const WALK_ORDER = ['meadow_island', 'lava_island', 'desert_island', 'arctic_island', 'mountain_island', 'pirate_ship']
 function computeHopOrder() {
   const left = ISLAND_NAMES.filter(n => islandDirs[n])
   if (!left.length) return

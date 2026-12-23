@@ -7,6 +7,7 @@
 | `assets/source/world.blend` | **The world you edit**, in Blender. Not in git (it is big, and the repo is public). |
 | `assets/source/world.glb` | The export of that file. Made by `npm run world`. Not in git. |
 | `public/world.glb` | The compressed copy the site loads. Made by `npm run world`. In git. |
+| `public/world-map.webp`, `src/data/worldMap.json` | The flat map of the planet on the Island Map screen, and where each island sits on it. Drawn from the Blender file by `npm run world` (or on its own, in about a minute: `npm run world:map`). In git. |
 
 `assets/source/world.before-cleanup.glb` is the world as it was before the December 2026 tidy-up, kept as a way back.
 
@@ -18,7 +19,7 @@ Save the .blend, then:
 npm run world
 ```
 
-That exports the world, checks every name (it stops and tells you if something has no place), and compresses it into `public/world.glb`. The compression takes about 12 minutes, nearly all of it the pictures on the props.
+That exports the world, checks every name (it stops and tells you if something has no place), and compresses it into `public/world.glb`. The compression takes about 12 minutes, nearly all of it the pictures on the props. It then redraws the Island Map's flat map of the planet, so an island you moved shows where it now is.
 
 Then, because the loading screen shows a photo of the planet:
 

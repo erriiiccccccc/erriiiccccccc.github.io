@@ -6,6 +6,9 @@ import { EXPERIENCE_HTML, initExperience } from '../islands/experience.js'
 import { CONTACT_HTML, initContact } from '../islands/contact.js'
 import { TRAVEL_HTML, initTravelStats } from '../travel/TravelStats.js'
 
+/** The islands in the order you meet them walking round the planet from the Meadow. */
+export const WALK_ORDER = ['meadow_island', 'lava_island', 'desert_island', 'arctic_island', 'mountain_island', 'pirate_ship']
+
 export const ISLANDS = {
   meadow_island: {
     iconKey: 'leaf',
