@@ -22,10 +22,40 @@ def ease(t):
     return t * t * (3 - 2 * t)
 
 
-def top_faces_only(bm):
+BIT_SIZE = 0.12         # a loose piece smaller than this is an ornament (a snow block), not ground
+
+
+def mark_bits(bm):
+    """Small loose pieces drawn into an island's mesh are kept exactly as drawn: all their sides,
+    and no banks. Returns the layer that marks their faces and how many pieces there were."""
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5)
+    bit = bm.faces.layers.int.new('bit')
+    seen = set(); pieces = 0
+    for start in bm.faces:
+        if start in seen:
+            continue
+        group = [start]; seen.add(start); i = 0
+        while i < len(group):
+            for v in group[i].verts:
+                for g in v.link_faces:
+                    if g not in seen:
+                        seen.add(g); group.append(g)
+            i += 1
+        pts = [v.co for g in group for v in g.verts]
+        size = max(max(p[k] for p in pts) - min(p[k] for p in pts) for k in range(3))
+        if size < BIT_SIZE:
+            pieces += 1
+            for g in group:
+                g[bit] = 1
+    return bit, pieces
+
+
+def top_faces_only(bm, bit=None):
     """Keep what you can stand on; drop walls and undersides."""
     gone = []
     for f in bm.faces:
+        if bit is not None and f[bit]:
+            continue
         c = f.calc_center_median()
         if f.normal.dot(c.normalized()) < 0.7:
             gone.append(f)
@@ -64,10 +94,10 @@ def radius_below(trees, point, own_r):
     return best
 
 
-def add_banks(bm, mat_index, all_trees, report, other_ground=None):
+def add_banks(bm, mat_index, all_trees, report, other_ground=None, bit=None):
     """Give every open edge a bank. Returns how many were built."""
     bm.verts.ensure_lookup_table(); bm.edges.ensure_lookup_table(); bm.faces.ensure_lookup_table()
-    rims = [e for e in bm.edges if len(e.link_faces) == 1]
+    rims = [e for e in bm.edges if len(e.link_faces) == 1 and not (bit is not None and e.link_faces[0][bit])]
     tan = math.tan(math.radians(BANK_DEG))
     info = {}                      # edge -> (outward, drop, run)
     for e in rims:
@@ -153,6 +183,29 @@ def add_banks(bm, mat_index, all_trees, report, other_ground=None):
                 if nf.normal.dot(nf.calc_center_median()) < 0:
                     nf.normal_flip()
                 made += 1
+    # A bank whose end meets nothing is open there, and you could see in under it: it stops with no
+    # neighbour, or its neighbour is a different bank (one runs to the sea, the next only down to
+    # the plate below). Close every end that is still open with a small wall.
+    ends = 0
+    for (e, v), pts in ring.items():
+        sides = [bm.edges.get((pts[k], pts[k + 1])) for k in range(len(STEPS))]
+        if not any(se is not None and len(se.link_faces) == 1 for se in sides):
+            continue
+        away = (v.co - e.other_vert(v).co).normalized()
+        foot = bm.verts.new(v.co.normalized() * pts[-1].co.length)
+        for k in range(len(STEPS), 0, -1):
+            try:
+                nf = bm.faces.new([foot, pts[k], pts[k - 1]])
+            except ValueError:
+                continue
+            nf.material_index = mat_index
+            nf.smooth = False
+            nf.normal_update()
+            if nf.normal.dot(away) < 0:
+                nf.normal_flip()
+            made += 1
+        ends += 1
+    report['bank_ends_closed'] = ends
     report['rim_edges'] = len(rims)
     report['banked_edges'] = len(info)
     report['sea_edges'] = sum(1 for i in info.values() if i[3])

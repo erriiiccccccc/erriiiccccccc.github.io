@@ -34,13 +34,13 @@ Open the .blend and the outliner shows one collection per place:
 | Collection | What is in it |
 |------------|---------------|
 | `planet` | `planet:sea` (the water) and `planet:core` (a plain ball under it, never seen) |
-| `meadow` | `meadow:island`, `meadow:telescope` |
+| `meadow` | `meadow:island`, `meadow:telescope`, `meadow:dock` (it stands in the water, but it is Meadow's) |
 | `lava` | `lava:island` |
 | `desert` | `desert:island`, `big_rock_1` to `6`, `cactus_1` to `3`, `rock_group_1` and `2`, `signpost`, `skull`, `tent`, `tumbleweed_1` to `5` |
 | `arctic` | `arctic:island`, `igloo`, `snow_tree_1` to `8`, `fox_1` to `7`, `polar_bear`, `snowman`, `chair`, `fishing_bucket`, `fishing_rod` |
 | `mountain` | `mountain:island` |
 | `pirate` | `pirate:ship` (the ship is the island) |
-| `sea` | Afloat, belonging to no island: `cruise_ship`, `dock`, `fishing_boat`, `jetski_1` and `2`, `orca`, `iceberg_1` to `3` |
+| `sea` | Afloat, belonging to no island: `cruise_ship`, `fishing_boat`, `jetski_1` and `2`, `orca`, `iceberg_1` to `3` |
 
 The Jukebox, the Doodle Wall, Hui Sin, her photo and Lucky are not in this file. The game builds them and stands them on the ground it finds (`src/main.js`).
 

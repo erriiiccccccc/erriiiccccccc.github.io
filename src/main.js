@@ -5,7 +5,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh'
 import { Starfield } from './scene/Starfield.js'
 import { LoaderApproach, LOADER_EYE, STAND_IN_FOV } from './scene/LoaderApproach.js'
-import { precompile, precompileSliced, drawablesOf, texturesOf, uploadTextures } from './loading/gpuPrep.js'
+import { precompile, precompileSliced, precompileFaded, drawablesOf, texturesOf, uploadTextures } from './loading/gpuPrep.js'
 import { buildBoundsTreeOffThread } from './loading/bvhOffThread.js'
 import { Lighting } from './scene/Lighting.js'
 import { Character } from './character/Character.js'
@@ -1242,10 +1242,56 @@ let huiSin = null
 
 /** E on Arctic: the camera comes round to her and the chat opens under her. False if her model hasn't loaded yet (the panel opens instead). */
 let _stageHop = 0              // the arrow keys were pressed on her stage: fly on this way once the camera is home
+/**
+ * A first draw, ahead of time. Even with its shader built, the first time something is drawn the
+ * graphics driver does a little more work (on Windows, one more version of the shader for the shape
+ * of its data), and that showed as a dropped frame or two on the first E at Hui Sin. So: `setup`
+ * makes the thing drawable as it will be, one pixel of the scene is drawn at the start of a normal
+ * frame (which then paints over it), and whatever `setup` returns puts things back.
+ */
+const _drawAhead = []
+function firstDrawAhead(setup) {
+  return new Promise(resolve => _drawAhead.push(() => {
+    let undo = null
+    renderer.getViewport(_vp); renderer.getScissor(_sc)
+    const scissorWas = renderer.getScissorTest()
+    try {
+      undo = setup()
+      if (undo) {
+        renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1); renderer.setViewport(0, 0, 1, 1)
+        renderer.render(scene, camSystem.camera)
+      }
+    } catch { /* it is drawn for the first time when it is first shown instead */ } finally {
+      renderer.setViewport(_vp); renderer.setScissor(_sc); renderer.setScissorTest(scissorWas)
+      try { undo?.() } catch { /* nothing to put back */ }
+      resolve()
+    }
+  }))
+}
+/** Materials that fade (Eric, Lucky): their see-through shaders built, then drawn once, before the first fade. */
+async function readyToFade(root, mats, shown) {
+  await precompileFaded(renderer, root, camSystem.camera, scene, mats)
+  await firstDrawAhead(() => {
+    if (!shown() || mats.some(m => m.transparent)) return null          // mid-fade already: it has been drawn
+    const culled = []
+    root.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; culled.push(o) } })
+    for (const m of mats) { m.transparent = true; m.needsUpdate = true }
+    return () => {
+      for (const m of mats) { m.transparent = false; m.needsUpdate = true }
+      for (const o of culled) o.frustumCulled = true
+    }
+  })
+}
 function openHuiSinStage() {
   if (!huiSin?.ready) return false
-  hsStage ??= createHuiSinStage({
+  huiSinStage().open()
+  syncOverlayInputGate()
+  return true
+}
+function huiSinStage() {
+  return hsStage ??= createHuiSinStage({
     huiSin, cam: camSystem,
+    pxHeight: () => renderer.domElement.height,
     // it is her picture: Eric (and Lucky, if he's following) step out of it, and back once the camera has left
     onEric: (shown) => { charFadeTo = shown ? 1 : 0 },
     onHop: hopFromStage,
@@ -1258,9 +1304,6 @@ function openHuiSinStage() {
       if (activeIslandName && islandUIState === 'near') ui.showPopup(ISLANDS[activeIslandName], activeIslandName)
     },
   })
-  hsStage.open()
-  syncOverlayInputGate()
-  return true
 }
 /** Left and right on her stage: the camera goes home, then on to the island before or after. */
 function hopFromStage(dir) {
@@ -1313,7 +1356,14 @@ function setupHuiSin() {
   huiSin.group.position.copy(spot.position)
   huiSin.group.quaternion.copy(spot.quaternion)
   planetGroup.add(huiSin.group)
-  huiSin.load(gltfLoader, ASSET_BASE + 'huisin/huisin.glb').catch((e) => {
+  huiSin.load(gltfLoader, ASSET_BASE + 'huisin/huisin.glb').then(() => {
+    // her stage is built and its shaders made ready ahead, so pressing E only has to move the camera
+    whenQuiet(async () => {
+      const st = huiSinStage()
+      await precompileSliced(renderer, st.warmRoots, camSystem.camera, scene)
+      await firstDrawAhead(() => st.isOpen() ? null : st.showForWarm())
+    }).catch(() => {})
+  }).catch((e) => {
     if (import.meta.env.DEV) console.warn('[world] Hui Sin did not load', e)
   })
   setupPhotoPost(spot)
@@ -1374,7 +1424,9 @@ function setupLucky() {
     })
   }
   // his model comes in on its own time: the world never waits for it
-  lucky.load(gltfLoader, ASSET_BASE + 'lucky/lucky.glb').catch((e) => {
+  lucky.load(gltfLoader, ASSET_BASE + 'lucky/lucky.glb').then(() => {
+    whenQuiet(() => readyToFade(lucky.group, lucky.fadeMaterials, () => lucky.group.visible && !!lucky.group.parent)).catch(() => {})
+  }).catch((e) => {
     if (import.meta.env.DEV) console.warn('[world] Lucky did not load', e)
   })
 }
@@ -1915,6 +1967,8 @@ gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
   _charPrepared = precompile(renderer, root, camSystem.camera, scene)
     .then(() => uploadTextures(renderer, texturesOf(root)))
     .then(() => { root.visible = true })
+  // his see-through versions (he fades out of close-ups and Hui Sin's picture), once things are quiet
+  _charPrepared.then(() => whenQuiet(() => readyToFade(root, _charFadeMats, () => root.visible && modelGroup.visible && charFade === 1))).catch(() => {})
   fbxInScene = true
   character.group.visible = false
 
@@ -3551,6 +3605,7 @@ function animate() {
   // Behind a full-screen panel (Mountain's Game Hub) nothing of the world shows, so it isn't drawn: on a
   // laptop that GPU time is what the panel's video needs. Everything above still ticks, so the world is
   // exactly where it should be on the first frame the panel starts to leave.
+  if (_drawAhead.length && !ui.worldCovered) _drawAhead.shift()()          // one hidden first draw a frame (firstDrawAhead)
   if (!ui.worldCovered) { renderer.render(scene, camSystem.camera); glow.render() }
 }
 

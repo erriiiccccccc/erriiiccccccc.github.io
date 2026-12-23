@@ -4,10 +4,10 @@ import * as THREE from 'three'
 // ── shapeType:  0=circle  1=oval  2=disc  3=rect ─────────────────────────────
 const CONFIGS = {
   arctic_island: {
-    count: 35, color: [0.82, 0.92, 1.00], pixelSize: 2.5,
+    count: 90, color: [0.86, 0.94, 1.00], pixelSize: 2.9,
     motionType: 0, shapeType: 0,
-    spread: 4.0, fallTop: 5.2, fallBot: 0.3,
-    driftAmp: 0.12, windDrift: 0.0,   // barely drifts → nearly straight down
+    spread: 5.0, fallTop: 5.6, fallBot: 0.3,
+    driftAmp: 0.3, windDrift: 0.0,    // a soft sway, no wind: it comes nearly straight down
     speedMid: 0.38, speedVar: 0.12,
   },
   desert_island: {

@@ -32,6 +32,9 @@ NICE = {'bigrock': 'big_rock', 'rockgroup': 'rock_group', 'fishingboat': 'fishin
         'snow tree': 'snow_tree', 'fishing rod': 'fishing_rod', 'fishing bucket': 'fishing_bucket', 'pirate_ship': 'ship'}
 # Triangles a prop is allowed, where the model it came from was built for close-ups it never gets.
 BUDGET = {'jetski': 9000, 'skull': 4000, 'fishing_rod': 4000}
+# Things that stand in the water but belong to an island all the same (they light up with it).
+# They are left exactly where they stand: nothing here is "seated" on the sea.
+BELONGS = {'dock': 'meadow'}
 # Props with a wide foot are laid flat on the ground under them; the rest only move up or down.
 LAY_FLAT = {'igloo', 'tent', 'chair', 'fishing_bucket', 'telescope', 'skull', 'polar_bear', 'fox', 'snowman'}
 UP_DOWN = {'snow_tree', 'cactus', 'signpost', 'tumbleweed', 'fishing_rod'}
@@ -123,6 +126,8 @@ for root in [o for o in bpy.data.objects if o.parent is None]:
     centre = sum(pts, Vector()) / len(pts)
     place = 'pirate' if root.name == 'pirate_ship' else place_under(centre)
     base, num = nice_name(root.name)
+    afloat = place == 'sea'
+    place = BELONGS.get(base, place)
     Mroot = root.matrix_world.copy()
     old_name = root.name
     # one object
@@ -140,7 +145,7 @@ for root in [o for o in bpy.data.objects if o.parent is None]:
         if o != keep and o.name in bpy.data.objects:
             bpy.data.objects.remove(o)
     props.append({'o': keep, 'place': place, 'base': base, 'num': num, 'old': old_name,
-                  'tris_before': before, 'parts': len(ms)})
+                  'tris_before': before, 'parts': len(ms), 'afloat': afloat})
 view.update()
 
 # ── 2b. a sane frame: origin at the foot, Z up out of the ground, scale 1 ────
@@ -287,22 +292,24 @@ for old_name, place in ISLANDS.items():
     me.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
     bm = bmesh.new(); bm.from_mesh(me)
     r = {'faces_before': len(bm.faces)}
-    r['walls_removed'] = isl.top_faces_only(bm)
-    ground[place] = (o, bm, r)
-trees = [isl.tree_of(bm) for (_, bm, _) in ground.values()]
+    bit, r['loose_pieces_kept'] = isl.mark_bits(bm)
+    r['walls_removed'] = isl.top_faces_only(bm, bit)
+    ground[place] = (o, bm, r, bit)
+trees = [isl.tree_of(bm) for (_, bm, _, _) in ground.values()]
 # the island's own colour is the one most of its ground already wears
 mains = []; face_mats = []
-for place, (o, bm, r) in ground.items():
+for place, (o, bm, r, bit) in ground.items():
     area = {}
     for f in bm.faces:
         area[f.material_index] = area.get(f.material_index, 0) + f.calc_area()
     mains.append(max(area, key=area.get))
     face_mats.append([f.material_index for f in bm.faces])
 other_ground = lambda ti, fi: fi is not None and face_mats[ti][fi] != mains[ti]
-for gi, (place, (o, bm, r)) in enumerate(ground.items()):
+for gi, (place, (o, bm, r, bit)) in enumerate(ground.items()):
     main = mains[gi]
-    isl.add_banks(bm, main, trees, r, other_ground)
+    isl.add_banks(bm, main, trees, r, other_ground, bit)
     for f in bm.faces: f.smooth = False
+    bm.faces.layers.int.remove(bit)
     me = o.data
     if 'custom_normal' in me.attributes:
         me.attributes.remove(me.attributes['custom_normal'])
@@ -339,7 +346,7 @@ view.update()
 # Most props were already seated, so the rule is to leave a seated prop alone. One that floats is
 # lowered until it touches. One with a wide foot that rocks on the ground is laid flat, but only when
 # that plainly helps (the spread of its foot above the ground at least halves).
-land = [isl.tree_of(bm) for (_, bm, _) in ground.values()]
+land = [isl.tree_of(bm) for (_, bm, _, _) in ground.values()]
 sea_tree = bvh_of(sea)
 
 
@@ -390,7 +397,7 @@ def old_ground_at(d):
 for p in props:
     o = p['o']; base = p['base']
     p['moved'] = 0.0; p['tilted'] = 0.0; p['seat'] = None; p['raised'] = 0.0
-    if p['place'] in ('sea', 'pirate'):
+    if p['afloat'] or p['place'] == 'pirate':
         continue
     # a new bank under a prop that stood beside a wall: lift it by as much as the ground rose
     rise = []
@@ -440,7 +447,7 @@ view.update()
 
 # anything afloat that the new banks now reach
 for p in props:
-    if p['place'] != 'sea': continue
+    if p['place'] != 'sea': continue                   # (the dock is meant to reach its island)
     o = p['o']; worst = 0.0
     vs = o.data.vertices
     for i in range(0, len(vs), max(1, len(vs) // 600)):

@@ -2,8 +2,10 @@
 //
 // Dive in and the camera swings quietly round to stand in front of her. She
 // stays where she lives: on the snow outside her igloo, the trees behind her,
-// the northern lights hanging over them, a little snow coming down. Under her
-// is one clear glass pill to type in. Her answer is a speech bubble beside her
+// the northern lights hanging over them, snow coming down all round her
+// (scene/Snowfall.js). Under her is one line to type on, set like the island
+// title cards: a small label, serif words, a thin rule of ice, a keycap to
+// send. Her answer is a speech bubble beside her
 // head: it types out a letter at a time with her voice, her hand moving with
 // it, a nod at the end of each sentence. The photo of Eric and his friends on
 // the glacier is in the picture too: framed, on an easel in the snow at her
@@ -19,7 +21,7 @@
 // does not have the keys, and the left and right arrows fly on to the next
 // island (from the box too, while it is empty).
 //
-// There are no suggestion buttons. The pill's own grey words change every few
+// There are no suggestion buttons. The line's own grey words change every few
 // seconds between "Ask Hui Sin about Eric" and a question she can answer, and
 // sending the box empty asks the one on show.
 //
@@ -34,6 +36,7 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import { sfx } from '../audio/sfx.js'
 import { Aurora } from '../scene/Aurora.js'
+import { Snowfall } from '../scene/Snowfall.js'
 import { calm } from '../ui/util.js'
 import { ENDPOINT, KEEP, MAX_IN, GREETING, FOGGY, BUSY, history, suggestions, nextSuggestions, effectFor } from './arctic.js'
 
@@ -52,7 +55,6 @@ const GLIDE_IN = 2.6, GLIDE_OUT = 1.6          // seconds
 const LIGHTS = 2.4                             // how bright the curtain behind her is (the sky's own is 1)
 
 const HTML = `
-  <canvas class="hss-snow" aria-hidden="true"></canvas>
   <button type="button" class="hss-x">Leave Hui Sin</button>
   <div class="hss-bubble" data-side="right" hidden>
     <p class="hss-text" aria-hidden="true"></p>
@@ -62,13 +64,12 @@ const HTML = `
   <p class="sr-only hss-said" role="log" aria-live="polite"></p>
   <div class="hss-dock">
     <p class="hss-asked" aria-label="You asked" hidden></p>
+    <p class="hss-eb" aria-hidden="true">04 / 06 · Ask Hui Sin</p>
     <form class="hss-pill" autocomplete="off">
       <label class="sr-only" for="hss-input">Ask Hui Sin a question</label>
       <input id="hss-input" class="hss-input" name="q" maxlength="${MAX_IN}" enterkeyhint="send">
       <span class="hss-ph" aria-hidden="true">${ASK}</span>
-      <button type="submit" class="hss-send" aria-label="Send">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
-      </button>
+      <button type="submit" class="hss-send" aria-label="Send"><span class="tc-cap" aria-hidden="true">${TOUCH ? 'Ask' : 'Enter'}</span></button>
     </form>
     <p class="hss-note">AI guide · answers can be wrong, so check with Eric</p>
   </div>
@@ -81,62 +82,16 @@ const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 *
 const settle = (t) => t * t * t * (t * (t * 6 - 15) + 10)        // slow away, slow home: nothing in a glide starts or stops with a jolt
 const turn = (d) => Math.atan2(Math.sin(d), Math.cos(d))        // the short way round
 
-/** A little snow, in front of the lens: small flakes far off, a few big soft ones close by. Draws only while the stage is up. */
-function makeSnow(canvas) {
-  const ctx = canvas.getContext('2d')
-  const dot = document.createElement('canvas')
-  dot.width = dot.height = 32
-  const dx = dot.getContext('2d'), grad = dx.createRadialGradient(16, 16, 0, 16, 16, 16)
-  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.35, 'rgba(240,248,255,0.55)'); grad.addColorStop(1, 'rgba(240,248,255,0)')
-  dx.fillStyle = grad; dx.fillRect(0, 0, 32, 32)
-  let flakes = [], raf = 0, last = 0, w = 0, h = 0
-  const rnd = (a, b) => a + Math.random() * (b - a)
-  function size() {
-    const d = Math.min(window.devicePixelRatio || 1, 1.5)
-    w = window.innerWidth; h = window.innerHeight
-    canvas.width = Math.round(w * d); canvas.height = Math.round(h * d)
-    ctx.setTransform(d, 0, 0, d, 0, 0)
-  }
-  const flake = (anywhere) => {
-    const z = Math.random() ** 2.2                        // most are far off; a few drift close to the lens
-    return { x: rnd(-20, w + 20), y: anywhere ? rnd(-10, h) : rnd(-60, -10), z, r: 1.4 + z * 9, vy: 16 + z * 46, sway: rnd(6, 20), t: rnd(0, 6), wob: rnd(0.3, 0.9), a: 0.8 - z * 0.52 }
-  }
-  function frame(t) {
-    const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t
-    ctx.clearRect(0, 0, w, h)
-    for (let i = 0; i < flakes.length; i++) {
-      const f = flakes[i]
-      f.t += dt * f.wob
-      f.y += f.vy * dt
-      f.x += (Math.sin(f.t) * f.sway + 5) * dt
-      if (f.y > h + 12) flakes[i] = flake(false)
-      ctx.globalAlpha = f.a
-      ctx.drawImage(dot, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2)
-    }
-    raf = requestAnimationFrame(frame)
-  }
-  return {
-    start() {
-      if (raf || calm()) return
-      size()
-      flakes = Array.from({ length: w < 700 ? 30 : 52 }, () => flake(true))
-      last = performance.now()
-      raf = requestAnimationFrame(frame)
-    },
-    stop() { cancelAnimationFrame(raf); raf = 0; ctx.clearRect(0, 0, w, h) },
-    resize() { if (raf) size() },
-  }
-}
-
 /**
  * @param {object} o
  * @param {import('../scene/HuiSin.js').HuiSin} o.huiSin
  * @param {import('../scene/Camera.js').Camera} o.cam
+ * @param {() => number} o.pxHeight             the height of the 3D picture in real pixels
  * @param {(shown: boolean) => void} o.onEric   Eric steps out of the picture (false) and back into it (true)
  * @param {(dir: number) => void} o.onHop       the arrow keys: on to the next island (1) or the one before (-1)
  * @param {() => void} o.onClosed               the camera is home
  */
-export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
+export function createHuiSinStage({ huiSin, cam, pxHeight, onEric, onHop, onClosed }) {
   const el = document.createElement('div')
   el.id = 'hs-stage'
   el.hidden = true
@@ -145,7 +100,6 @@ export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
   const $ = (s) => el.querySelector(s)
   const bubble = $('.hss-bubble'), tail = $('.hss-tail'), textEl = $('.hss-text'), said = $('.hss-said'), asked = $('.hss-asked')
   const form = $('.hss-pill'), input = $('.hss-input'), send = $('.hss-send'), dock = $('.hss-dock'), ph = $('.hss-ph')
-  const snow = makeSnow($('.hss-snow'))
   const g = huiSin.group
 
   // the northern lights, hung behind her: a wide curtain round the far side of her igloo
@@ -154,6 +108,10 @@ export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
   lights.group.visible = false
   lights.group.traverse(o => { o.raycast = () => {}; o.frustumCulled = false; o.renderOrder = -1 })
   g.add(lights.group)
+
+  // the snow: all round her and the camera, fewer flakes on a phone
+  const snow = new Snowfall({ count: window.innerWidth < 700 ? 420 : 760 })
+  g.add(snow.points)
 
   let state = 'closed'        // closed | opening | open | closing
   let busy = false
@@ -449,7 +407,7 @@ export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
   const lift = () => el.style.setProperty('--kb', `${Math.max(0, window.innerHeight - (vv.height + vv.offsetTop))}px`)
   vv?.addEventListener('resize', lift)
   vv?.addEventListener('scroll', lift)
-  window.addEventListener('resize', () => { snow.resize(); if (state === 'open') place() })
+  window.addEventListener('resize', () => { if (state === 'open') place() })
 
   const api = {
     isOpen: () => state !== 'closed',
@@ -469,8 +427,9 @@ export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
       startGlide('home', quick ? 0.01 : GLIDE_IN)
       cam.setShot(shot, 0.01)
       el.hidden = false
-      el.classList.remove('is-closing', 'is-ready')
-      snow.start()
+      el.classList.remove('is-closing', 'is-ready', 'is-warming')
+      gsap.killTweensOf(snow)
+      if (!quick) gsap.to(snow, { opacity: 1, duration: 2.2, delay: 0.3, ease: 'sine.inOut' })
       requestAnimationFrame(() => el.classList.add('is-up'))
       // Eric steps out of the picture as the camera comes down past him
       later(() => onEric?.(false), quick ? 0 : GLIDE_IN * 300)
@@ -506,6 +465,8 @@ export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
       gsap.to(lights, { gain: 0, duration: quick ? 0.01 : GLIDE_OUT * 0.9, ease: 'sine.inOut', onComplete: () => { lights.group.visible = false } })
       gsap.killTweensOf(huiSin, 'light')
       gsap.to(huiSin, { light: 0, duration: quick ? 0.01 : GLIDE_OUT * 0.8, ease: 'sine.inOut' })
+      gsap.killTweensOf(snow)
+      gsap.to(snow, { opacity: 0, duration: quick ? 0.01 : GLIDE_OUT * 0.8, ease: 'sine.inOut' })
       startGlide('orbit', quick ? 0.01 : GLIDE_OUT)
       // Eric is back once the camera has lifted clear of where he stands
       setTimeout(() => onEric?.(true), quick ? 0 : GLIDE_OUT * 450)
@@ -515,7 +476,7 @@ export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
         el.hidden = true
         bubble.hidden = true
         tail.hidden = true
-        snow.stop()
+        snow.opacity = 0
         document.body.classList.remove('hs-staged')
         state = 'closed'
         onClosed?.()
@@ -526,6 +487,7 @@ export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
       if (state === 'closed') return
       view = camera
       lights.update(0, performance.now() / 1000, calm())
+      if (snow.points.visible) snow.update(performance.now() / 1000, camera, pxHeight?.() ?? window.innerHeight)
       if (state !== 'open') return
       huiSin.headAt(_mid, _top)
       g.getWorldPosition(_feet)
@@ -538,6 +500,21 @@ export function createHuiSinStage({ huiSin, cam, onEric, onHop, onClosed }) {
         anchor = { x, y, top: top - half * 0.5, half, feet: (-_feet.y * 0.5 + 0.5) * vh }
         place()
       }
+    },
+    /** What the stage draws in 3D, for making its shaders ready before it is first opened. */
+    warmRoots: [lights.group, snow.points],
+    /** Shows them (the lights at no brightness, the snow at none) for one hidden first draw; returns the way back. */
+    showForWarm() {
+      const was = [lights.group.visible, snow.points.visible]
+      lights.group.visible = true; snow.points.visible = true
+      // the page's own layer is laid out and painted once too, all but invisible, for a few frames
+      el.hidden = false
+      el.classList.add('is-warming', 'is-ready')
+      setTimeout(() => {
+        el.classList.remove('is-warming')
+        if (state === 'closed') { el.classList.remove('is-ready'); el.hidden = true }
+      }, 250)
+      return () => { lights.group.visible = was[0]; snow.points.visible = was[1] }
     },
     /** For tests: where the camera is in its glide. */
     get settled() { return state === 'open' && !glide },

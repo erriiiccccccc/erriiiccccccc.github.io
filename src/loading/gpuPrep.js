@@ -69,6 +69,35 @@ export function precompile(renderer, root, camera, scene, opts) {
   return precompileSliced(renderer, [root], camera, scene, opts)
 }
 
+/**
+ * The see-through versions of materials that fade (Eric, Lucky), built ahead. three.js draws a
+ * material with a different shader once it is transparent, and a double-sided one with two (back
+ * faces, then front). The first fade used to build them on the spot: 0.4 s frozen, a second into the
+ * camera's pan to Hui Sin or the Jukebox. Here they are issued while nothing is happening, the
+ * materials are put straight back as they were, and the GPU links them in the background. three.js
+ * keeps every version a material has had, so the fade then finds them ready.
+ */
+export async function precompileFaded(renderer, root, camera, scene, materials, timeoutMs = 8000) {
+  const mats = [...materials].filter(m => m && !m.transparent)
+  if (!mats.length || renderer.getRenderTarget() !== null) return
+  for (const m of mats) m.transparent = true
+  try { renderer.compile(root, camera, scene) } finally { for (const m of mats) { m.transparent = false; m.needsUpdate = true } }
+  const pending = new Set()
+  for (const m of mats) for (const p of renderer.properties.get(m).programs?.values() ?? []) pending.add(p)
+  const end = performance.now() + timeoutMs
+  await new Promise(resolve => {
+    const check = () => {
+      for (const p of pending) if (p.isReady()) pending.delete(p)
+      if (!pending.size || performance.now() > end) resolve(); else setTimeout(check, 16)
+    }
+    check()
+  })
+  // the first-use work of each (its input lookups), one a frame
+  const all = new Set()
+  for (const m of mats) for (const p of renderer.properties.get(m).programs?.values() ?? []) all.add(p)
+  for (const p of all) { try { p.getUniforms(); p.getAttributes() } catch { /* shows its error at draw */ } await nextFrame() }
+}
+
 /** Resolves when every material's program reports linked (checked without blocking), or at the timeout. */
 function whenLinked(renderer, materials, timeoutMs) {
   const end = performance.now() + timeoutMs

@@ -106,6 +106,8 @@ export class Lucky {
   /** The warp is over: a dip as he settles. */
   land() { this._landT = 0 }
   /** Fade with him (the Meadow close-ups fade him out): 1 shown, 0 gone. */
+  /** The materials that fade with him (see precompileFaded in loading/gpuPrep.js). */
+  get fadeMaterials() { return this._mats }
   setFade(f) {
     if (f === this._fade) return
     this._fade = f
