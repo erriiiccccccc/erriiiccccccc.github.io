@@ -2720,7 +2720,7 @@ body.reduced-motion .contact-split :is(*, *::before, *::after) { animation: none
 }
 body.closeup-open :is(#hud-left, #hud-buttons, #controls-hint, #island-popup, #sub-popup, #touch-controls) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
 /* the cannon has fired: the prompts step aside while the camera is on the sky (F and E still work) */
-body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing) :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
+body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing, .at-signpost) :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
 .cu-screen { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; }
 .cu-screen.on { opacity: 1; visibility: visible; transition: opacity .4s ease, visibility 0s; }
 .cu-screen.on > * { pointer-events: auto; }

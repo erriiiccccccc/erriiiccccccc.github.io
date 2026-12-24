@@ -87,11 +87,12 @@ function loadGlobe() {
  * @param {() => Promise<void>} quiet resolves at a quiet moment: creating the globe's own WebGL context
  *   (about 0.1 s) and its first draw can't be split, so each waits for one
  */
+const tellSigns = (s) => { if (s.signs) document.dispatchEvent(new CustomEvent('travel-signs', { detail: s.signs })) }     // the signpost on Desert reads them
 export async function warmTravel(quiet = () => Promise.resolve()) {
   try {
     if (!_cachedStats) {
       const r = await fetch(`${BASE}travel-stats.json`)
-      if (r.ok) { const s = await r.json(); if (!s.error) _cachedStats = s }
+      if (r.ok) { const s = await r.json(); if (!s.error) { _cachedStats = s; tellSigns(s) } }
     }
     await quiet()
     const g = await loadGlobe()
@@ -159,6 +160,7 @@ function statBoxes(stats, data) {
 }
 
 function renderStats(stats) {
+  tellSigns(stats)
   // Prefer the rich per-country records; fall back to bare names if an older
   // cached JSON (pre-countryData) is served.
   const data = stats.countryData?.length
