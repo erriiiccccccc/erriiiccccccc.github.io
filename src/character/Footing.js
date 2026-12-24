@@ -36,6 +36,7 @@ const KINDS = {
   'desert:big_rock_4': THROUGH, 'desert:big_rock_5': THROUGH, 'desert:big_rock_6': THROUGH,   // the three small ones
   fox: THROUGH, snowman: THROUGH, chair: THROUGH, fishing_bucket: THROUGH, fishing_rod: THROUGH,
   sail: THROUGH, flag: THROUGH,        // cloth: the masts and yards they hang from are part of the ship and stay solid
+  cargo: THROUGH, rigging: THROUGH,   // the ship's barrels, crates and ropes: her deck is too small to walk round them
 }
 // What is too tall to step onto but is meant to be stood on. Walk into one and he climbs it (main.js).
 const CLIMB = { 'pirate:ship': 'ship', 'meadow:dock': 'dock' }     // (the dock from the water: between it and the jet skis there is no other way out)

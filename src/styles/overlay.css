@@ -1547,7 +1547,7 @@ body.reduced-motion .st :is(*, *::before, *::after) { animation: none !important
 
 /* ═══════════════════════════════════════════════════════════════════════════
    TRAVEL LOG (Pirate Ship): the Storybook globe ‖ the log
-   Left, the globe fills its column with the postcard tucked in the corner.
+   Left, the globe fills its column.
    Right, the six numbers, then the countries, the only part that scrolls.
    ═══════════════════════════════════════════════════════════════════════════ */
 .tl {
@@ -1609,53 +1609,6 @@ body.reduced-motion .st :is(*, *::before, *::after) { animation: none !important
   height: 14px;
   background: linear-gradient(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
 }
-
-/* the fishing postcard, tucked in the corner the round globe leaves empty */
-.tl-card {
-  position: absolute;
-  z-index: 2;
-  left: 2%;
-  bottom: 3%;
-  width: clamp(92px, min(11vw, 19vh), 150px);
-  margin: 0;
-  padding: 6px;
-  background: #f6f2e9;
-  border-radius: 4px;
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45), 0 2px 4px rgba(0, 0, 0, 0.3);
-  transform: rotate(-6deg);
-  transform-origin: 50% 100%;
-  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s;
-}
-.tl-card:hover {
-  transform: rotate(-1.5deg) translateY(-6px) scale(1.06);
-  box-shadow: 0 22px 40px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);
-}
-.tl-card img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 2px; }
-/* perforated stamp: a solid middle with holes punched round the edge */
-.tl-stamp {
-  position: absolute;
-  top: -9px;
-  right: -11px;
-  width: 34px;
-  height: 41px;
-  padding: 3px;
-  background: #f6f2e9;
-  transform: rotate(9deg);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle, #0000 1.6px, #000 1.75px) -2.5px -2.5px / 5px 5px;
-  mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle, #0000 1.6px, #000 1.75px) -2.5px -2.5px / 5px 5px;
-  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35));
-}
-.tl-stamp i {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(160deg, #19a8b8, #0b6f86);
-  outline: 1px solid rgba(255, 255, 255, 0.55);
-  outline-offset: -3px;
-}
-.tl-stamp svg { width: 70%; }
-.tl-postmark { position: absolute; top: 6px; right: 6px; width: 64px; opacity: 0.75; transform: rotate(-12deg); pointer-events: none; }
 
 .tl-foot {
   display: flex;
@@ -1836,12 +1789,11 @@ body.reduced-motion .st :is(*, *::before, *::after) { animation: none !important
   .tl-num:not(:nth-child(3n+1)) { padding-left: 0; border-left: 0; }
   .tl-num:nth-child(2n) { padding-left: 0.8rem; border-left: 1px solid rgba(160, 190, 255, 0.14); }
   .tl-cc { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .tl-card { width: 92px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tl-card, .tl-card:hover, .tl-canvas { transition: none; }
+  .tl-canvas { transition: none; }
 }
-.reduced-motion .tl-card, .reduced-motion .tl-canvas { transition: none; }
+.reduced-motion .tl-canvas { transition: none; }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    CONTACT — desert-sunset "drop me a line"

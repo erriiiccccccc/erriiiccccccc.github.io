@@ -35,7 +35,7 @@ Open the .blend and the outliner shows one collection per place:
 | `desert` | `desert:island`, `big_rock_1` to `6`, `cactus_1` to `3`, `rock_group_1` and `2`, `signpost`, `skull`, `tent`, `tumbleweed_1` to `5` |
 | `arctic` | `arctic:island`, `igloo`, `snow_tree_1` to `8`, `fox_1` to `7`, `polar_bear`, `snowman`, `chair`, `fishing_bucket`, `fishing_rod` |
 | `mountain` | `mountain:island` |
-| `pirate` | `pirate:ship` (the ship is the island), `pirate:sail_1` to `_3`, `pirate:flag` |
+| `pirate` | `pirate:ship` (the ship is the island), `pirate:sail_1` to `_3`, `pirate:flag`, `pirate:cargo` (her barrels and crates), `pirate:rigging` (the ropes from her masts) |
 | `sea` | Afloat, belonging to no island: `cruise_ship`, `fishing_boat`, `jetski_1` and `2`, `orca`, `iceberg_1` to `3` |
 
 The Jukebox, the Doodle Wall, Hui Sin, her photo and Lucky are not in this file. The game builds them and stands them on the ground it finds (`src/main.js`).
@@ -54,7 +54,7 @@ The Jukebox, the Doodle Wall, Hui Sin, her photo and Lucky are not in this file.
 The game decides this from the name alone (`KINDS` in `src/character/Footing.js`); nothing needs setting in Blender.
 
 - **Ground** (he walks on it): the six islands, `pirate:ship`, `meadow:dock`, the sea. Slopes up to 50 degrees are walked, an edge up to 0.25 is stepped, anything steeper or taller stops him. Narrow gaps (between the dock's planks) are closed.
-- **Walked through**: the Pirate Ship's sails and flag, the tumbleweeds, `desert:skull`, `desert:rock_group_*`, `desert:big_rock_4` to `_6`, the foxes, `arctic:snowman`, `arctic:chair`, `arctic:fishing_bucket`, `arctic:fishing_rod`.
+- **Walked through**: the Pirate Ship's sails, flag, barrels, crates and ropes, the tumbleweeds, `desert:skull`, `desert:rock_group_*`, `desert:big_rock_4` to `_6`, the foxes, `arctic:snowman`, `arctic:chair`, `arctic:fishing_bucket`, `arctic:fishing_rod`.
 - **Solid** (a wall): everything else, and **anything new you add**. To let him through a new prop, add its name to `KINDS`. He is felt as a whole body, not a point: anything he ends up inside pushes him back out the short way, so a gap narrower than he is (about 0.45) is closed. Leave a full step (0.6 or more) between props he should walk between.
 - **Climbed**: `pirate:ship`, and `meadow:dock` from the water (`CLIMB` in the same file). Walk into it and he goes up.
 
@@ -66,7 +66,8 @@ Everything named `sea:...` moves once the world opens (`src/scene/Afloat.js`). H
 
 - **`sea:cruise_ship`** sails a closed loop round the planet, about three minutes a lap. The loop is a list of directions in `src/data/seaRoutes.js` (`CRUISE_ROUTE`), drawn by hand through the open water between the islands: at least 1.3 units of sea either side, no turn tighter than 2.4. Her place in the Blender file no longer decides where she starts: she is set at the head of the loop while the world loads. Her bow is her own +Z.
 - **`sea:orca`** swims a lane there and back (`ORCA_LANE`, same file), rolling at the surface, leaping once on each length, and turning round under water where nobody sees it. It is 4.9 long, too long to circle in any pocket of this sea, which is why it has a lane and not a loop.
-- **`sea:fishing_boat`**, the jet skis and the icebergs rock where they are; the icebergs also wander a little.
+- **`sea:fishing_boat`** and the jet skis rock where they are.
+- **The icebergs sail out and wander.** They are drawn hard against Arctic's shore, where there is no room to move. When the world opens the game looks for open water near each one (no island, no boat, clear of the liner's loop and the orca's lane, open all the way out to it), shares it out so no two can meet, and over the first half minute each sails out to its own patch and wanders slowly about in it, rocking and turning (`giveRoom` in `Afloat.js`). One with no open water near it only rocks. Move an island or an iceberg in Blender and they find their water again by themselves.
 - **The sea is not a ball.** Its surface is anything from 9.7 to 12.9 from the centre, so heights are read off `planet:sea` itself, never assumed.
 - **If an island moves or grows**, the loop or the lane may now cross land. Both are only lists of points: redraw them through open water (a route crosses land if any point of it is nearer than a ship's half-width to anything that is not `planet:sea`).
 - **The Island Map's picture** (`public/world-map.webp`) is drawn from the Blender file, so it shows the cruise ship parked where the file has her.
@@ -81,15 +82,18 @@ What the game does with her (`src/scene/PirateShip.js`):
 
 - **Her own frame is worked out from her shape** (the keel is her longest way, the bow her narrow end), so she can be moved or turned in Blender freely.
 - **Every `pirate:` object rocks together**, a degree or two, about her waterline. A new prop on her deck only has to be named `pirate:...` to rock with her.
+- **With him aboard she rocks like a boat with someone on her** (`ABOARD` in `PirateShip.js`): about four degrees, a little quicker, leaning toward the side he stands on, and rings open on the water along her hull each time a side comes down. It eases in as he steps on and dies away after he leaves.
 - **The sheets are only markers.** The export thins meshes and drops their picture coordinates, so the game lays each sheet again as an even grid between its four corners. Keep a sheet a plain four-cornered shape; how many faces it has does not matter. The flag is drawn twice as long as it is tall from its mast edge, whatever its length in the file.
 - **What is on the cloth** (`src/scene/Cloth.js`): the photos in `public/pirate/` on the main and mizzen sails (`SAIL_PRINTS` in `PirateShip.js` says which goes where; crop a new photo to the sail's shape, 1.35 wide to 1 tall for the main, 1.13 to 1 for the mizzen), a compass rose drawn in code on the top sail, and the Jalur Gemilang on the flag. A sail reads the right way round from both sides.
-- **He walks through cloth** (`sail` and `flag` in `src/character/Footing.js`). The masts and yards are part of the ship and stop him.
+- **He walks through cloth, and through the small things on her deck** (`sail`, `flag`, `cargo` and `rigging` in `src/character/Footing.js`): her deck is too small to walk round barrels. `scripts/world/cargo.py` (24 Dec 2026, run the same way as `ship.py`) cut the five barrels and four crates out of `pirate:ship` as `pirate:cargo`, and the four ropes from her masts as `pirate:rigging`. The masts, yards, rails, stairs, wheel and guns are still part of the ship and stop him. To make something else on her walked through, cut it out as an object of its own and name it `pirate:cargo_2`.
 - **Built by the game, not in the file:** the cannon at her starboard rail (`src/scene/Cannon.js`; F fires one of the shows in `src/scene/fireworkShows.js`, drawn by `Fireworks.js`), and the dolphins that leap alongside (`src/scene/Dolphins.js`). To drop a firework show, delete it from `SHOWS`.
 - **The cruise ship passes 1.7 ahead of her bowsprit.** If she is moved or lengthened again, check `CRUISE_ROUTE` against her.
 
 ## Arctic, alive
 
 All of this is done by the game to what is in the file; nothing new is in the world file.
+
+- **Snow falls over the island while he is on it** (`src/scene/Snowfall.js`, set up in `main.js` as `arcticSnow`): fine powder, soft flakes and a few turning crystals, falling toward the island's ground and carried on a wind that gusts and veers. It fades in when he steps on and out when he leaves, and hands over to Hui Sin's own snowfall while her stage is open. Off with reduced motion.
 
 - **The foxes and the bear move** (`src/scene/Critters.js`). Each is still one mesh with no bones. The game reads its shape once (the line from its hind feet to its front feet, its head as the highest end, its four legs, head and tail) and bends it about soft joints each frame. So a new or moved `arctic:fox_N` or `arctic:polar_bear` works on its own, as long as it is **modelled standing on four legs, its feet at its lowest points and its head its highest**. A fox or bear modelled sitting or lying would be read wrongly.
   - Foxes sit or stand, watch him when he is near, trot a few steps off if he sprints at one or walks right into it, and wander home when he has gone. They only run onto snow.

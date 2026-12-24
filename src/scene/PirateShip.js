@@ -14,7 +14,10 @@ import * as THREE from 'three'
 import { blankCloth, clothMaterial, clothTime, clothWind, compassTexture, malaysiaFlagTexture } from './Cloth.js'
 
 const RAD = Math.PI / 180
-const ROLL = 1.5 * RAD, PITCH = 0.55 * RAD, HEAVE = 0.03     // how far she rocks: side to side, bow to stern, up and down
+const ROLL = 1.5 * RAD, PITCH = 0.55 * RAD, HEAVE = 0.03     // how far she rocks at her mooring: side to side, bow to stern, up and down
+// With him aboard she is a boat with someone on her: she rocks more and a little quicker, leans toward the
+// side he stands on, and the water answers along her hull.
+const ABOARD = { roll: 4.4 * RAD, pitch: 1.5 * RAD, heave: 0.055, quicker: 1.45, lean: 1.7 * RAD, settle: 1.6 }
 const SAIL_GRID = [30, 22], FLAG_GRID = [26, 12]                // squares across and up each sheet
 const BELLY = 0.07                                            // how far a sail bows out, as a share of its width
 const EASE_IN = 5                                             // seconds from still to full motion once the world opens
@@ -43,6 +46,10 @@ export class PirateShip {
     this.across = new THREE.Vector3(1, 0, 0)
     this.half = { length: 1, beam: 1 }
     this._home = new THREE.Quaternion()
+    this._aboard = 0; this._swing = 0; this._lean = 0
+    this._rollWas = 0; this._rollGoing = 0; this._pitchWas = 0; this._pitchGoing = 0; this._lap = 1
+    /** @type {((at: THREE.Vector3, size: number, life: number, strength: number) => void)|null} */
+    this.onWash = null
     this._pictures = new Map()
     // the photographs are asked for at once, so they are here long before the world is
     this.pictures = Promise.all(SAIL_PRINTS.filter(f => f !== 'compass').map(file => new Promise(done => {
@@ -269,19 +276,36 @@ export class PirateShip {
     return { x: (edge - room) * sign, y: deck, z, edge }
   }
 
-  update(dt, calm = false) {
+  /**
+   * @param {number} dt
+   * @param {boolean} calm               reduced motion: she lies still
+   * @param {THREE.Vector3|null} rider   where he stands on her deck (the planet's own space), or null when he is not aboard
+   */
+  update(dt, calm = false, rider = null) {
     if (!this.ready) return
     this.time += dt
     clothTime.value = this.time
     clothWind.value = calm ? 0.12 : 1
     if (!this.started) return
     this._k = Math.min(1, this._k + dt / EASE_IN)
-    const k = this._k * this._k * (3 - 2 * this._k) * (calm ? 0 : 1), t = this.time
-    const roll = (Math.sin(t * 0.62) * 0.8 + Math.sin(t * 1.03 + 1.2) * 0.2) * ROLL * k
-    const pitch = (Math.sin(t * 0.47 + 2.1) * 0.75 + Math.sin(t * 0.81) * 0.25) * PITCH * k
-    const heave = Math.sin(t * 0.55 + 0.6) * HEAVE * k
+    const k = this._k * this._k * (3 - 2 * this._k) * (calm ? 0 : 1)
+    // how much she has someone aboard, 0 to 1: it comes on as he steps on and dies away after he leaves
+    this._aboard += ((rider ? 1 : 0) - this._aboard) * Math.min(1, dt / ABOARD.settle)
+    const a = this._aboard
+    this._swing += dt * (1 + (ABOARD.quicker - 1) * a)
+    const t = this._swing
+    // his weight: the side he stands on goes down a little, slowly, as a hull takes it
+    let side = 0
+    if (rider) side = Math.max(-1, Math.min(1, _v.subVectors(rider, this.centre).dot(this.across) / this.half.beam))
+    this._lean += (side - this._lean) * Math.min(1, dt * 1.3)
+    const sway = Math.sin(t * 0.62) * 0.8 + Math.sin(t * 1.03 + 1.2) * 0.2
+    const nod = Math.sin(t * 0.47 + 2.1) * 0.75 + Math.sin(t * 0.81) * 0.25
+    const roll = (sway * (ROLL + (ABOARD.roll - ROLL) * a) + this._lean * ABOARD.lean * a) * k     // (+: her +across side goes down)
+    const pitch = nod * (PITCH + (ABOARD.pitch - PITCH) * a) * k
+    const heave = Math.sin(t * 0.55 + 0.6) * (HEAVE + (ABOARD.heave - HEAVE) * a) * k
+    if (a > 0.3 && k > 0.5) this._wash(dt, roll, pitch, a)
     // one turn for all of her, about her middle at the waterline
-    _q.setFromAxisAngle(this.keel, roll).multiply(_q2.setFromAxisAngle(this.across, pitch))
+    _q.setFromAxisAngle(this.keel, -roll).multiply(_q2.setFromAxisAngle(this.across, pitch))
     for (const { top, p, q } of this._tops) {
       _p.subVectors(p, this.centre).applyQuaternion(_q).add(this.centre).addScaledVector(this.up, heave)
       top.position.copy(_p).applyMatrix4(this._toModel)
@@ -289,5 +313,37 @@ export class PirateShip {
     }
     this.rig.position.copy(this.centre).addScaledVector(this.up, heave)
     this.rig.quaternion.copy(_q).multiply(this._home)
+  }
+
+  /**
+   * The water along her hull, with him aboard: each time a side comes down a row of rings opens along
+   * it, her bow does the same when it dips, and between times the water laps at her here and there.
+   * `onWash(at, size, life, strength)` is told where (the planet's own space, on the water); main.js draws the ring.
+   */
+  _wash(dt, roll, pitch, a) {
+    if (!this.onWash) return
+    const at = (x, z) => _p.copy(this.centre).addScaledVector(this.across, x).addScaledVector(this.keel, z)
+    const { beam, length } = this.half
+    // a side has just started back up: it was at its lowest
+    const going = Math.sign(roll - this._rollWas)
+    if (going && going !== this._rollGoing) {
+      const down = -going                                    // the side that was going down until now
+      if (this._rollGoing && Math.abs(roll) > 1.2 * RAD) {
+        for (const z of [-0.42, -0.08, 0.26]) this.onWash(at(down * beam * 0.98, z * length + (Math.random() - 0.5) * 0.3), 1.5 + Math.random() * 0.5, 2.4, 0.5 * a)
+      }
+      this._rollGoing = going
+    }
+    this._rollWas = roll
+    const dipping = Math.sign(pitch - this._pitchWas)
+    if (dipping && dipping !== this._pitchGoing) {
+      if (this._pitchGoing && Math.abs(pitch) > 0.5 * RAD) this.onWash(at(0, (pitch > 0 ? 1 : -1) * length * 0.8), 1.9, 2.6, 0.5 * a)
+      this._pitchGoing = dipping
+    }
+    this._pitchWas = pitch
+    if ((this._lap -= dt) <= 0) {
+      this._lap = 0.9 + Math.random() * 1.1
+      const s = Math.random() < 0.5 ? -1 : 1
+      this.onWash(at(s * beam * (0.9 + Math.random() * 0.1), (Math.random() - 0.5) * length * 1.3), 0.8 + Math.random() * 0.5, 1.8, 0.32 * a)
+    }
   }
 }

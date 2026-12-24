@@ -48,6 +48,7 @@ import { PhotoPost } from './scene/PhotoPost.js'
 import { Ripples } from './scene/Ripples.js'
 import { Snowprints, BOOT_L, BOOT_R, PAW } from './scene/Snowprints.js'
 import { Hearth } from './scene/Hearth.js'
+import { Snowfall } from './scene/Snowfall.js'
 import { Critters } from './scene/Critters.js'
 import { Snowball, Puffs } from './scene/LuckyTricks.js'
 import { Afloat } from './scene/Afloat.js'
@@ -1395,8 +1396,16 @@ async function setupPirateShip(model) {
 footing.block(() => cannon?.group, { w: 1.8, d: 1.5, x: 0.1, z: 0.02 })      // the carriage, the shot beside it and the coil of rope
 
 const _hereDir = new THREE.Vector3()
+const _shipRider = new THREE.Vector3(), _washDir = new THREE.Vector3()
+// the water along her hull answers her rocking: a ring where she says, laid on the sea there
+pirateShip.onWash = (at, size, life, strength) => {
+  const r = afloat.seaRadius(_washDir.copy(at).normalize())
+  if (r) ripples.spawn(_washDir.multiplyScalar(r), afloat.normal, size, life, strength)
+}
 function tickPirateShip(dt) {
-  pirateShip.update(dt, reducedMotion)
+  // with him on her deck she rocks like a boat with someone aboard
+  const aboard = activeIslandName === PIRATE_ISLAND && isGrounded && !onWater && !isTeleporting
+  pirateShip.update(dt, reducedMotion, aboard ? planetGroup.worldToLocal(_shipRider.copy(modelGroup.position)) : null)
   cannon?.update(dt, reducedMotion)
   tickCannonView(dt)
   fireworks.update(dt, camSystem.camera, renderer.domElement.height)
@@ -1427,6 +1436,24 @@ _seaRay.firstHitOnly = true
 _seaRay.layers.enableAll()
 const _bDir = new THREE.Vector3(), _bP = new THREE.Vector3(), _bO = new THREE.Vector3(), _bC = new THREE.Vector3()
 const _bT1 = new THREE.Vector3(), _bT2 = new THREE.Vector3(), _bHere = new THREE.Vector3(), _bQ = new THREE.Quaternion()
+
+/** Is the sea the first thing under the sky along `dir` (the planet's own space), not counting the objects in `skip`? */
+function seaFirst(dir, skip) {
+  _bC.setFromMatrixPosition(planetGroup.matrixWorld)
+  _bP.copy(dir).transformDirection(planetGroup.matrixWorld)
+  _bO.copy(_bC).addScaledVector(_bP, 40)
+  _seaRay.set(_bO, _bP.negate())
+  _seaRay.far = 40
+  let best = null
+  for (const m of footing.walls) {
+    let inside = false
+    for (let o = m; o && skip && !inside; o = o.parent) inside = skip.includes(o)
+    if (inside) continue
+    const hit = _seaRay.intersectObject(m, false)[0]
+    if (hit && (!best || hit.distance < best.distance)) best = hit
+  }
+  return !!best && footing.water.has(best.object)
+}
 
 /** Is the sea the first thing under the sky here, and all round here? `dir`: from the planet's centre, in its own space. */
 function openSea(dir, room) {
@@ -2087,6 +2114,7 @@ function setupArctic(model) {
 function tickArctic(dt) {
   hearth.update(dt, reducedMotion)
   const here = activeIslandName === ARCTIC_ISLAND
+  tickArcticSnow(dt, here)
   _arcticAwake = here ? 14 : _arcticAwake - dt
   if (_arcticAwake <= 0) return
   critters.update(dt, {
@@ -2444,6 +2472,27 @@ scene.add(loaderApproach.group)
 const islandParticles = new IslandParticles()
 islandParticles.setScale(qualitySettings.particleScale)
 planetGroup.add(islandParticles.group)
+// Arctic's weather: real flakes over the whole island, falling along the island's own up (scene/Snowfall.js).
+// It hangs in the island particles' group, so it is compiled and first drawn with them.
+const arcticSnow = new Snowfall({ count: Math.round(1900 * Math.max(0.3, qualitySettings.particleScale)), box: [26, 12, 26], floor: -2.8 })
+const arcticSky = new THREE.Group()
+arcticSky.add(arcticSnow.points)
+islandParticles.group.add(arcticSky)
+let _arcticR = 11.6                           // how far Arctic's snow is from the planet's middle: read from where he stands on it
+function tickArcticSnow(dt, here) {
+  const want = here && !reducedMotion && qualitySettings.particleScale >= 0.05 && !hsStage?.isOpen() ? 1 : 0
+  if (!want && !arcticSnow.points.visible) return
+  arcticSnow.opacity += (want - arcticSnow.opacity) * Math.min(1, dt * (want ? 0.9 : 2.4))
+  const dir = islandDirs[ARCTIC_ISLAND]
+  if (!dir || !arcticSnow.points.visible) return
+  if (here && isGrounded) _arcticR = planetGroup.worldToLocal(_snowV.copy(modelGroup.position)).length()
+  arcticSky.position.copy(dir).multiplyScalar(_arcticR)
+  arcticSky.quaternion.setFromUnitVectors(WORLD_UP, dir)
+  const t = performance.now() / 1000
+  arcticSnow.blow(dt, t)
+  arcticSnow.update(t, camSystem.camera, renderer.domElement.height)
+}
+const _snowV = new THREE.Vector3()
 
 // Restore settings now that optional scene systems exist (avoids TDZ on skyDecor)
 settingsOverlay.applyRestored()
@@ -3739,6 +3788,7 @@ function animate() {
   loadDirector?.tick(dt)
 
   // the sea moves first, so that what he walks into this frame is where it is this frame
+  if (!afloat.roomGiven && afloat.ready && footing.ready) afloat.giveRoom(seaFirst)     // where the icebergs may wander: found a sliver a frame
   afloat.update(dt, reducedMotion)
   tickPirateShip(dt)
   tickArctic(dt)

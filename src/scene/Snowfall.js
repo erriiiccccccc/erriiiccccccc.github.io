@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 
-// Snow coming down round Hui Sin while you talk to her: real flakes in the 3D world, so they pass
-// behind her and in front of her, small far off and big and soft near the lens. Three kinds fall
-// together: fine powder, soft round flakes, and a few six-armed crystals that turn as they drift
-// and catch the light now and then.
+// Snow coming down: over the whole of Arctic while he walks on it, and round Hui Sin while you talk
+// to her. Real flakes in the 3D world, so they pass behind things and in front of them, small far
+// off and big and soft near the lens. Three kinds fall together: fine powder, soft round flakes, and
+// a few six-armed crystals that turn as they drift and catch the light now and then. Outdoors a
+// slow wind leans them all the same way and lets go again (`blow`).
 //
 // One draw call, and all the movement is in the vertex shader: nothing is updated per flake on the
 // CPU. The flakes live in a box in the space of whatever this is added to (y up) and wrap round it
@@ -17,6 +18,7 @@ const VERT = /* glsl */ `
   uniform float uPx;           // pixels per world unit at distance 1
   uniform vec3  uBox;          // the box: width, height, depth
   uniform float uFloor;        // the bottom of the box
+  uniform vec2  uWind;         // how far the wind has carried them so far (x, z)
   varying float vAlpha;
   varying float vKind;
   varying float vTurn;
@@ -30,7 +32,10 @@ const VERT = /* glsl */ `
     float wander = 0.18 + aKind.z * 0.16;
     p.x += sin(uTime * (0.35 + r * 0.5) + r * 40.0) * wander + uTime * 0.05;
     p.z += cos(uTime * (0.28 + r * 0.4) + r * 23.0) * wander * 0.8;
+    // the wind takes the light powder further than the heavy crystals
+    p.xz += uWind * (1.15 - aKind.z * 0.22 + r * 0.2);
     p.x = (fract(p.x / uBox.x + 0.5) - 0.5) * uBox.x;
+    p.z = (fract(p.z / uBox.z + 0.5) - 0.5) * uBox.z;
 
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     float dist = -mv.z;
@@ -120,7 +125,7 @@ export class Snowfall {
     this._mat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 }, uOpacity: { value: 0 }, uPx: { value: 600 },
-        uBox: { value: new THREE.Vector3(...box) }, uFloor: { value: floor },
+        uBox: { value: new THREE.Vector3(...box) }, uFloor: { value: floor }, uWind: { value: new THREE.Vector2() },
       },
       vertexShader: VERT, fragmentShader: FRAG,
       transparent: true, depthWrite: false,
@@ -135,6 +140,19 @@ export class Snowfall {
   /** 0 is no snow, 1 is all of it. Hidden outright at 0, so it costs nothing while she is not on stage. */
   get opacity() { return this._mat.uniforms.uOpacity.value }
   set opacity(v) { this._mat.uniforms.uOpacity.value = v; this.points.visible = v > 0.003 }
+
+  /**
+   * Outdoors: a slow wind that comes and goes, leaning the whole fall one way and then letting it
+   * hang. Call every frame while it shows; `strength` 1 is a light breeze.
+   */
+  blow(dt, time, strength = 1) {
+    const gust = 0.5 + 0.5 * Math.sin(time * 0.11) * Math.sin(time * 0.043 + 1.3)       // 0..1, minutes long
+    const dir = 0.9 * Math.sin(time * 0.031) + 0.5 * Math.sin(time * 0.017 + 2)          // it backs and veers
+    const speed = (0.12 + 0.75 * gust * gust) * strength
+    const w = this._mat.uniforms.uWind.value
+    w.x += Math.cos(dir) * speed * dt
+    w.y += Math.sin(dir) * speed * dt
+  }
 
   /** Every frame while it shows. `pxHeight` is the height of the picture in real pixels. */
   update(time, camera, pxHeight) {

@@ -3,13 +3,7 @@ import * as THREE from 'three'
 // ── motionType: 0=fall  1=swirl  2=sweep  3=fountain ─────────────────────────
 // ── shapeType:  0=circle  1=oval  2=disc  3=rect ─────────────────────────────
 const CONFIGS = {
-  arctic_island: {
-    count: 90, color: [0.86, 0.94, 1.00], pixelSize: 2.9,
-    motionType: 0, shapeType: 0,
-    spread: 5.0, fallTop: 5.6, fallBot: 0.3,
-    driftAmp: 0.3, windDrift: 0.0,    // a soft sway, no wind: it comes nearly straight down
-    speedMid: 0.38, speedVar: 0.12,
-  },
+  // (Arctic's snow is its own thing: scene/Snowfall.js, set up in main.js)
   desert_island: {
     count: 50, color: [0.95, 0.76, 0.42], pixelSize: 1.6,
     motionType: 1, shapeType: 0,

@@ -1,8 +1,7 @@
 // The Pirate Ship's Travel Log.
 //
 // Left: the Storybook globe (TravelGlobe.js), every visited country painted
-// in its flag and every map pin glowing, with the fishing postcard tucked in
-// the corner. Right: the six numbers, then every country as its own shape
+// in its flag and every map pin glowing. Right: the six numbers, then every country as its own shape
 // filled with its flag. Point at a country on either side and the globe
 // turns to it and lights it up. Only the country list scrolls.
 //
@@ -114,11 +113,6 @@ export const TRAVEL_HTML = `
     <div class="tl-globe">
       <div class="tl-stage" id="tl-stage">
         <div class="tl-tag" id="tl-tag" aria-live="polite"><b></b><span></span></div>
-        <figure class="tl-card">
-          <img src="${BASE}islandphoto/pirate-postcard.webp" alt="Eric on a boat holding up a fish he caught" width="450" height="600" decoding="async">
-          <span class="tl-stamp" aria-hidden="true"><i><svg viewBox="0 0 24 14"><path d="M2 7c3-5 10-6 15-2l5-3-1.5 5L22 12l-5-3c-5 4-12 3-15-2z" fill="#fff"/><circle cx="6" cy="6" r="0.9" fill="#0b6f86"/></svg></i></span>
-          <svg class="tl-postmark" viewBox="0 0 64 34" aria-hidden="true" fill="none" stroke="#2a2238" stroke-width="1.2"><circle cx="17" cy="17" r="14"/><circle cx="17" cy="17" r="10.5" stroke-width="0.7"/><path d="M33 9q4-3 8 0t8 0t8 0M33 15q4-3 8 0t8 0t8 0M33 21q4-3 8 0t8 0t8 0M33 27q4-3 8 0t8 0t8 0" stroke-linecap="round"/></svg>
-        </figure>
       </div>
       <div class="tl-foot">
         <span class="tl-live" id="travel-status" aria-live="polite">Loading…</span>

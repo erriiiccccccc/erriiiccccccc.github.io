@@ -9,7 +9,7 @@
 //                     down again at the far end, and back the other way a few seconds later (it turns
 //                     round under water, where nobody sees)
 //   the fishing boat, the jet skis: rock where they are
-//   the icebergs      rock, and wander a little about where they were put
+//   the icebergs      rock, turn, and sail out from the shore to wander about, each in its own patch of open water
 //
 // Nothing here is special to walking: these are the same meshes the walking rules (character/Footing.js)
 // feel with Eric's body, so whatever comes at him pushes him aside, and nothing can hold him.
@@ -25,6 +25,7 @@ import * as THREE from 'three'
 import { CRUISE_ROUTE, ORCA_LANE } from '../data/seaRoutes.js'
 
 const RAD = Math.PI / 180
+const ROAM = [0.35, 0.7, 1.1]            // how far an iceberg may wander about its patch of open water: the widest that fits
 
 // ── the ship ──
 const SHIP_SPEED = 0.45              // world units a second: a lap of her 75 unit loop takes about 2 min 50 s
@@ -48,7 +49,7 @@ const ORCA_SINK = 1.8                // at the very start: seconds to slide unde
 const BOB = {
   fishing_boat: { heave: 0.035, roll: 3.2, pitch: 1.8, time: 3.1 },
   jetski:       { heave: 0.018, roll: 2.6, pitch: 1.6, time: 2.3 },
-  iceberg:      { heave: 0.03, roll: 1.4, pitch: 1.4, time: 6.2, drift: 0.22, turn: 5 },   // and wanders this far, turning this much
+  iceberg:      { heave: 0.07, roll: 3.2, pitch: 2.6, time: 5.2, drift: true, turn: 24 },   // and sails out to open water and wanders there (`giveRoom`), turning this much
 }
 const EASE_IN = 4                    // seconds for the rocking to grow from nothing once the world opens
 
@@ -158,6 +159,108 @@ export class Afloat {
         .applyQuaternion(planet.getWorldQuaternion(_q2).invert())
     } else this.normal.copy(dir)
     return planet.worldToLocal(_v.copy(best.point)).length()
+  }
+
+  /**
+   * Where may the icebergs go? Each is given a patch of open water of its own near where it was put:
+   * no island, no boat, no other iceberg's patch, clear of the liner's loop and the orca's lane, with
+   * open water all the way out to it. It sails out there and wanders about in it. (They are drawn
+   * hard against Arctic's shore, so there is no room where they lie.) Looking takes about half a
+   * second in all, so it is done a sliver at a time: call this each frame, once the world's walls are
+   * known, until `roomGiven`.
+   * @param {(dir: THREE.Vector3, skip: THREE.Object3D[]) => boolean} seaFirst  is the sea the first thing
+   *        under the sky along `dir` (the planet's own space), not counting anything in `skip`?
+   * @param {number} [budget]  milliseconds it may take of this frame
+   */
+  giveRoom(seaFirst, budget = 2) {
+    this._looking ||= this._lookForRoom(seaFirst)
+    const until = performance.now() + budget
+    do { if (this._looking.next().done) { this._looking = null; this.roomGiven = true; return } } while (performance.now() < until)
+  }
+
+  * _lookForRoom(seaFirst) {
+    const bergs = this.bobbers.filter(b => b.how.drift)
+    // how wide each is on the water
+    const toPlanet = new THREE.Matrix4().copy(this.planet.matrixWorld).invert()
+    for (const b of bergs) {
+      if (b.half !== undefined) continue
+      let wide = 0
+      b.top.updateWorldMatrix(true, true)
+      b.top.traverse(o => {
+        if (!o.isMesh) return
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
+        const { min, max } = o.geometry.boundingBox
+        for (let i = 0; i < 8; i++) {
+          _v.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(o.matrixWorld).applyMatrix4(toPlanet).sub(b.home.p)
+          _v.addScaledVector(b.up, -_v.dot(b.up))
+          wide = Math.max(wide, _v.length())
+        }
+      })
+      b.half = wide * 0.8                            // (a box's corners reach further than the ice does)
+    }
+    const skip = bergs.map(o => o.top), spot = new THREE.Vector3(), probe = new THREE.Vector3()
+    for (const b of bergs) {
+      const R = b.home.p.length()
+      const at = (from, dx, dz, out) => out.copy(from).addScaledVector(b.fwd, dx).addScaledVector(b.side, dz).normalize()
+      /** Would it float free with its middle there? */
+      const fits = (dir) => {
+        if (!seaFirst(dir, skip) || !this.clearOfWays(dir, 1.3 + b.half)) return false
+        _c.copy(dir).multiplyScalar(R)
+        for (let i = 0; i < 8; i++) {
+          const a = i / 8 * Math.PI * 2, r = b.half + 0.3
+          if (!seaFirst(at(_c, Math.cos(a) * r, Math.sin(a) * r, _b), skip)) return false
+        }
+        return true
+      }
+      // every place it could sail to, and how far it could wander from each
+      b.spots = []
+      for (const reach of [1.4, 2.1, 2.8, 3.5]) {
+        for (let i = 0; i < 12; i++) {
+          yield
+          const a = i / 12 * Math.PI * 2
+          at(b.home.p, Math.cos(a) * reach, Math.sin(a) * reach, spot)
+          if (!fits(spot)) continue
+          // open water all the way out to it
+          let way = true
+          for (const f of [0.3, 0.55, 0.8]) way = way && seaFirst(at(b.home.p, Math.cos(a) * reach * f, Math.sin(a) * reach * f, _a), skip)
+          if (!way) continue
+          spot.multiplyScalar(R)
+          const here = spot.clone()
+          for (const d of ROAM) {
+            let open = true
+            for (let j = 0; j < 8 && open; j++) { yield; open = fits(at(here, Math.cos(j / 8 * Math.PI * 2) * d, Math.sin(j / 8 * Math.PI * 2) * d, probe)) }
+            if (!open) break
+            b.spots.push({ c: here, room: d, reach })
+          }
+        }
+      }
+    }
+    yield
+    this._sharePatches(bergs)
+  }
+
+  /** Every iceberg knows where it could go: now share the water out, so that as many as can sail, and none meets another. */
+  _sharePatches(bergs) {
+    for (const b of bergs) b.spots.push({ c: b.home.p, room: 0, reach: 0 })       // or it stays where it was drawn
+    let best = null
+    const pick = [], apart = (b, s, o, t) => (!s.room && !t.room) || s.c.distanceTo(t.c) >= s.room + t.room + b.half + o.half + 0.25
+    const choose = (i, score) => {
+      if (i === bergs.length) { if (!best || score > best.score) best = { score, pick: pick.slice() }; return }
+      for (const s of bergs[i].spots) {
+        let ok = true
+        for (let j = 0; j < i && ok; j++) ok = apart(bergs[i], s, bergs[j], pick[j])
+        if (!ok) continue
+        pick[i] = s
+        choose(i + 1, score + (s.room ? 10 + s.room - s.reach * 0.2 : 0))
+      }
+    }
+    choose(0, 0)
+    bergs.forEach((b, i) => {
+      const s = best.pick[i]
+      b.roam = s.room ? { c: s.c, room: s.room, from: this.time } : null
+      b.spots = null
+      if (import.meta.env.DEV) console.debug(`[sea] an iceberg ${b.half.toFixed(2)} across ` + (s.room ? `sails ${s.reach} out and wanders ${s.room}` : 'has no open water near it, and only rocks'))
+    })
   }
 
   /** Is this direction at least `room` units from the ship's loop and the orca's lane? (For anything set adrift.) */
@@ -278,10 +381,16 @@ export class Afloat {
     _p.copy(home.p).addScaledVector(b.up, how.heave * Math.sin(w * t) * k)
     _q.setFromAxisAngle(b.fwd, how.roll * RAD * Math.sin(w * t / 1.31 + 1.7) * k)
     _q.multiply(_q2.setFromAxisAngle(b.side, how.pitch * RAD * Math.sin(w * t / 0.83 + 0.6) * k))
-    if (how.drift) {
-      const e = smooth(this.time / 20)             // the wander is too slow to need calming
-      _p.addScaledVector(b.fwd, how.drift * Math.sin(t / 6.5) * e).addScaledVector(b.side, how.drift * Math.sin(t / 9.1 + 2) * e)
-      _q.premultiply(_q2.setFromAxisAngle(b.up, how.turn * RAD * Math.sin(t / 10.7) * e))
+    if (how.drift && b.roam) {
+      // out to its own patch of open water over the first half minute, then a slow wander about in it
+      const { c, room, from } = b.roam
+      const e = smooth((this.time - from) / 32) * Math.min(1, k * 4)
+      _d.copy(c).addScaledVector(b.fwd, room * Math.sin(t / 4.7)).addScaledVector(b.side, room * 0.85 * Math.sin(t / 6.4 + 2))
+      _d.sub(home.p).multiplyScalar(e).add(home.p).normalize()
+      // the sea is round: down onto it there, upright
+      _p.copy(_d).multiplyScalar(home.p.length() + how.heave * Math.sin(w * t) * k)
+      _q.premultiply(_q2.setFromAxisAngle(b.up, how.turn * RAD * Math.sin(t / 8.3 + 1) * e))
+      _q.premultiply(_q2.setFromUnitVectors(b.up, _d))
     }
     this._set(b.top, _p, _q.multiply(home.q))
   }
