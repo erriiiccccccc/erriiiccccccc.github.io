@@ -18,7 +18,7 @@ import { Camera } from './scene/Camera.js'
 import { ShootingStars } from './scene/ShootingStars.js'
 import { Glow } from './scene/Glow.js'
 import { SkyDecor } from './scene/SkyDecor.js'
-import { IslandParticles } from './scene/IslandParticles.js'
+import { Weather, WEATHER } from './scene/Weather.js'
 import { ISLANDS, WALK_ORDER, prebuildIslandPanels } from './data/content.js'
 import { warmTravel, adoptGlobeRenderer } from './travel/TravelStats.js'
 import { UI } from './ui/UI.js'
@@ -48,7 +48,6 @@ import { PhotoPost } from './scene/PhotoPost.js'
 import { Ripples } from './scene/Ripples.js'
 import { Snowprints, BOOT_L, BOOT_R, PAW } from './scene/Snowprints.js'
 import { Hearth } from './scene/Hearth.js'
-import { Snowfall } from './scene/Snowfall.js'
 import { Critters } from './scene/Critters.js'
 import { Snowball, Puffs } from './scene/LuckyTricks.js'
 import { Afloat } from './scene/Afloat.js'
@@ -353,7 +352,6 @@ function applyQualityPreset(preset) {
     lighting.sunLight.shadow.map = null
   }
   skyDecor.setSkyTier(qualitySettings.skyTier)
-  islandParticles.setScale(qualitySettings.particleScale)
   applyGlassCss(qualitySettings)
   glow.enabled = qualitySettings.glow
 }
@@ -403,7 +401,7 @@ settingsOverlay.onHintsChange = (visible) => {
   controlsHintEl.setAttribute('aria-hidden', String(!visible))
   if (!visible) { controlsHintEl.classList.add('faded'); hintShown = false }
 }
-// applyRestored() runs after skyDecor / islandParticles exist (see below)
+// applyRestored() runs after skyDecor exists (see below)
 
 // ─── HUD corner buttons ───────────────────────────────────────────────────────
 const hudBtnsEl = document.createElement('div')
@@ -2145,7 +2143,6 @@ function setupArctic(model) {
 function tickArctic(dt) {
   hearth.update(dt, reducedMotion)
   const here = activeIslandName === ARCTIC_ISLAND
-  tickArcticSnow(dt, here)
   _arcticAwake = here ? 14 : _arcticAwake - dt
   if (_arcticAwake <= 0) return
   critters.update(dt, {
@@ -2592,31 +2589,34 @@ const loaderApproach = new LoaderApproach({
 })
 scene.add(loaderApproach.group)
 
-// --- Island Particles ---
-const islandParticles = new IslandParticles()
-islandParticles.setScale(qualitySettings.particleScale)
-planetGroup.add(islandParticles.group)
-// Arctic's weather: real flakes over the whole island, falling along the island's own up (scene/Snowfall.js).
-// It hangs in the island particles' group, so it is compiled and first drawn with them.
-const arcticSnow = new Snowfall({ count: Math.round(1900 * Math.max(0.3, qualitySettings.particleScale)), box: [26, 12, 26], floor: -2.8 })
-const arcticSky = new THREE.Group()
-arcticSky.add(arcticSnow.points)
-islandParticles.group.add(arcticSky)
-let _arcticR = 11.6                           // how far Arctic's snow is from the planet's middle: read from where he stands on it
-function tickArcticSnow(dt, here) {
-  const want = here && !reducedMotion && qualitySettings.particleScale >= 0.05 && !hsStage?.isOpen() ? 1 : 0
-  if (!want && !arcticSnow.points.visible) return
-  arcticSnow.opacity += (want - arcticSnow.opacity) * Math.min(1, dt * (want ? 0.9 : 2.4))
-  const dir = islandDirs[ARCTIC_ISLAND]
-  if (!dir || !arcticSnow.points.visible) return
-  if (here && isGrounded) _arcticR = planetGroup.worldToLocal(_snowV.copy(modelGroup.position)).length()
-  arcticSky.position.copy(dir).multiplyScalar(_arcticR)
-  arcticSky.quaternion.setFromUnitVectors(WORLD_UP, dir)
-  const t = performance.now() / 1000
-  arcticSnow.blow(dt, t)
-  arcticSnow.update(t, camSystem.camera, renderer.domElement.height)
+// --- The weather: every island's own, all round him while he stands on it (scene/Weather.js) ---
+const weatherSky = new THREE.Group()
+planetGroup.add(weatherSky)
+const weathers = []
+for (const [name, what] of Object.entries(WEATHER)) {
+  const w = new Weather(what), sky = new THREE.Group()
+  sky.add(w.mesh)
+  weatherSky.add(sky)
+  weathers.push({ name, w, sky, r: 11.6 })       // r: how far it is from the planet's middle, read from where he stands
 }
-const _snowV = new THREE.Vector3()
+const _weatherV = new THREE.Vector3()
+function tickWeather(dt) {
+  const t = performance.now() / 1000, much = qualitySettings.particleScale
+  const on = !reducedMotion && much >= 0.05 && !hsStage?.isOpen()       // Hui Sin's stage has snow of its own
+  for (const q of weathers) {
+    const here = q.name === activeIslandName, want = here && on ? 1 : 0
+    if (!want && !q.w.mesh.visible) continue
+    q.w.opacity += (want - q.w.opacity) * Math.min(1, dt * (want ? 0.9 : 2.4))
+    const dir = islandDirs[q.name]
+    if (!dir || !q.w.mesh.visible) continue
+    if (here && isGrounded) q.r = planetGroup.worldToLocal(_weatherV.copy(modelGroup.position)).length()
+    q.sky.position.copy(dir).multiplyScalar(q.r)
+    q.sky.quaternion.setFromUnitVectors(WORLD_UP, dir)
+    q.w.much = Math.max(0.3, much)
+    q.w.blow(dt, t)
+    q.w.update(t, camSystem.camera, renderer.domElement.height)
+  }
+}
 
 // Restore settings now that optional scene systems exist (avoids TDZ on skyDecor)
 settingsOverlay.applyRestored()
@@ -3583,7 +3583,7 @@ async function warmPlayView(warmToken) {
 
   if (_charPrepared) await _charPrepared
   if (!stillActive()) return
-  await precompile(renderer, islandParticles.group, camSystem.camera, scene)
+  await precompile(renderer, weatherSky, camSystem.camera, scene)
   if (!stillActive()) return
   await uploadTextures(renderer, texturesOf(scene))
   if (!stillActive()) return
@@ -3678,10 +3678,10 @@ function warmShadowPrograms() {
   planetModel.visible = true
   him.visible = true
   him.position.set(0, charY, 0)
-  // the island particles show from the first moment of play: their first draw happens here too
-  // (they're invisible at zero opacity, and one pixel besides)
+  // the weather shows from the first moment of play: its first draw happens here too
+  // (it's invisible at zero opacity, and one pixel besides)
   const sparks = []
-  islandParticles.group.traverse(o => { if (o.isPoints) { sparks.push([o, o.visible]); o.visible = true } })
+  weatherSky.traverse(o => { if (o.isMesh) { sparks.push([o, o.visible]); o.visible = true } })
   renderer.getViewport(_vp); renderer.getScissor(_sc)
   const scissorWas = renderer.getScissorTest()
   renderer.setScissorTest(true)
@@ -4476,7 +4476,7 @@ function animate() {
   if (!uiDetailOpen) {
     if (!reducedMotion) shootingStars.update(dt, camSystem.camera)
     skyDecor.update(dt, time, reducedMotion)
-    islandParticles.update(dt, activeIslandName, charWorldY, reducedMotion, islandDirs)
+    tickWeather(dt)
   }
   camSystem.update(dt, charWorldY, heading, moving)
 

@@ -405,6 +405,8 @@ const NEXT = {
 class Bear extends Critter {
   constructor(mesh) {
     super(mesh, { tail: false })
+    mesh.material.side = THREE.DoubleSide        // his skin is folded in places: seen from both sides, no crack shows the sky through him
+    mesh.material.shadowSide = THREE.BackSide
     this.act = 'sleep'
     this.left = rand(...ACTS.sleep)
     this.look = 0

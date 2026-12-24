@@ -115,7 +115,7 @@ export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop,
 
   // the snow: all round her and the camera, fewer flakes on a phone
   const snow = new Snowfall({ count: window.innerWidth < 700 ? 420 : 760 })
-  g.add(snow.points)
+  g.add(snow.mesh)
 
   let state = 'closed'        // closed | opening | open | closing
   let busy = false
@@ -514,7 +514,7 @@ export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop,
       if (state === 'closed') return
       view = camera
       lights.update(0, performance.now() / 1000, calm())
-      if (snow.points.visible) snow.update(performance.now() / 1000, camera, pxHeight?.() ?? window.innerHeight)
+      if (snow.mesh.visible) snow.update(performance.now() / 1000, camera, pxHeight?.() ?? window.innerHeight)
       // the lens follows the box the words sit in (it slides up as it arrives, and rides above a phone's keyboard)
       if (glass && glass.opacity > 0) { const rc = form.getBoundingClientRect(); glass.setRect(rc.left, rc.top, rc.width, rc.height, rc.height / 2) }
       if (state !== 'open') return
@@ -531,11 +531,11 @@ export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop,
       }
     },
     /** What the stage draws in 3D, for making its shaders ready before it is first opened. */
-    warmRoots: [lights.group, snow.points],
+    warmRoots: [lights.group, snow.mesh],
     /** Shows them (the lights at no brightness, the snow at none) for one hidden first draw; returns the way back. */
     showForWarm() {
-      const was = [lights.group.visible, snow.points.visible]
-      lights.group.visible = true; snow.points.visible = true
+      const was = [lights.group.visible, snow.mesh.visible]
+      lights.group.visible = true; snow.mesh.visible = true
       // the page's own layer is laid out and painted once too, all but invisible, for a few frames
       el.hidden = false
       el.classList.add('is-warming', 'is-ready')
@@ -543,7 +543,7 @@ export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop,
         el.classList.remove('is-warming')
         if (state === 'closed') { el.classList.remove('is-ready'); el.hidden = true }
       }, 250)
-      return () => { lights.group.visible = was[0]; snow.points.visible = was[1] }
+      return () => { lights.group.visible = was[0]; snow.mesh.visible = was[1] }
     },
     /** For tests: where the camera is in its glide. */
     get settled() { return state === 'open' && !glide },
