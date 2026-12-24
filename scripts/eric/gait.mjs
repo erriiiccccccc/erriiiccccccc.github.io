@@ -14,7 +14,7 @@
 import { T, rig, clip, turnAt, write } from './rig.mjs'
 
 const KEYS = 24                       // key poses in a stride
-const JOG = 0.5                       // how much of the jog is his run
+const JOG = 0.3                       // how much of the walk is his run (none of it, and he shuffles)
 const HANG = 0.05                     // how high he floats between one foot and the next, running
 
 const R = await rig()
@@ -86,7 +86,7 @@ async function save(name, poses, len, ride) {
 
 console.log('walk'); const walk = stride(await clip('walk.glb'), 1.17, true)
 console.log('run'); const run = stride(await clip('run.glb'), 0.63, false)
-const JOG_LEN = run.len + (walk.len - run.len) * (1 - JOG) * 0.35          // his walk is slow; a jog steps nearly as quickly as a run
+const JOG_LEN = run.len + (walk.len - run.len) * (1 - JOG) * 0.62          // an easy step: nearer his walk's than his run's
 for (const [name, k, len, hang] of [['jog', JOG, JOG_LEN, HANG * 0.7], ['sprint', 1, run.len, HANG]]) {
   const poses = [...Array(KEYS).keys()].map(i => k === 1 ? run.at(i / KEYS) : mix(walk.at(i / KEYS), run.at(i / KEYS), k))
   const { ride, pace, stands } = rideOf(poses, hang)

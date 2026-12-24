@@ -12,7 +12,7 @@ const GAITS = {
   // speed: units a second over the ground (walking, with Shift)
   old: { body: 'ericlowpolyskeleton.glb', walk: 'walk.glb', run: 'run.glb', speed: [6.13, 11.03], loops: null },
   // covers: how far each loop goes in a second as it was made; most: the most it is hurried
-  new: { body: 'eric.glb', walk: 'jog.glb', run: 'sprint.glb', speed: [4, 8], loops: { walk: { covers: 1.54, most: 1.5 }, run: { covers: 2.16, most: 1.7 } } },
+  new: { body: 'eric.glb', walk: 'jog.glb', run: 'sprint.glb', speed: [2.5, 8], loops: { walk: { covers: 1.21, most: 1.2 }, run: { covers: 2.16, most: 1.7 } } },
 }
 let asked = null
 try { asked = new URLSearchParams(location.search).get('walk') } catch { /* no address to read */ }
