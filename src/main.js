@@ -1396,7 +1396,7 @@ async function setupPirateShip(model) {
 footing.block(() => cannon?.group, { w: 1.8, d: 1.5, x: 0.1, z: 0.02 })      // the carriage, the shot beside it and the coil of rope
 
 const _hereDir = new THREE.Vector3()
-const _shipRider = new THREE.Vector3(), _washDir = new THREE.Vector3()
+const _shipRider = new THREE.Vector3(), _washDir = new THREE.Vector3(), _shipFoot = new THREE.Vector3(), _shipQ = new THREE.Quaternion()
 // the water along her hull answers her rocking: a ring where she says, laid on the sea there
 pirateShip.onWash = (at, size, life, strength) => {
   const r = afloat.seaRadius(_washDir.copy(at).normalize())
@@ -1404,8 +1404,21 @@ pirateShip.onWash = (at, size, life, strength) => {
 }
 function tickPirateShip(dt) {
   // with him on her deck she rocks like a boat with someone aboard
-  const aboard = activeIslandName === PIRATE_ISLAND && isGrounded && !onWater && !isTeleporting
+  const aboard = pirateShip.ready && activeIslandName === PIRATE_ISLAND && isGrounded && !onWater && !isTeleporting
+  // the plank he stands on, in her own frame, before she moves
+  if (aboard) { pirateShip.rig.updateWorldMatrix(true, false); pirateShip.rig.worldToLocal(_shipFoot.copy(modelGroup.position)) }
   pirateShip.update(dt, reducedMotion, aboard ? planetGroup.worldToLocal(_shipRider.copy(modelGroup.position)) : null)
+  if (aboard && !reducedMotion) {
+    // He rides her: that plank stays under his feet as she rocks, so the deck never slides beneath him.
+    // (He stands still at the top of the world, so it is the planet that turns to bring the plank back.)
+    pirateShip.rig.updateWorldMatrix(true, false)
+    pirateShip.rig.localToWorld(_shipFoot)
+    _washDir.setFromMatrixPosition(planetGroup.matrixWorld)
+    _shipFoot.sub(_washDir).normalize()
+    _shipRider.copy(modelGroup.position).sub(_washDir).normalize()
+    planetGroup.quaternion.premultiply(_shipQ.setFromUnitVectors(_shipFoot, _shipRider))
+    planetGroup.updateMatrixWorld(true)
+  }
   cannon?.update(dt, reducedMotion)
   tickCannonView(dt)
   fireworks.update(dt, camSystem.camera, renderer.domElement.height)
