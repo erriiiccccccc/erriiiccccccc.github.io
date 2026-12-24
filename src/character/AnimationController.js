@@ -88,6 +88,7 @@ export class AnimationController {
     // Eric's rig has walk, run and climb clips; idle is his bind pose held still. There are no jump
     // clips yet, so a jump keeps whatever was playing (the state machine no-ops on a missing action).
     this._anims = { idle: null, walk: null, run: null, jump: null, walkJump: null, runJump: null }
+    this._loops = null    // how far his walk and run loops go in a second, if they are played as fast as he is going (gait.js)
     this._climb = null    // { action, times, rise }: the climb clip and how far up he is at each of its moments
   }
 
@@ -108,9 +109,11 @@ export class AnimationController {
     for (const key of ['walk', 'run']) {
       const clip = clips[key]
       if (!clip) continue
-      this._stripRootMotion([clip])
+      if (!clips.loops) this._stripRootMotion([clip])      // (the clean loops keep his hips: they rise and fall there)
       this._anims[key] = this.mixer.clipAction(clip)
     }
+
+    this._loops = clips.loops || null
 
     // Random idle variations — strip root motion so they play in place
     if (Array.isArray(clips.emotes)) {
@@ -206,9 +209,11 @@ export class AnimationController {
   }
 
   // ─── Update ────────────────────────────────────────────────────────────────
-  // Call every frame with current physics/input state.
-  update(dt, moving, sprinting, airborne) {
+  // Call every frame with current physics/input state. `pace`: how fast the ground goes by under him, units a
+  // second (below 0: he is backing up).
+  update(dt, moving, sprinting, airborne, pace = 0) {
     if (!this.ready || !this.mixer) return
+    this._keepPace(pace)
     this.mixer.update(dt)
 
     // ── While airborne: jump owns the state completely ──
@@ -246,6 +251,16 @@ export class AnimationController {
     } else {
       this._idleTimer = 0
     }
+  }
+
+  // His walk or run at the speed he is really going, backwards if he is backing up. Pushing against a wall or
+  // turning on the spot he still steps, slowly.
+  _keepPace(pace) {
+    const key = this._state === ANIM_STATE.WALK ? 'walk' : this._state === ANIM_STATE.RUN ? 'run' : null
+    if (!this._loops || !key || !this._anims[key]) return
+    const { covers, most } = this._loops[key], on = this._anims[key], was = this._anims[key === 'walk' ? 'run' : 'walk']
+    on.timeScale = Math.min(most, Math.max(0.6, Math.abs(pace) / covers)) * (pace < -0.05 ? -1 : 1)
+    if (was?.isRunning()) was.timeScale = on.timeScale * was.getClip().duration / on.getClip().duration      // the one fading out stays in step
   }
 
   // ─── Jump trigger ──────────────────────────────────────────────────────────
@@ -354,10 +369,20 @@ export class AnimationController {
       return
     }
 
+    // from one clean loop to the other in step (both begin on the same foot); from standing, off with his feet passing
+    const { walk, run } = this._anims, from = this._action
+    const inStep = this._loops && (toAction === walk || toAction === run)
+    const at = !inStep ? 0 : from === walk || from === run ? from.time / from.getClip().duration : 0.2
     toAction.reset()
     toAction.setLoop(THREE.LoopRepeat)
     toAction.setEffectiveWeight(1)
+    toAction.time = at * toAction.getClip().duration
     toAction.play()
+    if (inStep) {
+      if (from) from.crossFadeTo(toAction, duration, false)
+      this._action = toAction
+      return
+    }
     // warping=true keeps footstep phase stable during speed changes
     if (this._action) this._action.crossFadeTo(toAction, duration, true)
     this._action = toAction

@@ -12,6 +12,7 @@ import { Character } from './character/Character.js'
 import { Controls } from './character/Controls.js'
 import { Footing, FLOOR_LAYER } from './character/Footing.js'
 import { SIZE } from './character/size.js'
+import { GAIT } from './character/gait.js'
 import { TouchControls } from './character/TouchControls.js'
 import { AnimationController } from './character/AnimationController.js'
 import { Camera } from './scene/Camera.js'
@@ -2640,7 +2641,7 @@ let   modelLoaded = false
 const LOCO_BASE      = ASSET_BASE + 'locomotionNEW/'
 const gltfCharLoader = new GLTFLoader()
 
-gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
+gltfCharLoader.load(LOCO_BASE + GAIT.body, gltf => {
   const root = gltf.scene
 
   // 2.2 units tall at full size, feet at y=0
@@ -2691,8 +2692,8 @@ gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
   const loadGLB = p => new Promise((res, rej) => gltfCharLoader.load(p, res, undefined, rej))
   const clipOf  = r => (r.status === 'fulfilled' ? (r.value.animations[0] || null) : null)
   Promise.allSettled([
-    loadGLB(LOCO_BASE + 'walk.glb'),
-    loadGLB(LOCO_BASE + 'run.glb'),
+    loadGLB(LOCO_BASE + GAIT.walk),
+    loadGLB(LOCO_BASE + GAIT.run),
     loadGLB(LOCO_BASE + 'idleagree.glb'),
     loadGLB(LOCO_BASE + 'idlecall.glb'),
     loadGLB(LOCO_BASE + 'idlegreet.glb'),
@@ -2709,7 +2710,7 @@ gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
     // ...and the same three by name for the About emote buttons, each cut to where its gesture is
     // (the greet opens with three seconds of standing; the call holds the phone to his ear for twelve)
     const named = { greet: { clip: clipOf(g), from: 3.2, to: 7.0 }, agree: { clip: clipOf(a), from: 0.8, to: 3.7 }, call: { clip: clipOf(c), from: 2.6, to: 8.2 } }
-    animCtrl.loadGlbClips(root, { idle: null, walk: walkClip, run: runClip, emotes, named, climb: clipOf(cl) })
+    animCtrl.loadGlbClips(root, { idle: null, walk: walkClip, run: runClip, emotes, named, climb: clipOf(cl), loops: GAIT.loops })
     modelLoaded = true
 
     _footBones.L = root.getObjectByName('L_Foot')
@@ -2728,7 +2729,7 @@ gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
     })
   })
 
-}, undefined, err => console.error('ericlowpolyskeleton.glb load error:', err))
+}, undefined, err => console.error(GAIT.body + ' load error:', err))
 
 // ─── Controls ────────────────────────────────────────────────────────────────
 const controls = new Controls()
@@ -3797,9 +3798,9 @@ function startScene() {
 const clock   = new THREE.Clock()
 let   time    = 0
 let   idleTimer = 0
-const WALK_SPEED = 0.7 * SIZE   // radians of planet a second: his stride shrank with him
+const WALK_SPEED = GAIT.speed[0] / 11.7   // radians of planet a second (11.7: how far the ground is from its middle)
 const TURN_SPEED = 2.4
-const SPRINT_MULT = 1.8
+const SPRINT_MULT = GAIT.speed[1] / GAIT.speed[0]
 const DAMP = 5.0
 let heading  = 0
 let walkVel  = 0
@@ -4159,7 +4160,7 @@ function animate() {
     // No random idle emotes while exploring — the inspected character stays calm
     animCtrl.emotesEnabled = !presentationMode && !aboutOverlay.isOpen()
     // AnimationController owns all state decisions — just feed it inputs
-    animCtrl.update(dt, moving, sprint, !isGrounded)
+    animCtrl.update(dt, moving, sprint, !isGrounded, walkVel * (floorY || 11.7))
     // Mouse tracking for About overlay: applied AFTER mixer so offsets sit on
     // top of the animation pose rather than fighting it
     if (aboutOverlay.isOpen() && !IS_TOUCH) aboutTrackingTick()
