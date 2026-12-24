@@ -11,6 +11,8 @@ proportions everywhere.
 Where "north" is, is ours to choose (the planet has no poles), so it is chosen to flatter the map:
 the two poles go where they are farthest from any island, and the left and right edges of the map
 are cut through the widest stretch of open sea. Nothing is squashed against a pole or split in two.
+Once chosen it stays, so the map people know does not rearrange itself; it is chosen again only when land
+has moved onto a pole or across the cut, or when asked: npm run world:map -- replan
 
 The .json says how to get from a direction on the planet to a place on the picture (the game uses
 it for "you are here"), and where each island sits.
@@ -23,6 +25,7 @@ from mathutils.bvhtree import BVHTree
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT_PNG, OUT_JSON = argv[0], argv[1]
 W = int(argv[2]) if len(argv) > 2 else 2560
+REPLAN = 'replan' in argv                   # choose north afresh, even if the last one still works
 SEA_PLACES = ('planet',)                    # the ball itself: drawn as sea
 AFLOAT = ('sea',)                           # boats, whales, icebergs: drawn, but they are nobody's island
 
@@ -152,20 +155,37 @@ def widest_gap(n):
     return best / 2.0, ((at - best / 2.0 + 0.5) / 720 * 2 * np.pi) - np.pi
 
 
-scored = []
-for i in np.argsort(reach)[:400]:
-    gap, where = widest_gap(cand[i])
-    scored.append((min(gap, 14.0), -reach[i], gap, i, where))    # enough open sea to cut through, then the freest poles
-_, _, gap, i, seam = max(scored)
-north = cand[i]
-a, b = frame(north)
-meadow = np.concatenate(island_dirs.get('meadow', [sample])).mean(0)
-if north @ meadow < 0:                              # Meadow, where you start, sits in the northern half
-    north = -north; b = -b; seam = -seam
-lat_reach = math.degrees(math.asin(reach[i]))
+def kept():
+    """The north and the middle of the last map, while they still work: open sea at both poles and down the cut.
+    Without this, sliding one tree can tip the choice below and rearrange the whole Island Map."""
+    try:
+        last = json.load(open(OUT_JSON))
+        n, e = (np.array([v[0], -v[2], v[1]]) for v in (last['north'], last['east0']))     # from the game's axes back to Blender's
+    except (OSError, KeyError, ValueError):
+        return None
+    lat = np.arcsin(np.clip(sample @ n, -1, 1)); lon = np.arctan2(sample @ np.cross(n, e), sample @ e)
+    side = math.degrees(math.pi - np.abs(lon).max())                       # open sea either side of the cut
+    return (n, e, 2 * side, math.degrees(np.abs(lat).max())) if side > 1.5 and np.abs(lat).max() < math.radians(80) else None
+
+
+last = None if REPLAN else kept()
+if last:
+    north, east0, gap, lat_reach = last
+else:
+    scored = []
+    for i in np.argsort(reach)[:400]:
+        gap, where = widest_gap(cand[i])
+        scored.append((min(gap, 14.0), -reach[i], gap, i, where))    # enough open sea to cut through, then the freest poles
+    _, _, gap, i, seam = max(scored)
+    north = cand[i]
+    a, b = frame(north)
+    meadow = np.concatenate(island_dirs.get('meadow', [sample])).mean(0)
+    if north @ meadow < 0:                              # Meadow, where you start, sits in the northern half
+        north = -north; b = -b; seam = -seam
+    lat_reach = math.degrees(math.asin(reach[i]))
+    mid = seam + np.pi
+    east0 = np.cos(mid) * a + np.sin(mid) * b           # longitude 0, the middle of the map
 LAT_MAX = math.radians(min(82.0, max(66.0, lat_reach + 2.5)))      # the map stops just past the last land
-mid = seam + np.pi
-east0 = np.cos(mid) * a + np.sin(mid) * b           # longitude 0, the middle of the map
 east90 = np.cross(north, east0)
 
 # ── one ray per pixel ──────────────────────────────────────────────────────────

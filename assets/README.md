@@ -7,7 +7,7 @@
 | `assets/source/world.blend` | **The world you edit**, in Blender. Not in git (it is big, and the repo is public). |
 | `assets/source/world.glb` | The export of that file. Made by `npm run world`. Not in git. |
 | `public/world.glb` | The compressed copy the site loads. Made by `npm run world`. In git. |
-| `public/world-map.webp`, `src/data/worldMap.json` | The flat map of the planet on the Island Map screen, and where each island sits on it. Drawn from the Blender file by `npm run world` (or on its own, in about a minute: `npm run world:map`). In git. |
+| `public/world-map.webp`, `src/data/worldMap.json` | The flat map of the planet on the Island Map screen, and where each island sits on it. Drawn from the Blender file by `npm run world` (or on its own, in about a minute: `npm run world:map`). It keeps the same way up each time; `npm run world:map -- replan` lets it choose again. In git. |
 
 `assets/source/world.before-cleanup.glb` is the world as it was before the December 2026 tidy-up, kept as a way back.
 
@@ -19,7 +19,7 @@ Save the .blend, then:
 npm run world
 ```
 
-That exports the world, checks every name (it stops and tells you if something has no place), and compresses it into `public/world.glb`. The compression takes about 12 minutes, nearly all of it the pictures on the props. It then redraws the Island Map's flat map of the planet, so an island you moved shows where it now is. Last, because the loading screen flies toward a photo of the planet, it retakes that photo (`public/loader-planet.webp`).
+That exports the world, checks every name (it stops and tells you if something has no place), and compresses it into `public/world.glb`. The compression takes seconds. The first time, or after any picture on a prop changes, it takes 12 to 20 minutes, nearly all of it packing those pictures; each packed one is then kept in `assets/source/.ktx-cache/` (not in git) and used again. It then redraws the Island Map's flat map of the planet, so an island you moved shows where it now is. Last, because the loading screen flies toward a photo of the planet, it retakes that photo (`public/loader-planet.webp`).
 
 The photo also goes stale when the game's own props change (the Jukebox, the Doodle Wall, anyone's size). `npm test` takes a fresh one and fails if the saved one no longer matches. To retake it by hand: `npm run capture:loader` (it starts its own dev server).
 
@@ -33,7 +33,7 @@ Open the .blend and the outliner shows one collection per place:
 | `meadow` | `meadow:island`, `meadow:telescope`, `meadow:dock` (it stands in the water, but it is Meadow's) |
 | `lava` | `lava:island` |
 | `desert` | `desert:island`, `big_rock_1` to `6`, `cactus_1` to `3`, `rock_group_1` and `2`, `signpost`, `skull`, `tent`, `tumbleweed_1` to `5` |
-| `arctic` | `arctic:island`, `igloo`, `snow_tree_1` to `8`, `fox_1` to `7`, `polar_bear`, `snowman`, `chair`, `fishing_bucket`, `fishing_rod` |
+| `arctic` | `arctic:island`, `igloo`, six trees (`snow_tree_1`, `2`, `3`, `6`, `7`, `8`), `fox_1` to `7`, `polar_bear`, `snowman`, `chair`, `fishing_bucket`, `fishing_rod` |
 | `mountain` | `mountain:island` |
 | `pirate` | `pirate:ship` (the ship is the island), `pirate:sail_1` to `_3`, `pirate:flag`, `pirate:cargo` (her barrels and crates), `pirate:rigging` (the ropes from her masts) |
 | `sea` | Afloat, belonging to no island: `cruise_ship`, `fishing_boat`, `jetski_1` and `2`, `orca`, `iceberg_1` to `3` |
@@ -101,6 +101,7 @@ All of this is done by the game to what is in the file; nothing new is in the wo
   - They hold still when he has been off Arctic for a while, and with reduced motion they only change pose.
 - **The igloo's doorway glows** (`src/scene/Hearth.js`). The game finds the small dark panel inside the tunnel (the part of `arctic:igloo` whose material name has "dark" in it), paints firelight on it and puts a warm light at the tunnel's mouth. Keep that panel a separate, dark-material piece of the igloo, or the doorway stays dark (the game says so in the console and carries on).
 - **Snow keeps prints** (`src/scene/Snowprints.js`): his boots and Lucky's paws, on Arctic's ground only, gone in half a minute (`PRINT_LIFE`).
+- **There is room between the trees.** `scripts/world/clearing.py` (24 Dec 2026, run the same way as `ship.py`) took out the two in the middle of the clump and slid the other six apart. Moving one in Blender: keep 0.30 between the middles of two trees, or 0.20 from a tree's middle to anything else solid, or Eric gets stuck.
 - **Lucky's tricks** (`src/scene/LuckyTricks.js`, and the poses in `Lucky.js`): once he follows and sits, F pats him anywhere. On snow he sometimes digs up a snowball and brings it back.
 - **The sky thinks with her** (`skyThinks` in `src/islands/arcticStage.js`): the aurora swells while Hui Sin is working on an answer.
 

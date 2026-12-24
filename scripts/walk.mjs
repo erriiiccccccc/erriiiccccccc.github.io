@@ -21,7 +21,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { createServer } from 'node:net'
-import { mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = join(root, '.walk')
@@ -75,7 +75,9 @@ async function waitFor(url) {
 const PORT = await freePort()
 const BASE = `http://127.0.0.1:${PORT}/`
 const server = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', shell: true, cwd: root })
-rmSync(OUT, { recursive: true, force: true })
+// only the pictures this run retakes, so two runs at different sizes can go side by side
+if (!want) rmSync(OUT, { recursive: true, force: true })
+else for (const f of existsSync(OUT) ? readdirSync(OUT) : []) if (SIZES.some(([w, h]) => f.startsWith(`${w}x${h}-`))) rmSync(join(OUT, f), { force: true })
 mkdirSync(OUT, { recursive: true })
 
 let problems = 0

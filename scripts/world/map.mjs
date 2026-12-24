@@ -35,7 +35,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'world-map-'))
 const png = join(tmp, 'map.png')
 try {
   // drawn at twice the size it is shown, then brought down, so every edge is smooth
-  const run = spawnSync(blender, ['-b', blend, '-P', join(root, 'scripts', 'world', 'map.py'), '--', png, join(root, 'src', 'data', 'worldMap.json'), '2800'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+  const run = spawnSync(blender, ['-b', blend, '-P', join(root, 'scripts', 'world', 'map.py'), '--', png, join(root, 'src', 'data', 'worldMap.json'), '2800', ...process.argv.slice(2)], { encoding: 'utf8', maxBuffer: 1 << 26 })
   const line = (run.stdout || '').split(/\r?\n/).find(l => l.startsWith('MAP OK'))
   if (run.status !== 0 || !line) { console.error((run.stdout || '').split(/\r?\n/).slice(-12).join('\n'), run.stderr || ''); process.exit(1) }
   console.log(line)

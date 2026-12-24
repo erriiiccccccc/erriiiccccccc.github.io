@@ -26,6 +26,7 @@ public/travel-stats.json
 
 # Intermediate world optimisation output
 assets/source/world.optimized.tmp.glb
+assets/source/.ktx-cache/
 
 # Full-fidelity source GLB (~80MB) — keep locally; deploy uses public/world.glb
 assets/source/*.glb
