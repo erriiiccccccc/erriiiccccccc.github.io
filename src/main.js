@@ -49,6 +49,10 @@ import { Ripples } from './scene/Ripples.js'
 import { Afloat } from './scene/Afloat.js'
 import { Bottle } from './scene/Bottle.js'
 import { BottleNote } from './ui/BottleNote.js'
+import { PirateShip } from './scene/PirateShip.js'
+import { Cannon } from './scene/Cannon.js'
+import { Fireworks, SHOWS } from './scene/Fireworks.js'
+import { Dolphins } from './scene/Dolphins.js'
 import { BOTTLE_NOTES } from './data/bottleNotes.js'
 import { BOARD_DRAWINGS } from './data/doodleBoard.js'
 import { LoadDirector } from './loading/LoadDirector.js'
@@ -179,6 +183,20 @@ scene.add(planetGroup)
 const ripples = new Ripples()
 planetGroup.add(ripples.mesh)
 const afloat = new Afloat(ripples)
+
+// --- The Pirate Ship: she rocks, her sails fill, and on her deck a cannon that fires fireworks (scene/PirateShip.js) ---
+const pirateShip = new PirateShip()
+const shipSky = new THREE.Group()            // level with her deck and still: the fireworks' own space (up is her up)
+planetGroup.add(shipSky)
+const fireworks = new Fireworks()
+shipSky.add(fireworks.group)
+// one light for the bursts, so that the sails, the deck and the sea take each one's colour. Always
+// there (dark), so that no shader is rebuilt when the first shell goes up.
+const burstLight = new THREE.PointLight(0xffffff, 0, 60, 1.6)
+shipSky.add(burstLight)
+const dolphins = new Dolphins(ripples)
+planetGroup.add(dolphins.group)
+let cannon = null
 
 // --- Lighting ---
 const lighting = new Lighting()
@@ -860,6 +878,8 @@ perfMark('world_download_start')
         const nm = PLACE_ISLAND[placeOf(top)]
         if (nm && islandMeshes[nm] && top !== islandObjects[nm]) top.traverse(o => claim(o, nm))
       }
+      // the Pirate Ship last: her cloth takes its own material, which the claiming above would have copied away
+      try { await setupPirateShip(model) } catch (err) { console.warn('[ship] she stays as she was drawn:', err) }
     } else {
       const _bnds = {}
       const _sc   = new THREE.Vector3()
@@ -1237,6 +1257,151 @@ function addPoi({ key, target, island, color, iconKey, title, sub, foundSub, ope
 }
 
 const _dropRay = new THREE.Raycaster()
+
+// ── The Pirate Ship: her cloth, her cannon, the dolphins alongside ──────────
+// The cannon stands on the main deck at her rail, muzzle out over the sea. F by it: the barrel swings
+// up, the fuse burns, and a shell goes up to burst over the water. Which show it is comes out of a
+// bag that is emptied before it is refilled, so all of them are seen before any comes round again.
+const PIRATE_ISLAND = 'pirate_ship'
+const CANNON_SIZE = 0.8                       // the cannon is built life-size for a taller man; this sets it beside Eric
+const CANNON_AT = { z: 0.6, side: 1 }         // where along her (toward the bow from her middle) and at which rail (1: starboard)
+const SHELL = { speed: 12, fuse: 0.95, reach: 8.3, spread: 4.6 }   // how it flies; how far from the muzzle it bursts and how wide a show opens
+const HIS_ROOM = 2.2                          // how much of the picture's edge is kept clear round Eric while the camera watches the sky
+const SHOT_AFTER = 3.3                        // the camera stays on the sky this long after the burst
+const BURST_TAIL = { chrysanthemum: 'crackle', willow: 'fizz', crossette: 'pop', palm: 'fizz' }
+const _showBag = []
+let _burstGlow = 0
+const _burstColor = new THREE.Color()
+const _cnP = new THREE.Vector3(), _cnD = new THREE.Vector3(), _cnQ = new THREE.Quaternion()
+
+// While a shell is up, the camera draws back until both he and the burst are in the picture, at any
+// shape of screen, and comes home after. Where the burst will be is kept in the planet's own space,
+// so if he walks on meanwhile the picture still holds.
+const _cnBurst = new THREE.Vector3(), _cnSide = new THREE.Vector3()
+const _cnA = new THREE.Vector3(), _cnB = new THREE.Vector3(), _cnAxis = new THREE.Vector3()
+const _cnView = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 65 }
+let _cnShotT = -1
+function cannonView() {
+  const here = modelGroup.position
+  planetGroup.localToWorld(_cnB.copy(_cnBurst))
+  _cnAxis.subVectors(_cnB, here)
+  // the picture holds him at one end (and a little room about him) and the whole show at the other
+  const L = _cnAxis.length(), R = (L + SHELL.spread + HIS_ROOM) / 2
+  _cnAxis.normalize()
+  _cnView.look.copy(here).addScaledVector(_cnAxis, R - HIS_ROOM)
+  // from the side the camera was already on, square to the line from him to the burst
+  _cnA.copy(_cnSide).addScaledVector(_cnAxis, -_cnSide.dot(_cnAxis))
+  if (_cnA.lengthSq() < 1e-4) _cnA.set(0, 0, 1)
+  _cnA.normalize()
+  const cam = camSystem.camera, halfV = (_cnView.fov / 2) * Math.PI / 180
+  const half = Math.min(halfV, Math.atan(Math.tan(halfV) * cam.aspect))
+  _cnView.pos.copy(_cnView.look).addScaledVector(_cnA, R / Math.tan(half))
+  return _cnView
+}
+function lookAtTheSky() {
+  if (!cannon || ui.isPanelOpen() || isAnyOverlayOpen()) return
+  cannon.aim(_cnA, _cnB)
+  _cnA.addScaledVector(_cnB, SHELL.reach)
+  planetGroup.worldToLocal(_cnBurst.copy(_cnA))
+  if (_cnShotT < 0) {
+    _cnSide.subVectors(camSystem.camera.position, modelGroup.position)
+    _cnSide.y *= 0.25                              // from beside her more than from above: the sky behind the burst, the ship below it
+    if (_cnSide.lengthSq() < 0.5) _cnSide.set(0, 0, 1)
+    camSystem.setShot(cannonView, reducedMotion ? 0.01 : 1.1)
+  }
+  _cnShotT = 0.6 + SHELL.fuse + SHOT_AFTER
+  document.body.classList.add('sky-watch')        // the prompts step aside (overlay.css)
+}
+function tickCannonView(dt) {
+  if (_cnShotT < 0) return
+  _cnShotT -= dt
+  // something else has the camera now (he dived in, or opened the map): leave it be
+  const ours = camSystem._shot?.getShot === cannonView
+  if (_cnShotT < 0 || !ours) { _cnShotT = -1; document.body.classList.remove('sky-watch'); if (ours) camSystem.clearShot(reducedMotion ? 0.01 : 1.2) }
+}
+
+function nextShow() {
+  if (!_showBag.length) {
+    const last = nextShow.last
+    _showBag.push(...SHOWS.map(s => s.key))
+    for (let i = _showBag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [_showBag[i], _showBag[j]] = [_showBag[j], _showBag[i]] }
+    if (_showBag.length > 1 && _showBag[_showBag.length - 1] === last) _showBag.unshift(_showBag.pop())
+  }
+  return (nextShow.last = _showBag.pop())
+}
+
+async function setupPirateShip(model) {
+  await pirateShip.pictures
+  if (!pirateShip.read(model, planetGroup, worldName, (dir) => afloat.seaRadius(dir))) return
+  // her cloth sleeps and wakes with her island, as the rest of her does
+  for (const mesh of [...pirateShip.sails.map(s => s.mesh), pirateShip.flagMesh]) {
+    if (!mesh) continue
+    mesh.material._origColor = new THREE.Color(1, 1, 1)
+    mesh.material.color.setScalar(0.35)
+    mesh.material._isFloor = false
+    if (!islandMeshes[PIRATE_ISLAND]?.includes(mesh)) islandMeshes[PIRATE_ISLAND]?.push(mesh)
+  }
+  shipSky.position.copy(pirateShip.centre)
+  shipSky.quaternion.copy(pirateShip.rig.quaternion)
+  shipSky.updateMatrixWorld(true)
+
+  // the cannon: at the rail, as far out as the deck goes, looking out to sea
+  const spot = pirateShip.cannonSpot(CANNON_AT.z, CANNON_AT.side, 0.52 * CANNON_SIZE)   // its muzzle just clears the rail
+  if (spot) {
+    cannon = new Cannon()
+    cannon.group.scale.setScalar(CANNON_SIZE)
+    cannon.group.position.set(spot.x, spot.y, spot.z)
+    cannon.group.rotation.y = CANNON_AT.side > 0 ? Math.PI / 2 : -Math.PI / 2        // its muzzle (+Z) out over her side
+    pirateShip.rig.add(cannon.group)
+    lightWithIsland(cannon.group, PIRATE_ISLAND)
+    cannon.onFuse = () => { sfx.fuse(); lookAtTheSky() }
+    cannon.onFire = (at, dir) => {
+      shipSky.updateWorldMatrix(true, false)
+      _cnP.copy(at); shipSky.worldToLocal(_cnP)
+      _cnD.copy(dir).applyQuaternion(shipSky.getWorldQuaternion(_cnQ).invert()).normalize()
+      fireworks.launch(nextShow(), _cnP, _cnD, SHELL.speed, SHELL.fuse)
+      sfx.cannon()
+    }
+    fireworks.onBurst = (show, x, y, z) => {
+      sfx.burst(BURST_TAIL[show.key] || '')
+      burstLight.position.set(x, y, z)
+      _burstColor.setRGB(...(show.flash || [1, 0.82, 0.6]))
+      _burstGlow = 1
+    }
+    try { await renderer.compileAsync(cannon.group, camSystem.camera, scene) } catch { /* it compiles when first seen */ }
+    addPoi({
+      key: 'cannon', target: cannon.group, island: PIRATE_ISLAND, arrow: false,
+      color: 0xF59E0B, iconKey: 'flame', title: 'The Cannon', sub: 'light the fuse', foundSub: 'once more',
+      range: 1.9,
+      measure: () => cannon.group.getWorldPosition(_jbPos).distanceTo(modelGroup.position),
+      open: () => { cannon.fire() },
+    })
+  }
+  dolphins.onSplash = (at, big) => {
+    // heard only from near enough to see it
+    if (at.distanceTo(modelGroup.position) < 9) sfx.splash(big)
+  }
+  dolphins.read(pirateShip, (dir) => afloat.seaRadius(dir), openSea)
+}
+footing.block(() => cannon?.group, { w: 1.8, d: 1.5, x: 0.1, z: 0.02 })      // the carriage, the shot beside it and the coil of rope
+
+const _hereDir = new THREE.Vector3()
+function tickPirateShip(dt) {
+  pirateShip.update(dt, reducedMotion)
+  cannon?.update(dt, reducedMotion)
+  tickCannonView(dt)
+  fireworks.update(dt, camSystem.camera, renderer.domElement.height)
+  if (_burstGlow > 0.001) {
+    _burstGlow *= Math.exp(-dt * 2.6)
+    burstLight.color.copy(_burstColor)
+    burstLight.intensity = 260 * _burstGlow
+  } else if (burstLight.intensity) burstLight.intensity = 0
+  // where he is, as a direction from the planet's middle: the dolphins only come when he is near enough to see them
+  _hereDir.copy(modelGroup.position); planetGroup.worldToLocal(_hereDir).normalize()
+  // and not while the cruise ship is passing her bow
+  const liner = afloat.ship, passing = !!liner && liner.at.dot(_cnA.copy(pirateShip.centre).normalize()) > 0.7
+  dolphins.update(dt, reducedMotion || passing, _hereDir)
+}
 
 // ── The bottle: one note adrift, now and then ───────────────────────────────
 // Not every visit, and never in the same place twice. A little after the world opens the dice are
@@ -2765,6 +2930,12 @@ if (import.meta.env.DEV) {
     get footing() { return footing },
     // The sea (scene/Afloat.js): what moves on it, and `bottle()` sets the bottle adrift a few steps from him
     get afloat() { return afloat },
+    get ship() { return pirateShip },
+    get cam() { return camSystem },
+    get cannon() { return cannon },
+    get fireworks() { return fireworks },
+    get dolphins() { return dolphins },
+    fire(show) { if (show) { _showBag.length = 0; _showBag.push(show) } return cannon?.fire() },
     get onWater() { return onWater },
     bottle: (near = true) => { makeBottle(); return castBottle(true, near) },
     get bottleAt() { return bottle?.out ? bottle.group.position.clone().normalize().toArray() : null },
@@ -3229,6 +3400,7 @@ function revealRealPlanet() {
 function startScene() {
   loaderApproach.clear()
   afloat.start()
+  pirateShip.start()
   ui.endWarm()
   sceneStarted = true
   loadDirector?.markLive()
@@ -3368,6 +3540,7 @@ function animate() {
 
   // the sea moves first, so that what he walks into this frame is where it is this frame
   afloat.update(dt, reducedMotion)
+  tickPirateShip(dt)
   ripples.update(dt)
   tickBottle(dt)
 

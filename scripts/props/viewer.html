@@ -22,7 +22,6 @@ const load = (name) => import(/* @vite-ignore */ `/src/scene/${name}.js`)
 const PROPS = {
   bottle: async () => { const { Bottle } = await load('Bottle'); const b = new Bottle(); b.place(new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); b._show = 1; return { object: b.group, update: (dt) => b.update(dt), sea: true } },
   cannon: async () => { const { Cannon } = await load('Cannon'); const c = new Cannon(); return { object: c.group, update: (dt) => c.update(dt), thing: c } },
-  flag: async () => { const { Flag } = await load('Flag'); const f = new Flag(); return { object: f.group, update: (dt) => f.update(dt), thing: f } },
   dolphin: async () => { const { Dolphin } = await load('Dolphins'); const d = new Dolphin(); return { object: d.group, update: (dt) => d.swim?.(dt), thing: d } },
 }
 

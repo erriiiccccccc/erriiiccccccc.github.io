@@ -338,6 +338,45 @@ class Sfx {
     this.noise({ at: 0.11, a: 0.02, d: 0.16, gain: 0.03, type: 'highpass', f: 2600, verb: 0.08 })
   }
 
+  // ── The Pirate Ship's cannon ──────────────────────────────────────────────
+
+  /** The fuse is lit: it spits for half a second. */
+  fuse() {
+    if (!this._ok()) return
+    this.noise({ a: 0.02, hold: 0.36, d: 0.12, gain: 0.03, type: 'highpass', f: 4200, verb: 0.05 })
+    this._crackle(16, 0.5, { lo: 3800, hi: 8000, gain: [0.012, 0.035], verb: 0.05 })
+  }
+
+  /** The shot: a thump you feel, the crack on top of it, and the shell whistling away. */
+  cannon() {
+    if (!this._ok()) return
+    this.tone(120, { type: 'sine', a: 0.002, d: 0.6, gain: 0.3, to: 34, verb: 0.3 })
+    this.noise({ a: 0.001, d: 0.09, gain: 0.26, type: 'lowpass', f: 2600, fTo: 500, verb: 0.3 })
+    this.noise({ at: 0.03, a: 0.01, d: 0.8, gain: 0.1, type: 'lowpass', f: 420, fTo: 90, verb: 0.55 })
+    this.tone(880, { at: 0.08, type: 'sine', a: 0.05, d: 0.75, gain: 0.014, to: 1900, verb: 0.5 })
+  }
+
+  /**
+   * A shell bursts overhead: a soft boom that rolls, then whatever the show does after.
+   * @param {'crackle'|'fizz'|'pop'|''} tail  the sparks' own sound
+   */
+  burst(tail = '') {
+    if (!this._ok()) return
+    this.tone(86, { type: 'sine', a: 0.003, d: 0.7, gain: 0.2, to: 40, verb: 0.6 })
+    this.noise({ a: 0.002, d: 0.16, gain: 0.15, type: 'lowpass', f: 1800, fTo: 380, verb: 0.6 })
+    this.noise({ at: 0.05, a: 0.03, d: 1.3, gain: 0.05, type: 'lowpass', f: 300, fTo: 80, verb: 0.8 })
+    if (tail === 'crackle') this._crackle(46, 1.25, { at: 0.5, lo: 2600, hi: 7500, gain: [0.012, 0.045], verb: 0.45 })
+    else if (tail === 'fizz') this.noise({ at: 0.25, a: 0.5, hold: 0.5, d: 1.5, gain: 0.02, type: 'highpass', f: 5200, verb: 0.5 })
+    else if (tail === 'pop') for (let i = 0; i < 5; i++) this.noise({ at: 0.62 + i * 0.045 + Math.random() * 0.05, a: 0.001, d: 0.09, gain: 0.07, type: 'bandpass', f: 1300 + Math.random() * 900, verb: 0.5 })
+  }
+
+  /** A dolphin goes back into the sea, some way off. */
+  splash(big = false) {
+    if (!this._ok() || this._throttle('splash', 90)) return
+    this.noise({ a: 0.012, d: big ? 0.42 : 0.26, gain: big ? 0.05 : 0.03, type: 'bandpass', f: 1500, fTo: 520, q: 0.7, verb: 0.3 })
+    this.noise({ at: 0.03, a: 0.02, d: 0.3, gain: big ? 0.03 : 0.016, type: 'highpass', f: 3800, verb: 0.25 })
+  }
+
   // ── Loading into the world ────────────────────────────────────────────────
 
   /**

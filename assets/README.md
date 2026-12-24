@@ -35,7 +35,7 @@ Open the .blend and the outliner shows one collection per place:
 | `desert` | `desert:island`, `big_rock_1` to `6`, `cactus_1` to `3`, `rock_group_1` and `2`, `signpost`, `skull`, `tent`, `tumbleweed_1` to `5` |
 | `arctic` | `arctic:island`, `igloo`, `snow_tree_1` to `8`, `fox_1` to `7`, `polar_bear`, `snowman`, `chair`, `fishing_bucket`, `fishing_rod` |
 | `mountain` | `mountain:island` |
-| `pirate` | `pirate:ship` (the ship is the island) |
+| `pirate` | `pirate:ship` (the ship is the island), `pirate:sail_1` to `_3`, `pirate:flag` |
 | `sea` | Afloat, belonging to no island: `cruise_ship`, `fishing_boat`, `jetski_1` and `2`, `orca`, `iceberg_1` to `3` |
 
 The Jukebox, the Doodle Wall, Hui Sin, her photo and Lucky are not in this file. The game builds them and stands them on the ground it finds (`src/main.js`).
@@ -54,7 +54,7 @@ The Jukebox, the Doodle Wall, Hui Sin, her photo and Lucky are not in this file.
 The game decides this from the name alone (`KINDS` in `src/character/Footing.js`); nothing needs setting in Blender.
 
 - **Ground** (he walks on it): the six islands, `pirate:ship`, `meadow:dock`, the sea. Slopes up to 50 degrees are walked, an edge up to 0.25 is stepped, anything steeper or taller stops him. Narrow gaps (between the dock's planks) are closed.
-- **Walked through**: the tumbleweeds, `desert:skull`, `desert:rock_group_*`, `desert:big_rock_4` to `_6`, the foxes, `arctic:snowman`, `arctic:chair`, `arctic:fishing_bucket`, `arctic:fishing_rod`.
+- **Walked through**: the Pirate Ship's sails and flag, the tumbleweeds, `desert:skull`, `desert:rock_group_*`, `desert:big_rock_4` to `_6`, the foxes, `arctic:snowman`, `arctic:chair`, `arctic:fishing_bucket`, `arctic:fishing_rod`.
 - **Solid** (a wall): everything else, and **anything new you add**. To let him through a new prop, add its name to `KINDS`. He is felt as a whole body, not a point: anything he ends up inside pushes him back out the short way, so a gap narrower than he is (about 0.45) is closed. Leave a full step (0.6 or more) between props he should walk between.
 - **Climbed**: `pirate:ship`, and `meadow:dock` from the water (`CLIMB` in the same file). Walk into it and he goes up.
 
@@ -72,6 +72,20 @@ Everything named `sea:...` moves once the world opens (`src/scene/Afloat.js`). H
 - **The Island Map's picture** (`public/world-map.webp`) is drawn from the Blender file, so it shows the cruise ship parked where the file has her.
 
 Also on the sea, built by the game and not in the world file: the rings his steps leave on the water (`src/scene/Ripples.js`) and, now and then, one bottle with a note in it (`src/scene/Bottle.js`; the notes are `src/data/bottleNotes.js`).
+
+## The Pirate Ship
+
+The ship is one mesh, `pirate:ship`, with one painted picture for all of it. On 24 Dec 2026 `scripts/world/ship.py` made her about a third wider and a fifth longer (no taller), took off her black sails and skull flags, and hung plain sheets in their place as objects of their own: `pirate:sail_1` to `pirate:sail_3` (biggest first) and `pirate:flag` at the mainmast top. Run it with `-- look <folder>` to see pictures without saving, `-- save` to save (it keeps `world.before-ship.blend`).
+
+What the game does with her (`src/scene/PirateShip.js`):
+
+- **Her own frame is worked out from her shape** (the keel is her longest way, the bow her narrow end), so she can be moved or turned in Blender freely.
+- **Every `pirate:` object rocks together**, a degree or two, about her waterline. A new prop on her deck only has to be named `pirate:...` to rock with her.
+- **The sheets are only markers.** The export thins meshes and drops their picture coordinates, so the game lays each sheet again as an even grid between its four corners. Keep a sheet a plain four-cornered shape; how many faces it has does not matter. The flag is drawn twice as long as it is tall from its mast edge, whatever its length in the file.
+- **What is on the cloth** (`src/scene/Cloth.js`): the photos in `public/pirate/` on the main and mizzen sails (`SAIL_PRINTS` in `PirateShip.js` says which goes where; crop a new photo to the sail's shape, 1.35 wide to 1 tall for the main, 1.13 to 1 for the mizzen), a compass rose drawn in code on the top sail, and the Jalur Gemilang on the flag. A sail reads the right way round from both sides.
+- **He walks through cloth** (`sail` and `flag` in `src/character/Footing.js`). The masts and yards are part of the ship and stop him.
+- **Built by the game, not in the file:** the cannon at her starboard rail (`src/scene/Cannon.js`; F fires one of the shows in `src/scene/fireworkShows.js`, drawn by `Fireworks.js`), and the dolphins that leap alongside (`src/scene/Dolphins.js`). To drop a firework show, delete it from `SHOWS`.
+- **The cruise ship passes 1.7 ahead of her bowsprit.** If she is moved or lengthened again, check `CRUISE_ROUTE` against her.
 
 ## Island ground
 
