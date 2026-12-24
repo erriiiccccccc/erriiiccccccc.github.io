@@ -19,10 +19,14 @@ const YAW = 0.5 * SIDE
 const BOX = 0.7                      // the model is in real metres; this brings it into the site
 const SINK = 0.52                    // how many of its metres are under the sand
 const DOOR_REST = -0.17              // the door never quite shuts
-const RINGS_AT = [0, 0.24, 0.32, 0.54, 0.82, 1.09, 1.36, 1.63, 1.9]     // the drift: two rings inside the box's walls, the rest outside
-const RINGS = RINGS_AT.length - 1, RD = RINGS_AT[RINGS], SEGS = 24
+const HOLE = 0.3, RINGS = 12, SEGS = 48   // the drift: a ring of sand round the box (it starts inside the walls), this many steps out and round
 
 const _v = V(), _w = V()
+
+/** How much of the dune is on this side of the box: 1 straight behind it, 0 at the door. */
+const leeward = (a) => { const c = 0.5 + 0.5 * Math.cos(a - (Math.PI / 2 - (YAW + Math.PI))); return c * c * (3 - 2 * c) }
+/** How far out the dune runs on that side. */
+const reach = (a) => 0.85 + 0.6 * leeward(a)
 
 function signTexture() {
   return canvasTexture(512, 80, (g, w, h) => {
@@ -83,46 +87,39 @@ export class PhoneBox {
    */
   settle(heightAt, radius, sand) {
     this.down.set(0, -radius / SITE_SCALE, 0)
-    const wind = YAW + Math.PI, curve = (r) => -r * r / (2 * radius / SITE_SCALE)
-    const base = (x, z) => heightAt(x, z) ?? curve(Math.hypot(x, z)) - 0.25
-    const mound = (r, a) => {
-      if (r < 0.3) return 0.06                                // the floor of the box: the dune leans on its back wall, it has not come through
-      const lee = Math.pow(Math.max(0, Math.cos(a - (Math.PI / 2 - wind))), 1.1)
-      return (0.1 + 0.5 * lee) * Math.pow(1 - sstep(0.16, 1, r / RD), 1.5) + 0.02 * Math.sin(a * 5 + r * 4) * sstep(0, 0.5, r) - 0.07 * sstep(0.7, 1, r / RD)
-    }
-    const mid = base(0, 0)
-    const H = [], at = (i, j) => { const r = RINGS_AT[i], a = (j % SEGS) / SEGS * Math.PI * 2; return V(Math.cos(a) * r, H[i][j % SEGS], Math.sin(a) * r) }
+    const bed = (x, z) => heightAt(x, z) ?? -(x * x + z * z) / (2 * radius / SITE_SCALE) - 0.2
+    // one soft dune: banked up on the back wall, trailing off behind the way the wind leaves it, and
+    // meeting the ground level all the way round, so that there is no edge to see
+    const H = this._ground = [], pos = [], index = []
     for (let i = 0; i <= RINGS; i++) {
       H.push([])
       for (let j = 0; j < SEGS; j++) {
-        const r = RINGS_AT[i], a = j / SEGS * Math.PI * 2, g = base(Math.cos(a) * r, Math.sin(a) * r)
-        // sand lies smooth over a step in the ground near the box, and follows it further out
-        H[i].push(lerp(Math.max(mid + curve(r), g), g, sstep(0.45, 0.95, r / RD)) + mound(r, a))
+        const a = j / SEGS * Math.PI * 2, u = i / RINGS, r = lerp(HOLE, reach(a), u), x = Math.cos(a) * r, z = Math.sin(a) * r
+        const y = bed(x, z) + lerp(0.07, 0.4, leeward(a)) * (1 - u * u) ** 2 * (1 - 0.25 * u) + 0.004
+        H[i].push(y); pos.push(x, y, z)
+        if (i < RINGS) { const p = i * SEGS + j, q = i * SEGS + (j + 1) % SEGS; index.push(p, q, q + SEGS, p, q + SEGS, p + SEGS) }
       }
     }
-    this._ground = H
-    const k = new Kit()
-    for (let i = 0; i < RINGS; i++) for (let j = 0; j < SEGS; j++) {
-      const p = at(i, j), q = at(i + 1, j), s = at(i + 1, j + 1), t = at(i, j + 1)
-      if (i === 0) k.tri(p, s, q, 0xffffff); else k.quad(p, t, s, q, 0xffffff)
-    }
-    this.drift = k.mesh(sand, false)
-    this.drift.geometry.deleteAttribute('color')
-    this.drift.geometry.computeVertexNormals()
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setIndex(index); g.computeVertexNormals()
+    this.drift = new THREE.Mesh(g, sand)
     this.drift.name = 'drift'
-    this.group.add(this.drift)
+    this.drift.receiveShadow = true
+    // and the sand on the floor of the box
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), sand)
+    floor.position.y = bed(0, 0) + 0.06; floor.rotation.y = YAW
+    this.group.add(this.drift, floor)
   }
 
   /** How high the sand is at x z (site space). */
   groundAt(x, z) {
     const H = this._ground, r = Math.hypot(x, z)
     if (!H) return 0
-    let i = 0
-    while (i < RINGS - 1 && RINGS_AT[i + 1] <= r) i++
-    const fu = clamp((r - RINGS_AT[i]) / (RINGS_AT[i + 1] - RINGS_AT[i]), 0, 1), w = (Math.atan2(z, x) / (Math.PI * 2) + 1) % 1 * SEGS
-    const j = Math.floor(w) % SEGS, fw = w - Math.floor(w), n = (j + 1) % SEGS
-    const edge = lerp(lerp(H[i][j], H[i][n], fw), lerp(H[i + 1][j], H[i + 1][n], fw), fu)
-    return r <= RD ? edge : edge - (r * r - RD * RD) / (2 * -this.down.y)
+    const a = Math.atan2(z, x), R = reach(a), u = clamp((r - HOLE) / (R - HOLE), 0, 1) * RINGS, w = (a / (Math.PI * 2) + 1) % 1 * SEGS
+    const i = Math.min(RINGS - 1, Math.floor(u)), j = Math.floor(w) % SEGS, fu = u - i, fw = w - Math.floor(w), n = (j + 1) % SEGS
+    const y = lerp(lerp(H[i][j], H[i][n], fw), lerp(H[i + 1][j], H[i + 1][n], fw), fu)
+    return r <= R ? y : y - (r * r - R * R) / (2 * -this.down.y)
   }
 
   // ── the box ───────────────────────────────────────────────────────────────

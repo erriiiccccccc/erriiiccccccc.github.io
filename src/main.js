@@ -1096,6 +1096,7 @@ perfMark('world_download_start')
       return
     }
 
+    matchPropsToIslands()
     _pendingMeaningfulFrame = true
     triggerArrival(model)
   } catch (err) {
@@ -1176,6 +1177,13 @@ function unlightFromIsland(root) {
     list.splice(i, 1)
   }
 }
+/** How brightly an island's own ground is lit right now (1 awake, 0.5 asleep, lower still while the world loads). */
+function islandLevel(islandName) {
+  const m = islandMeshes[islandName]?.find(o => o.material._origColor?.r > 0.01)?.material
+  return m ? m.color.r / m._origColor.r : 0.5
+}
+/** Give every prop that has only just appeared the light its island has, before it is ever drawn. */
+function matchPropsToIslands() { for (const name of ISLAND_NAMES) dimIslandProps(name, islandLevel(name), 0) }
 /** Move one island's code-built props a step `k` toward `bright` (1 awake, 0.5 asleep). A material seen
  *  for the first time (a model that has only just loaded) starts at `bright` straight away. */
 function dimIslandProps(islandName, bright, k) {
@@ -2150,15 +2158,17 @@ function tickArctic(dt) {
 
 // ── Desert: the phone box in the dunes ──────────────────────────────────────────────────────
 const DESERT_ISLAND = 'desert_island'
-// Where it stands: on the west tongue, on the flat stones past the signpost, in planet space (the ray down
+// Where it stands: on the west tongue, on the one level shelf of sand there, in planet space (the ray down
 // finds the ground), and which way its stage looks. Picked by measuring: from there the camera that
 // watches the pigeon leave has nothing in its way, on a laptop or a phone, and the open sky behind.
-const PHONE_AT = [-5.4, 0.5, 12.09], PHONE_FACES = [0.24, -0.97, 0]
+const PHONE_AT = [-5.75, -0.1, 12], PHONE_FACES = [-0.24, -0.97, 0]
 let phoneBox = null
 function setupPhoneBox(model) {
   const sand = findInWorld(model, 'desert:island'), meshes = []
   sand?.traverse(o => { if (o.isMesh) meshes.push(o) })
   if (!meshes.length) return
+  const stones = findInWorld(model, 'desert:rock_group_2')          // nearly buried where the box now stands: only slivers of them showed
+  if (stones) stones.visible = false
   planetGroup.updateMatrixWorld(true)
   const core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
   /** The sand along a way out from the planet's middle (planet space), or null where there is only sea. */
@@ -2203,7 +2213,7 @@ function setupPhoneBox(model) {
       }
     },
   })
-  const compile = (o) => renderer.compileAsync(o, camSystem.camera, scene)
+  const compile = async (o) => { await renderer.compileAsync(o, camSystem.camera, scene); matchPropsToIslands() }
   phoneBox.load(gltfLoader, ASSET_BASE + 'desert/phonebox.glb', compile).then(() => whenQuiet(async () => {
     // the pigeon and the dust are drawn once ahead, so that the first message costs nothing extra
     const quiet = [flight.pigeon.group, phoneBox.dots.points, phoneBox.feathers.list[0].m]
@@ -2223,7 +2233,7 @@ document.addEventListener('message-sent', (e) => {
 })
 const _dropA = new THREE.Vector3(), _dropB = new THREE.Vector3()
 footing.block(() => phoneBox?.group, { r: 0.72 / SITE_SCALE })
-footing.block(() => phoneBox?.group, { r: 0.8 / SITE_SCALE, x: -0.28, z: -0.5 })            // the high side of the drift behind it
+footing.block(() => phoneBox?.group, { r: 0.62 / SITE_SCALE, x: 0.24, z: -0.44 })            // the high side of the dune behind it
 
 function tickDesert(dt) {
   if (!phoneBox) return
@@ -4339,7 +4349,7 @@ function animate() {
   // a model that loads late (Hui Sin, Lucky) has materials the last pass never saw: look again now and then
   if ((_litScan += dt) > 0.5) {
     _litScan = 0
-    for (const name of ISLAND_NAMES) dimIslandProps(name, name === activeIslandName ? 1 : 0.4, 0)
+    matchPropsToIslands()
   }
   if (_islandLerpSettling > 0 || _forceIslandLerp) {
     _forceIslandLerp = false
