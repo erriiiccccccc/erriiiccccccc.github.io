@@ -18,18 +18,6 @@ const AIRBORNE = new Set([ANIM_STATE.JUMP, ANIM_STATE.WALK_JUMP, ANIM_STATE.RUN_
 // The part of the climb clip that is the climb: it opens with a beat of standing and ends with a second of it.
 const CLIMB_FROM = 0.3, CLIMB_TO = 2.2, CLIMB_FPS = 24
 
-// The standing jump clip, cut into the parts the game needs (seconds into the clip, which runs at 60 frames
-// a second). In it he stands, is deepest in his crouch at 0.7, leaves the ground at about 0.86, is highest
-// at 1.1, touches down at 1.4 and is upright again by 1.95. The game lifts him itself the moment the key
-// goes down, so the wind-up is left out: he springs out of the crouch as he rises.
-const JUMP_FPS    = 60
-const JUMP_SPRING = [0.74, 1.40]   // out of the crouch and through the air
-const JUMP_FALL   = [1.12, 1.36]   // coming down, legs long: what a fall with no jump before it plays
-const JUMP_LAND   = [1.40, 1.95]   // his knees take it, and he stands
-// The walking and running jumps are one stride each: only the part off the ground is used.
-const WALKJUMP_AIR = [0.02, 0.66]
-const RUNJUMP_AIR  = [0.02, 0.68]
-
 // ─── Crossfade durations (seconds) ───────────────────────────────────────────
 // Keys are FROM_TO using state names uppercased.
 const FADE = {
@@ -97,12 +85,9 @@ export class AnimationController {
     this._named  = {}     // the same clips by name, cut to the gesture (see loadGlbClips)
     this.emotesEnabled = true
 
-    // Eric's rig has walk, run and climb clips; idle is his bind pose held still. His jump clips come in
-    // a moment after the rest (addJumpClips); until then a jump keeps whatever was playing (the state
-    // machine no-ops on a missing action).
+    // Eric's rig has walk, run and climb clips; idle is his bind pose held still. There are no jump
+    // clips yet, so a jump keeps whatever was playing (the state machine no-ops on a missing action).
     this._anims = { idle: null, walk: null, run: null, jump: null, walkJump: null, runJump: null }
-    this._fall = null       // coming down with no jump before it
-    this._landing = null    // touching down while standing
     this._climb = null    // { action, times, rise }: the climb clip and how far up he is at each of its moments
   }
 
@@ -118,8 +103,6 @@ export class AnimationController {
     // choppy, so instead we pin every bone at its bind transform (a 1s loop that
     // never moves). It still crossfades like a normal action.
     const idleClip = clips.idle || this._makeBindPoseClip(root)
-    const hip = root.getObjectByName('Hip')
-    this._hipRest = hip ? hip.position.clone() : null      // where his hips are when he stands (he is still unposed here)
     this._anims.idle = this.mixer.clipAction(idleClip)
 
     for (const key of ['walk', 'run']) {
@@ -176,64 +159,6 @@ export class AnimationController {
       v[i * 3] -= up.x * most * top; v[i * 3 + 1] -= up.y * most * top; v[i * 3 + 2] -= up.z * most * top
     }
     this._climb = { action: this.mixer.clipAction(cut), times: track.times, rise }
-  }
-
-  /**
-   * His jump clips: `jump` (standing), `walkJump` and `runJump`, each the whole clip as it was made.
-   * Any of them may be missing. The game moves him up and down itself, so the clips only pose him:
-   * their rise and their travel are taken out, and what is left of the hips is the crouch.
-   */
-  addJumpClips(root, clips) {
-    if (!this.ready) return
-    const cut = (clip, name, [from, to]) => {
-      const part = THREE.AnimationUtils.subclip(clip, name, Math.round(from * JUMP_FPS), Math.round(to * JUMP_FPS), JUMP_FPS)
-      this._keepHipsDown(root, part)
-      return this.mixer.clipAction(part)
-    }
-    if (clips.jump) {
-      this._anims.jump = cut(clips.jump, 'jump', JUMP_SPRING)
-      this._fall       = cut(clips.jump, 'fall', JUMP_FALL)
-      this._landing    = cut(clips.jump, 'land', JUMP_LAND)
-    }
-    if (clips.walkJump) this._anims.walkJump = cut(clips.walkJump, 'walkJump', WALKJUMP_AIR)
-    if (clips.runJump)  this._anims.runJump  = cut(clips.runJump, 'runJump', RUNJUMP_AIR)
-  }
-
-  // In a clip his hips rise as he jumps and travel as he leaps. Both are the game's to do. His hips are held
-  // over the spot he stands on and are only ever let down from standing height (a crouch), never up.
-  _keepHipsDown(root, clip) {
-    const hip = root.getObjectByName('Hip'), track = clip.tracks.find(t => t.name === 'Hip.position'), rest = this._hipRest
-    if (!hip || !track || !rest) { this._stripRootMotion([clip]); return }
-    const q = new THREE.Quaternion()
-    for (let o = hip.parent; o && o !== root.parent; o = o.parent) q.premultiply(o.quaternion)
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q.invert())
-    const v = track.values
-    for (let i = 0; i < v.length; i += 3) {
-      const down = Math.min(0, (v[i] - rest.x) * up.x + (v[i + 1] - rest.y) * up.y + (v[i + 2] - rest.z) * up.z)
-      v[i] = rest.x + up.x * down; v[i + 1] = rest.y + up.y * down; v[i + 2] = rest.z + up.z * down
-    }
-  }
-
-  /**
-   * He is dropping with no jump before it (About Me sets him down from the air): the coming-down pose,
-   * held until the game says he has landed.
-   * @returns {boolean} false if he has no such clip, or is already off the ground
-   */
-  triggerFall() {
-    if (!this.ready || !this._fall || AIRBORNE.has(this._state)) return false
-    this._clearFinishCb()
-    this._crossFadeOnce(this._fall, 0.2, 0.6)
-    this._state = ANIM_STATE.JUMP
-    return true
-  }
-
-  /** The game is holding him in the air (About Me lifts him and stops him there): out of the jump into standing, with no landing. */
-  settle() {
-    if (!this.ready || !AIRBORNE.has(this._state) || this._state === ANIM_STATE.CLIMB) return
-    this._clearFinishCb()
-    const from = this._state
-    this._state = ANIM_STATE.IDLE
-    this._crossFadeLoop(this._anims.idle, fadeDur(from, ANIM_STATE.IDLE))
   }
 
   /** Does he have a climb clip? */
@@ -355,9 +280,6 @@ export class AnimationController {
   // Called exactly once when physics says we've touched down.
   _land(moving, sprinting) {
     this._clearFinishCb()
-    // Down from a jump or a fall and standing: his knees take it, then he is up. It runs like an emote,
-    // so walking off cuts it short. (Walking on, he goes straight back into his stride; a climb ends upright.)
-    if (!moving && this._landing && this._state !== ANIM_STATE.CLIMB) { this._runEmote(this._landing, 0.06, 1.15); return }
     const to  = moving && sprinting ? ANIM_STATE.RUN
               : moving              ? ANIM_STATE.WALK
               :                       ANIM_STATE.IDLE
@@ -391,10 +313,10 @@ export class AnimationController {
     if (pool.length) this._runEmote(pool[Math.floor(Math.random() * pool.length)])
   }
 
-  _runEmote(emoteAction, fade = FADE.IDLE_TO_EMOTE, pace = 1.0) {
+  _runEmote(emoteAction) {
     this._state = ANIM_STATE.EMOTE
     if (emoteAction === this._action) { emoteAction.reset(); emoteAction.play() }      // the same one again: from the top
-    else this._crossFadeOnce(emoteAction, fade, pace)
+    else this._crossFadeOnce(emoteAction, FADE.IDLE_TO_EMOTE, 1.0)
 
     this._finishCb = (e) => {
       if (e.action !== emoteAction) return

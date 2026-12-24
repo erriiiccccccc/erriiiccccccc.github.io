@@ -325,7 +325,6 @@ function releaseFromPresentation() {
   presentationMode = false
   isGrounded   = false
   jumpVelocity = 0
-  animCtrl.triggerFall()               // coming down, then his knees take the landing
 }
 
 // Wire settings callbacks
@@ -2712,10 +2711,6 @@ gltfCharLoader.load(LOCO_BASE + 'ericlowpolyskeleton.glb', gltf => {
     const named = { greet: { clip: clipOf(g), from: 3.2, to: 7.0 }, agree: { clip: clipOf(a), from: 0.8, to: 3.7 }, call: { clip: clipOf(c), from: 2.6, to: 8.2 } }
     animCtrl.loadGlbClips(root, { idle: null, walk: walkClip, run: runClip, emotes, named, climb: clipOf(cl) })
     modelLoaded = true
-    // His jumps come in after the rest, so nothing waits for them. Until they are in, a jump lifts him in
-    // whatever pose he was in. (They are his older jump clips, moved onto this skeleton.)
-    Promise.allSettled(['jump', 'walkjump', 'runjump'].map(n => loadGLB(LOCO_BASE + n + '.glb')))
-      .then(([j, wj, rj]) => animCtrl.addJumpClips(root, { jump: clipOf(j), walkJump: clipOf(wj), runJump: clipOf(rj) }))
 
     _footBones.L = root.getObjectByName('L_Foot')
     _footBones.R = root.getObjectByName('R_Foot')
@@ -2995,8 +2990,7 @@ function openIslandPanel() {
     setTimeout(() => {
       presentationMode       = true
       presentationJumpOffset = jumpOffset
-      animCtrl.settle()               // out of the jump and into standing: he is held up here, he has not landed
-      isGrounded             = true
+      isGrounded             = true   // triggers idle-breathing crossfade
       presentationTurning    = false  // presentationMode now owns the transform
 
       // Clear tracking offsets so there's no jump on first frame
