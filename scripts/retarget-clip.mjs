@@ -90,6 +90,19 @@ const SAME_AS = { Hand: 'Forearm', ToeBase: 'Foot' }    // an end bone takes the
 const sRestW = fk(ss, ss.rest), eRestW = fk(es, es.rest)
 const sI = n => { const i = ss.byName[M + n]; if (i === undefined) throw new Error('no ' + n + ' in the clip'); return i }
 const eI = n => { const i = es.byName[n]; if (i === undefined) throw new Error('no ' + n + ' on Eric'); return i }
+// Both rest poses must face the same way. An older Mixamo file, brought through Blender, rests a quarter turn
+// away from its own clips: without this his trunk and head come out turned by that much. Turn her rest pose
+// about the upright until her hips' left-to-right line lies along his.
+{
+  const across = (w, l, r) => posOf(w[l]).sub(posOf(w[r])).setY(0).normalize()
+  const turn = new THREE.Quaternion().setFromUnitVectors(across(sRestW, sI('LeftUpLeg'), sI('RightUpLeg')), across(eRestW, eI('L_Thigh'), eI('R_Thigh')))
+  const deg = 2 * Math.acos(Math.min(1, Math.abs(turn.w))) * 180 / Math.PI
+  if (deg > 5) {
+    const m = new THREE.Matrix4().makeRotationFromQuaternion(turn)
+    for (const i of ss.order) sRestW[i] = new THREE.Matrix4().multiplyMatrices(m, sRestW[i])
+    console.log('her rest pose faced', deg.toFixed(0), 'degrees away from his: turned to match')
+  }
+}
 // same side, same way round?
 const side = (w, i) => posOf(w[i]).x
 console.log('left thigh x: hers', side(sRestW, sI('LeftUpLeg')).toFixed(3), 'his', side(eRestW, eI('L_Thigh')).toFixed(3),
@@ -109,8 +122,15 @@ for (const eName of Object.keys(MAP)) {
 for (const eName of Object.keys(MAP)) { const part = eName.slice(2); if (SAME_AS[part]) fix[eName] = fix[eName.slice(0, 2) + SAME_AS[part]] }
 
 const hipE = eI('Hip'), hipS = sI('Hips')
-const k = posOf(eRestW[hipE]).y / posOf(sRestW[hipS]).y
-console.log('hips: hers', posOf(sRestW[hipS]).y.toFixed(3), 'his', posOf(eRestW[hipE]).y.toFixed(3), 'so her movement times', k.toFixed(3), '| frames', times.length, 'length', times[times.length - 1].toFixed(2))
+// Her movement is scaled to his size by hip height. An older Mixamo file rests with its hips at the origin
+// and its feet below the ground; for such a rig her rest pose is first stood on the ground (her lowest
+// joint at 0, where her clips put her feet), or every frame would lift him by her leg length.
+const hipRestS = posOf(sRestW[hipS])
+const lowS = Math.min(...Object.values(ss.byName).map(i => posOf(sRestW[i]).y))
+const onGround = Math.abs(lowS) < (hipRestS.y - lowS) * 0.25
+if (!onGround) hipRestS.y -= lowS
+const k = posOf(eRestW[hipE]).y / hipRestS.y
+console.log('hips: hers', hipRestS.y.toFixed(3), onGround ? '' : '(rest pose stood on the ground, it was ' + (-lowS).toFixed(3) + ' under it)', 'his', posOf(eRestW[hipE]).y.toFixed(3), 'so her movement times', k.toFixed(3), '| frames', times.length, 'length', times[times.length - 1].toFixed(2))
 
 // ── the clip on Eric, frame by frame ──
 const frames = []                                       // per frame: local TRS per Eric node
@@ -129,7 +149,7 @@ for (const t of times) {
       const want = turned.multiply(fix[es.nodes[i].name] || new THREE.Quaternion()).multiply(eRestQ[i])
       local[i].q = rotOf(pW).invert().multiply(want).normalize()
       if (i === hipE) {
-        const at = posOf(eRestW[i]).add(posOf(sW[s]).sub(posOf(sRestW[s])).multiplyScalar(k))
+        const at = posOf(eRestW[i]).add(posOf(sW[s]).sub(hipRestS).multiplyScalar(k))
         local[i].t = at.applyMatrix4(new THREE.Matrix4().copy(pW).invert())
       }
     }
