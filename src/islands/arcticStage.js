@@ -54,6 +54,7 @@ const SHOT = { fov: 36, wide: 4.7, tall: 7.8, eye: 1.0, look: 1.06, tallLook: 1.
 export const STAGE_SIDE = SHOT.side
 const GLIDE_IN = 2.6, GLIDE_OUT = 1.6          // seconds
 const LIGHTS = 2.4                             // how bright the curtain behind her is (the sky's own is 1)
+const THINKING = 1.85                          // and how many times brighter while she thinks about an answer
 
 const HTML = `
   <button type="button" class="hss-x">Leave Hui Sin</button>
@@ -212,6 +213,19 @@ export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop,
   }
   const setBusy = (on) => { busy = on; send.disabled = on; form.classList.toggle('is-busy', on) }
 
+  // The sky is her loading spinner: while she thinks about an answer the lights behind her swell and
+  // breathe, and they settle again as her first words arrive. (Reduced motion: one step up, no breathing.)
+  function skyThinks(on) {
+    gsap.killTweensOf(lights)
+    if (state !== 'open') return
+    if (!on) { gsap.to(lights, { gain: LIGHTS, duration: 1.8, ease: 'sine.inOut' }); return }
+    if (calm()) { gsap.to(lights, { gain: LIGHTS * 1.5, duration: 0.6, ease: 'sine.out' }); return }
+    gsap.to(lights, {
+      gain: LIGHTS * THINKING, duration: 0.9, ease: 'sine.out',
+      onComplete: () => gsap.to(lights, { gain: LIGHTS * THINKING * 0.72, duration: 1.15, ease: 'sine.inOut', yoyo: true, repeat: -1 }),
+    })
+  }
+
   // ── The bubble ────────────────────────────────────────────────────────────
   let anchor = null           // her head on screen: { x, y, top, half, feet }
   function place() {
@@ -315,6 +329,7 @@ export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop,
     huiSin.listen(false)
     huiSin.talk(false)
     huiSin.think(true)
+    skyThinks(true)
     textEl.textContent = ''
     showBubble(true)
 
@@ -322,6 +337,7 @@ export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop,
     const begin = (ok) => {
       if (started || me !== run) return
       started = true
+      skyThinks(false)
       if (ok && effect) huiSin.hop()                  // she liked that one
       if (!ok) huiSin.shake()                         // she can't answer that
       sfx.msgIn()
@@ -470,6 +486,7 @@ export function createHuiSinStage({ huiSin, cam, glass, pxHeight, onEric, onHop,
       input.blur()
       huiSin.talk(false); huiSin.think(false); huiSin.listen(false)
       huiSin.stage(false)
+      gsap.killTweensOf(lights)
       gsap.killTweensOf(lights)
       gsap.to(lights, { gain: 0, duration: quick ? 0.01 : GLIDE_OUT * 0.9, ease: 'sine.inOut', onComplete: () => { lights.group.visible = false } })
       gsap.killTweensOf(huiSin, 'light')

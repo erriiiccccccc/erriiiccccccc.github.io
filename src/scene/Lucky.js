@@ -30,10 +30,12 @@ const SIT_AFTER = 2.2        // seconds of Eric standing still before he sits
 
 const LEAP_DELAY = 0.09, LEAP_TIME = 0.42, LEAP_HEIGHT = 0.3
 const CHEER_TIME = 0.7       // two quick hops
+const PAT_TIME   = 1.5       // sitting up on his haunches, paws paddling, after a pat
 const LAND_TIME  = 0.35
 
 const _e = new THREE.Euler(0, 0, 0, 'ZYX')
 const _q = new THREE.Quaternion()
+const _v = new THREE.Vector3()
 
 export class Lucky {
   constructor() {
@@ -64,6 +66,16 @@ export class Lucky {
     this._bracing = false
     this._brace = 0
     this._fade = 1
+    this._patT = -1          // being patted
+    this._beg = 0            // 0 all four paws down, 1 sat up with the front two in the air
+    this._digging = false
+    this._dig = 0
+    this._bowing = false     // head down to put something on the ground
+    this._bow = 0
+    /** An empty at the front of his mouth: what he carries hangs from it (set once the model is in). */
+    this.mouth = new THREE.Object3D()
+    /** Called as two paws come down in a trot: `true` for the front-left and hind-right pair. */
+    this.onPaws = null
   }
 
   /** Fetch the model. Nothing shows until it's in. */
@@ -82,6 +94,7 @@ export class Lucky {
           }
         })
         this.body.add(model)
+        this._findMouth(model)
         this.ready = true
         this._applyFade()
         this._pose(0, 0, 0, 0, true)
@@ -92,6 +105,50 @@ export class Lucky {
 
   /** True for a moment after hello, while he's busy being pleased. */
   get busy() { return this._helloT >= 0 }
+  /** Sat down beside Eric (he sits once Eric has stood still a moment). */
+  get sitting() { return this.friend && this._sit > 0.85 }
+  /** Still enjoying the last pat. */
+  get patting() { return this._patT >= 0 }
+
+  /** A pat: he sits up on his haunches, front paws paddling, tail going like mad. */
+  pat() { this._patT = 0; this._happy = 1 }
+  /** Nose down, front paws scrabbling at the snow (false: up again). */
+  dig(on) { this._digging = on }
+  /** Head down to the ground, to put down what he carries (false: up again). */
+  bow(on) { this._bowing = on }
+  /** Where the tip of his nose is, in the world. */
+  nose(out) { this.mouth.updateWorldMatrix(true, false); return out.setFromMatrixPosition(this.mouth.matrixWorld) }
+
+  /**
+   * The front of his mouth: the point of his head farthest forward, found from the model itself so a
+   * rebuilt Lucky still carries things in the right place.
+   */
+  _findMouth(model) {
+    const head = this.bones.head
+    if (!head) return
+    model.updateWorldMatrix(true, true)
+    let far = -Infinity
+    const at = new THREE.Vector3(), v = new THREE.Vector3(), headAt = new THREE.Vector3().setFromMatrixPosition(head.matrixWorld)
+    const fwd = new THREE.Vector3(0, 0, 1).transformDirection(this.body.matrixWorld)       // he is built facing +Z
+    model.traverse((o) => {
+      if (!o.isSkinnedMesh) return
+      const hi = o.skeleton.bones.indexOf(head), pos = o.geometry.attributes.position, si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight
+      if (hi < 0 || !si) return
+      for (let i = 0; i < pos.count; i++) {
+        let w = 0
+        for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === hi) w += sw.getComponent(i, k)
+        if (w < 0.6) continue
+        o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld)        // where the skeleton really puts it
+        const d = v.clone().sub(headAt).dot(fwd)
+        if (d > far) { far = d; at.copy(v) }
+      }
+    })
+    if (far === -Infinity) { far = 0.12; at.copy(headAt).addScaledVector(fwd, far) }
+    // his jaws are a little back from the tip of his nose, and under it
+    at.addScaledVector(fwd, -far * 0.2).addScaledVector(_v.set(0, 1, 0).transformDirection(this.body.matrixWorld), -far * 0.3)
+    head.add(this.mouth)
+    this.mouth.position.copy(head.worldToLocal(at))
+  }
 
   /** Someone said hello: two happy hops. */
   hello() { this._helloT = 0; this._cheerT = 0; this._happy = 1 }
@@ -153,11 +210,12 @@ export class Lucky {
     const cheer = play('_cheerT', CHEER_TIME, k => Math.abs(Math.sin(k * Math.PI * 2)) * (1 - k * 0.4))
     const land  = play('_landT', LAND_TIME, k => Math.sin(k * Math.PI) * (1 - k))
     if (this._helloT >= 0 && (this._helloT += dt) > 1) this._helloT = -1
+    if (this._patT >= 0 && (this._patT += dt) > PAT_TIME) this._patT = -1
 
     let wantSit, wantWalk
     if (this.friend) {
       this._idle = moving ? 0 : this._idle + dt
-      wantSit = (this._watching || this._idle > SIT_AFTER) && !this._bracing ? 1 : 0
+      wantSit = (this._watching || this._idle > SIT_AFTER || this._patT >= 0) && !this._bracing && !this._digging ? 1 : 0
       wantWalk = moving ? 1 : 0
       this.body.rotation.y = 0
     } else {
@@ -174,8 +232,20 @@ export class Lucky {
     this._walk  = calm ? 0 : ease(this._walk, wantWalk, dt, 10)
     this._look  = calm ? (this._watching ? 1 : 0) : ease(this._look, this._watching ? 1 : 0, dt, 6)
     this._brace = calm ? 0 : ease(this._brace, this._bracing ? 1 : 0, dt, 10)
+    const begging = this._patT >= 0 && this._patT < PAT_TIME - 0.35 ? 1 : 0
+    this._beg = calm ? 0 : ease(this._beg, begging, dt, begging ? 11 : 7)
+    this._dig = calm ? 0 : ease(this._dig, this._digging ? 1 : 0, dt, 12)
+    this._bow = calm ? (this._bowing ? 1 : 0) : ease(this._bow, this._bowing ? 1 : 0, dt, 12)
     this._happy = ease(this._happy, 0, dt, 0.8)
-    if (this._walk > 0.02) this._gait = (this._gait + dt * (fast ? 17 : 11.5)) % (Math.PI * 2)
+    if (this._walk > 0.02) {
+      const was = this._gait
+      this._gait = (was + dt * (fast ? 17 : 11.5)) % (Math.PI * 2)
+      // a trot lands its paws in pairs, each front paw with the hind paw on the other side
+      if (this._walk > 0.5 && this.friend && this.onPaws) {
+        if (was < Math.PI * 0.5 && this._gait >= Math.PI * 0.5) this.onPaws(false)
+        else if (was < Math.PI * 1.5 && this._gait >= Math.PI * 1.5) this.onPaws(true)
+      }
+    }
 
     this.body.position.y = (leap * LEAP_HEIGHT + cheer * 0.2) / 1
     this.body.visible = this._fade > 0.02
@@ -197,16 +267,19 @@ export class Lucky {
     const t = this._t
     const crouch = Math.min(1, this._brace + land)
     const tuck = Math.min(1, air)
+    const beg = this._beg, dig = this._dig * up, bow = this._bow
 
     // legs: a trot, so each front leg moves with the hind leg on the other side
     for (const [side, off] of [['L', 0], ['R', Math.PI]]) {
       const a = this._gait + off, h = a + Math.PI
       const fSwing = Math.sin(a), fLift = Math.max(0, -Math.cos(a))
       const hSwing = Math.sin(h), hLift = Math.max(0, -Math.cos(h))
-      this._set('upperarm' + side, (w * 24 * stride * fSwing - tuck * 30 - crouch * 24) * up + SIT.upperarm * s)
-      this._set('forearm' + side,  (w * 36 * fLift + tuck * 55 + crouch * 46) * up)
-      this._set('paw' + side,      (w * 14 * fLift - crouch * 22) * up)
-      this._set('thigh' + side,    (w * 22 * stride * hSwing - tuck * 12 - crouch * 20) * up + SIT.thigh * s)
+      // sat up after a pat: the front paws leave the ground and paddle. Digging: they scrabble, one then the other
+      const paddle = alive * Math.sin(t * 15 + off), scratch = Math.sin(t * 26 + off)
+      this._set('upperarm' + side, (w * 24 * stride * fSwing - tuck * 30 - crouch * 24) * up + SIT.upperarm * s - beg * (116 + 9 * paddle) + dig * (-34 + 22 * scratch))
+      this._set('forearm' + side,  (w * 36 * fLift + tuck * 55 + crouch * 46) * up + beg * (104 + 14 * paddle) + dig * (58 + 20 * Math.max(0, -scratch)))
+      this._set('paw' + side,      (w * 14 * fLift - crouch * 22) * up + beg * 34 + dig * (-20 + 14 * scratch))
+      this._set('thigh' + side,    (w * 22 * stride * hSwing - tuck * 12 - crouch * 20) * up + SIT.thigh * s - dig * 20)
       this._set('shin' + side,     (w * 30 * hLift + tuck * 34 + crouch * 38) * up + SIT.shin * s)
       this._set('foot' + side,     (-w * 18 * hLift - tuck * 20 - crouch * 18) * up + SIT.foot * s)
       // ears lie back in the air, and flick now and then
@@ -217,14 +290,14 @@ export class Lucky {
     const root = this.bones.root
     if (root) {
       const bob = alive * (w * 0.018 * Math.abs(Math.sin(this._gait)) + (1 - w) * 0.004 * Math.sin(t * 2.2))
-      root.position.y = root.userData.restY - SIT_DROP * s - crouch * 0.1 * up + bob
+      root.position.y = root.userData.restY - SIT_DROP * s - crouch * 0.1 * up + bob - dig * 0.05
     }
-    this._set('hips', SIT.hips * s, 0, alive * w * 3 * Math.sin(this._gait))
+    this._set('hips', SIT.hips * s - beg * 3 + dig * 20, 0, alive * w * 3 * Math.sin(this._gait) + alive * dig * 2.5 * Math.sin(t * 26))
     this._set('spine', alive * (1 - w) * 0.8 * Math.sin(t * 2.2))
     // the head: level when he sits, tipped back to look up at Eric, a nod in the trot, a slow look around when still
     const glance = alive * (1 - w) * (1 - this._look) * 13 * Math.sin(t * 0.55) * Math.max(0, Math.sin(t * 0.23 + 1))
-    this._set('neck', SIT.neck * s - this._look * 24 + crouch * 14 + alive * w * 3 * Math.sin(this._gait * 2))
-    this._set('head', SIT.head * s - this._look * 26 + crouch * 6, glance)
+    this._set('neck', SIT.neck * s - this._look * 24 + crouch * 14 + alive * w * 3 * Math.sin(this._gait * 2) - beg * 12 + dig * (30 + alive * 4 * Math.sin(t * 13)) + bow * 30 * (1 - s * 0.4))
+    this._set('head', SIT.head * s - this._look * 26 + crouch * 6 - beg * 16 + dig * 24 + bow * 34, glance * (1 - beg) * (1 - dig))
     // the tail never really stops
     const wag = alive * Math.sin(t * (9 + this._happy * 9 + w * 3)) * (20 + this._happy * 22)
     this._set('tail', SIT.tail * s - tuck * 10, 0, wag)

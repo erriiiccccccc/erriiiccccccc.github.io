@@ -46,6 +46,10 @@ import { LiquidGlass } from './scene/LiquidGlass.js'
 import { PHOTO } from './islands/arctic.js'
 import { PhotoPost } from './scene/PhotoPost.js'
 import { Ripples } from './scene/Ripples.js'
+import { Snowprints, BOOT_L, BOOT_R, PAW } from './scene/Snowprints.js'
+import { Hearth } from './scene/Hearth.js'
+import { Critters } from './scene/Critters.js'
+import { Snowball, Puffs } from './scene/LuckyTricks.js'
 import { Afloat } from './scene/Afloat.js'
 import { Bottle } from './scene/Bottle.js'
 import { BottleNote } from './ui/BottleNote.js'
@@ -182,6 +186,10 @@ scene.add(planetGroup)
 // --- The sea: the rings he leaves on the water, and everything afloat, moving (scene/Ripples.js, scene/Afloat.js) ---
 const ripples = new Ripples()
 planetGroup.add(ripples.mesh)
+const snowprints = new Snowprints()          // what his boots and Lucky's paws leave on Arctic
+planetGroup.add(snowprints.mesh)
+const hearth = new Hearth()                  // the igloo's doorway, lit from inside
+planetGroup.add(hearth.light)                // (in the scene from the first frame, so no material is rebuilt when it lights)
 const afloat = new Afloat(ripples)
 
 // --- The Pirate Ship: she rocks, her sails fill, and on her deck a cannon that fires fireworks (scene/PirateShip.js) ---
@@ -880,6 +888,7 @@ perfMark('world_download_start')
       }
       // the Pirate Ship last: her cloth takes its own material, which the claiming above would have copied away
       try { await setupPirateShip(model) } catch (err) { console.warn('[ship] she stays as she was drawn:', err) }
+      try { setupArctic(model) } catch (err) { console.warn('[arctic] the island stays as it was drawn:', err) }
     } else {
       const _bnds = {}
       const _sc   = new THREE.Vector3()
@@ -1774,6 +1783,14 @@ function setupLucky() {
     }
   }
   lucky = dog
+  lucky.onPaws = luckyPaws
+  // once he follows: stand still, he sits, and F gives him a pat (it never takes the key from anything else in reach)
+  luckyPatPoi = addPoi({
+    key: 'pat', target: lucky.group, island: '__anywhere__', anywhere: true, arrow: false,
+    color: 0xE0A565, iconKey: 'paw', title: 'Lucky', sub: 'give him a pat', foundSub: 'give him a pat',
+    range: 100, measure: () => (canPat() ? 99 : Infinity), open: patLucky,
+  })
+  lightWithIsland(snowball.mesh, ARCTIC_ISLAND)
   if (luckyFriend) { lucky.setFriend(); scene.add(lucky.group) }
   else {
     planetGroup.add(lucky.group)
@@ -1867,14 +1884,15 @@ function luckyGround(x, z) {
   _luckyRay.set(_luckyFrom, _rayDir)
   _luckyRay.layers.mask = surfaceRay.layers.mask
   const g = _luckyRay.intersectObject(planetModel, true)[0]
-  if (!g) return { y: null, ok: false }
+  if (!g) return { y: null, ok: false, snow: false }
   let ok = Math.abs(g.point.y - smoothSurfY) < 0.9                     // not up a wall or down a drop
+  const snow = (meshToIsland.get(g.object) ?? getIslandAncestor(g.object)) === ARCTIC_ISLAND
   if (ok && terrainLayerActive) {
     _luckyRay.layers.mask = obstacleRay.layers.mask
     const o = _luckyRay.intersectObject(planetModel, true)[0]
     if (o && o.point.y > g.point.y + 0.25) ok = false                    // a rock, a tree, a prop
   }
-  return { y: g.point.y, ok }
+  return { y: g.point.y, ok, snow }
 }
 /** Where side `s` puts it, from his position and facing. */
 function luckySideSpot(s, ry, out) {
@@ -1911,6 +1929,10 @@ function tickLuckyFriend(dt, moving) {
     const g = luckyGround(lucky.group.position.x, lucky.group.position.z)
     if (g.y != null) groundY = g.y
     lucky.group.rotation.y = Math.atan2(me.x - lucky.group.position.x, me.z - lucky.group.position.z)
+  } else if (tickLuckyTricks(dt, moving)) {
+    // off finding a snowball, or sat in front of Eric with it: his own ground under him
+    const g = luckyGround(lucky.group.position.x, lucky.group.position.z)
+    if (g.y != null && Math.abs(g.y - smoothSurfY) < 1.5) groundY = g.y
   } else {
     const ry = modelGroup.rotation.y
     // a few times a second, check its spot is somewhere it can stand; if not, his other side, then behind
@@ -1944,7 +1966,150 @@ function tickLuckyFriend(dt, moving) {
   lucky.group.scale.setScalar(modelGroup.scale.x * SIZE)
   lucky.setFade(charFade)
   lucky.group.visible = modelGroup.visible && charFade > 0.02
-  lucky.update(dt, { moving: moving && isGrounded && !_luckyWatching, fast: controls.keys.has('shift'), calm: reducedMotion })
+  lucky.update(dt, { moving: _trickRun || (moving && isGrounded && !_luckyWatching), fast: _trickRun || controls.keys.has('shift'), calm: reducedMotion })
+}
+
+/*
+ * Lucky's tricks. Stand still and he sits; then F gives him a pat: he sits up on his haunches, paws
+ * paddling, and hearts come off him. Now and then, where there is snow to dig in, a pat sends him off
+ * to find a snowball: he runs a few steps, digs, trots back with it in his mouth and puts it down at
+ * Eric's feet, where it lies until it melts. He only plays while Eric waits for him: a step away and
+ * the game is off. (Reduced motion: the pat and one heart, no running about.)
+ */
+const PAT_REST = 4.5                          // seconds before he can be patted again
+const FETCH = { reach: [2.6, 2.0], speed: 3.3, dig: 1.3, front: 0.62, chance: 0.34 }
+const snowball = new Snowball(0.085 * SIZE)
+const puffs = new Puffs()
+scene.add(puffs.group)
+let luckyPatPoi = null
+let _patWait = 0, _fetchIn = -1, _fetch = null, _luckyStay = false, _trickRun = false, _snowballSeen = false
+const _trickV = new THREE.Vector3(), _trickW = new THREE.Vector3(), _trickN = new THREE.Vector3(), _trickQ = new THREE.Quaternion()
+const turnToward = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k)
+
+function canPat() {
+  return luckyFriend && !!lucky?.ready && lucky.sitting && !lucky.patting && !_fetch && _fetchIn < 0 && _patWait <= 0
+    && isGrounded && !isTeleporting && !presentationMode && !_luckyWatching && lucky.group.visible
+}
+function patLucky() {
+  if (!canPat()) return
+  _patWait = PAT_REST
+  lucky.pat()
+  sfx.yip()
+  puffs.hearts(lucky.nose(_trickV).add(_trickW.set(0, 0.2 * lucky.group.scale.x, 0)), reducedMotion)
+  // the first pat on snow always sends him for a snowball, so it is found; after that, about one in three
+  if (!reducedMotion && activeIslandName === ARCTIC_ISLAND && !onWater && (!_snowballSeen || Math.random() < FETCH.chance)) _fetchIn = 1.4
+}
+/** Somewhere a few steps off with snow to dig in and a clear run to it, or null. */
+function digSpot() {
+  const me = modelGroup.position, ry = modelGroup.rotation.y
+  const turns = [0.9, -0.9, 1.7, -1.7, 0.2, 2.6, -2.6].sort(() => Math.random() - 0.5)
+  for (const far of FETCH.reach) for (const turn of turns) {
+    const a = ry + turn, x = me.x + Math.sin(a) * far, z = me.z + Math.cos(a) * far
+    const there = luckyGround(x, z), half = luckyGround((x + lucky.group.position.x) / 2, (z + lucky.group.position.z) / 2)
+    if (there.ok && there.snow && half.ok && half.snow) return new THREE.Vector3(x, 0, z)
+  }
+  return null
+}
+function endFetch() {
+  if (!_fetch) return
+  lucky.dig(false); lucky.bow(false)
+  if (snowball.carried) letGoOfSnowball()
+  _fetch = null
+}
+/** The snowball leaves his mouth for the snow under it, and rolls a little toward Eric. */
+function letGoOfSnowball() {
+  const nose = lucky.nose(_trickV), g = luckyGround(nose.x, nose.z)
+  _trickW.set(nose.x, g.y ?? lucky.group.position.y, nose.z)
+  planetGroup.worldToLocal(_trickW)
+  _trickQ.copy(planetGroup.quaternion).invert()
+  _trickN.copy(WORLD_UP).applyQuaternion(_trickQ)
+  const toHim = new THREE.Vector3(modelGroup.position.x - nose.x, 0, modelGroup.position.z - nose.z)
+  if (toHim.lengthSq() < 1e-6) toHim.set(0, 0, 1)
+  snowball.drop(planetGroup, _trickW, _trickN, toHim.normalize().applyQuaternion(_trickQ))
+  sfx.plop()
+}
+/** True while he is off on a trick, or sat where it ended: tickLuckyFriend then leaves his place alone. */
+function tickLuckyTricks(dt, moving) {
+  _trickRun = false
+  _patWait -= dt
+  const g = lucky.group, me = modelGroup.position
+  const still = !moving && isGrounded && !isTeleporting && !presentationMode
+  if (_fetchIn >= 0 && (_fetchIn -= dt) < 0) {
+    const to = still && activeIslandName === ARCTIC_ISLAND && digSpot()
+    if (to) { _fetch = { phase: 'out', t: 0, to, spray: 0 }; snowball.clear(); _luckyStay = false }
+  }
+  if (!_fetch) {
+    if (!_luckyStay) return false
+    // sat in front of him with the snowball between them, until he walks on
+    if (!still) { _luckyStay = false; return false }
+    g.rotation.y = turnToward(g.rotation.y, Math.atan2(me.x - g.position.x, me.z - g.position.z), dt * 10)
+    return true
+  }
+  if (!still) { endFetch(); return false }
+  const f = _fetch
+  f.t += dt
+  // one step toward a place; true once he is there
+  const go = (x, z, speed) => {
+    const dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz)
+    if (d < 0.07) return true
+    const step = Math.min(d, speed * dt)
+    g.position.x += dx / d * step; g.position.z += dz / d * step
+    g.rotation.y = turnToward(g.rotation.y, Math.atan2(dx, dz), dt * 14)
+    _trickRun = true
+    return false
+  }
+  if (f.phase === 'out') {
+    if (go(f.to.x, f.to.z, FETCH.speed)) { f.phase = 'dig'; f.t = 0; lucky.dig(true); sfx.dig() }
+  } else if (f.phase === 'dig') {
+    if ((f.spray -= dt) <= 0) {
+      f.spray = 0.15
+      puffs.snow(lucky.nose(_trickV), 3, _trickW.set(-Math.sin(g.rotation.y), 0, -Math.cos(g.rotation.y)))
+    }
+    if (f.t > FETCH.dig) { lucky.dig(false); snowball.hold(lucky.mouth); f.phase = 'back'; f.t = 0 }
+  } else if (f.phase === 'back') {
+    const ry = modelGroup.rotation.y
+    if (f.t > 0.3 && go(me.x + Math.sin(ry) * FETCH.front, me.z + Math.cos(ry) * FETCH.front, FETCH.speed * 0.8)) { f.phase = 'drop'; f.t = 0; lucky.bow(true) }
+  } else {
+    g.rotation.y = turnToward(g.rotation.y, Math.atan2(me.x - g.position.x, me.z - g.position.z), dt * 12)
+    if (f.t > 0.4 && snowball.carried) letGoOfSnowball()
+    if (f.t > 0.75) { lucky.bow(false); lucky.cheer(); sfx.bark(); _fetch = null; _luckyStay = true; _snowballSeen = true }
+  }
+  return true
+}
+
+// ── Arctic, alive: the doorway's firelight, and the foxes and the bear ───────────────────────
+const critters = new Critters()
+let _arcticAwake = 0                          // the animals go on for a while after he leaves, then hold still until he is back
+function setupArctic(model) {
+  try { hearth.read(findInWorld(model, 'arctic:igloo'), planetGroup) } catch (err) { console.warn('[arctic] the doorway stays dark:', err) }
+  critters.read(model, worldName)
+}
+function tickArctic(dt) {
+  hearth.update(dt, reducedMotion)
+  const here = activeIslandName === ARCTIC_ISLAND
+  _arcticAwake = here ? 14 : _arcticAwake - dt
+  if (_arcticAwake <= 0) return
+  critters.update(dt, {
+    eric: modelGroup.position, here, calm: reducedMotion,
+    fast: controls.keys.has('shift'), moving: _sinceMoving === 0,
+    ground: luckyGround,                       // (good near him, which is the only place it is asked about)
+  })
+}
+
+/** Two of Lucky's paws have just come down (a trot lands them in pairs): their prints, on snow. */
+const PAW_AHEAD = 0.21, PAW_BEHIND = -0.19, PAW_OUT = 0.075
+const _pawV = new THREE.Vector3()
+function luckyPaws(frontLeft) {
+  if (activeIslandName !== ARCTIC_ISLAND || !lucky.group.visible) return
+  const g = lucky.group, k = g.scale.x, ry = g.rotation.y, sin = Math.sin(ry), cos = Math.cos(ry)
+  // front-left with hind-right, then the other two
+  let first = true
+  for (const [ahead, out] of frontLeft ? [[PAW_AHEAD, PAW_OUT], [PAW_BEHIND, -PAW_OUT]] : [[PAW_AHEAD, -PAW_OUT], [PAW_BEHIND, PAW_OUT]]) {
+    _pawV.set(g.position.x + (sin * ahead + cos * out) * k, g.position.y, g.position.z + (cos * ahead - sin * out) * k)
+    // (the front paw of each pair says whether he has moved since that pair last came down)
+    printAt(_pawV, PAW, PAW_LENGTH, 0.7, ry, first ? (frontLeft ? 2 : 3) : -1)
+    first = false
+  }
 }
 
 /**
@@ -2540,10 +2705,34 @@ function ringAt(world, size, life, strength) {
   ripples.spawn(_ringP, _ringN, size, life, strength)
 }
 
+/**
+ * A print in the snow under a point near him (a foot, one of Lucky's paws), given where it is in the
+ * world. Only Arctic's snow takes one (scene/Snowprints.js), and it is gone in half a minute.
+ */
+const BOOT_LENGTH = 0.36 * SIZE, PAW_LENGTH = 0.15 * SIZE
+const _printTo = new THREE.Vector3()
+const _printLast = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]   // per foot, and Lucky's two pairs
+function printAt(world, kind, length, depth, turn = modelGroup.rotation.y, last = kind) {
+  if (activeIslandName !== ARCTIC_ISLAND || onWater || floorY === null || !Number.isFinite(floorY)) return
+  const ny = Math.max(0.3, _floorN.y)
+  _ringP.set(world.x, floorY - (_floorN.x * world.x + _floorN.z * world.z) / ny, world.z)
+  planetGroup.worldToLocal(_ringP)
+  // walking on the spot against a wall presses no new print
+  if (last >= 0) { if (_printLast[last].distanceToSquared(_ringP) < 0.012) return; _printLast[last].copy(_ringP) }
+  _ringQ.copy(planetGroup.quaternion).invert()
+  _ringN.copy(_floorN).applyQuaternion(_ringQ)
+  _printTo.set(Math.sin(turn), 0, Math.cos(turn)).applyQuaternion(_ringQ)
+  snowprints.spawn(_ringP, _ringN, _printTo, kind, length, depth)
+}
+
 /** He has come down from a jump or a climb. */
 function landed() {
   sfx.land(onWater ? 'sea' : activeIslandName)
   if (onWater) ringAt(modelGroup.position, 2.3, 1.9, 1)
+  else if (_footBones.L && _footBones.R) {
+    printAt(_footBones.L.getWorldPosition(_footV), BOOT_L, BOOT_LENGTH, 1, undefined, -1)
+    printAt(_footBones.R.getWorldPosition(_footV), BOOT_R, BOOT_LENGTH, 1, undefined, -1)
+  }
 }
 
 function stepFromFeet(dt, allowed, sprint) {
@@ -2559,7 +2748,13 @@ function stepFromFeet(dt, allowed, sprint) {
     const swing = st.hi - st.lo
     const wasFalling = st.falling
     st.falling = dy < -1e-4
-    if (swing < 0.04) { st.down = true; continue }     // standing still
+    if (swing < 0.04) { st.down = true; st.pressed = true; continue }     // standing still
+    // a print in the snow each time the foot comes down into the bottom of its swing (a looser test
+    // than the sound's: a step that makes no sound still leaves its mark)
+    if (!st.pressed && y < st.lo + swing * 0.2) {
+      st.pressed = true
+      if (allowed && !onWater) printAt(_footBones[side].getWorldPosition(_footV), side === 'L' ? BOOT_L : BOOT_R, BOOT_LENGTH, sprint ? 0.92 : 0.78)
+    } else if (st.pressed && y > st.lo + swing * 0.5) st.pressed = false
     if (!st.down && wasFalling && !st.falling && y < st.lo + swing * 0.35) {
       st.down = true
       if (allowed) {
@@ -2931,6 +3126,10 @@ if (import.meta.env.DEV) {
     // The sea (scene/Afloat.js): what moves on it, and `bottle()` sets the bottle adrift a few steps from him
     get afloat() { return afloat },
     get ship() { return pirateShip },
+    get prints() { return snowprints },
+    get hearth() { return hearth },
+    get critters() { return critters },
+    get tricks() { return { canPat: canPat(), pat: patLucky, fetch: _fetch && { phase: _fetch.phase, t: _fetch.t }, fetchIn: _fetchIn, stay: _luckyStay, ball: { carried: snowball.carried, lying: snowball.lying, shown: snowball.mesh.visible }, sitting: !!lucky?.sitting } },
     get cam() { return camSystem },
     get cannon() { return cannon },
     get fireworks() { return fireworks },
@@ -3001,6 +3200,7 @@ if (import.meta.env.DEV) {
     get board() { return doodleBoard },
     get lucky() { return lucky },
     get me() { return modelGroup.position },
+    get where() { return { island: activeIslandName, onWater, grounded: isGrounded, heading: modelGroup.rotation.y } },
     get audioOwner() { return audio.owner },
     feet: () => ({ L: { ..._footSt.L }, R: { ..._footSt.R } }),
     get order() { return HOP_ORDER.slice() },
@@ -3541,7 +3741,11 @@ function animate() {
   // the sea moves first, so that what he walks into this frame is where it is this frame
   afloat.update(dt, reducedMotion)
   tickPirateShip(dt)
+  tickArctic(dt)
   ripples.update(dt)
+  snowprints.update(dt)
+  snowball.update(dt)
+  puffs.update(dt)
   tickBottle(dt)
 
   // ?perf=1: sample frame times for the first second after reveal

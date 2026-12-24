@@ -87,6 +87,19 @@ What the game does with her (`src/scene/PirateShip.js`):
 - **Built by the game, not in the file:** the cannon at her starboard rail (`src/scene/Cannon.js`; F fires one of the shows in `src/scene/fireworkShows.js`, drawn by `Fireworks.js`), and the dolphins that leap alongside (`src/scene/Dolphins.js`). To drop a firework show, delete it from `SHOWS`.
 - **The cruise ship passes 1.7 ahead of her bowsprit.** If she is moved or lengthened again, check `CRUISE_ROUTE` against her.
 
+## Arctic, alive
+
+All of this is done by the game to what is in the file; nothing new is in the world file.
+
+- **The foxes and the bear move** (`src/scene/Critters.js`). Each is still one mesh with no bones. The game reads its shape once (the line from its hind feet to its front feet, its head as the highest end, its four legs, head and tail) and bends it about soft joints each frame. So a new or moved `arctic:fox_N` or `arctic:polar_bear` works on its own, as long as it is **modelled standing on four legs, its feet at its lowest points and its head its highest**. A fox or bear modelled sitting or lying would be read wrongly.
+  - Foxes sit or stand, watch him when he is near, trot a few steps off if he sprints at one or walks right into it, and wander home when he has gone. They only run onto snow.
+  - The bear starts asleep, breathes, lifts its head when he comes near, and between naps licks a paw, sits and looks about, or stands and noses the snow. It is still solid: it never leaves its spot.
+  - They hold still when he has been off Arctic for a while, and with reduced motion they only change pose.
+- **The igloo's doorway glows** (`src/scene/Hearth.js`). The game finds the small dark panel inside the tunnel (the part of `arctic:igloo` whose material name has "dark" in it), paints firelight on it and puts a warm light at the tunnel's mouth. Keep that panel a separate, dark-material piece of the igloo, or the doorway stays dark (the game says so in the console and carries on).
+- **Snow keeps prints** (`src/scene/Snowprints.js`): his boots and Lucky's paws, on Arctic's ground only, gone in half a minute (`PRINT_LIFE`).
+- **Lucky's tricks** (`src/scene/LuckyTricks.js`, and the poses in `Lucky.js`): once he follows and sits, F pats him anywhere. On snow he sometimes digs up a snowball and brings it back.
+- **The sky thinks with her** (`skyThinks` in `src/islands/arcticStage.js`): the aurora swells while Hui Sin is working on an answer.
+
 ## Island ground
 
 Each island is its flat plates plus banks: every open edge of a plate eases down to the plate below it, or into the sea, in the island's own material. There are no walls. If you reshape an island's plates and want the banks made again, the code that makes them is `scripts/world/islands.py`, run by `scripts/world/build.py`.

@@ -547,6 +547,28 @@ class Sfx {
     }
   }
 
+  /** Lucky, pleased with a pat: two short high yips. */
+  yip() {
+    if (!this._ok() || this._throttle('yip', 300)) return
+    for (const [at, f] of [[0, 520], [0.13, 650]]) {
+      this.tone(f, { at, type: 'sawtooth', a: 0.006, d: 0.07, gain: 0.02, to: f * 0.72, verb: 0.15 })
+      this.tone(f * 0.5, { at, type: 'triangle', a: 0.006, d: 0.085, gain: 0.034, to: f * 0.4, verb: 0.15 })
+    }
+  }
+
+  /** His paws scrabbling at the snow. */
+  dig() {
+    if (!this._ok() || this._throttle('dig', 900)) return
+    for (let i = 0; i < 8; i++) this.noise({ at: i * 0.14 + Math.random() * 0.03, a: 0.01, d: 0.09, gain: 0.028, type: 'bandpass', f: 2600, fTo: 1500, q: 0.9, verb: 0.1 })
+  }
+
+  /** Something small dropped in the snow. */
+  plop() {
+    if (!this._ok()) return
+    this.noise({ a: 0.004, d: 0.12, gain: 0.05, type: 'lowpass', f: 700, fTo: 240, verb: 0.15 })
+    this.tone(150, { a: 0.004, d: 0.1, gain: 0.04, to: 90, verb: 0.1 })
+  }
+
   /** On rises, off falls. */
   toggle(on) {
     if (!this._ok()) return
