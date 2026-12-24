@@ -156,12 +156,21 @@ try {
       await closePanel()
     }
 
-    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key))
+    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => k !== 'fishing'))
     await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
     for (const key of pois) {
       await step(`10-closeup-${key}`, async () => { await p.evaluate(k => window.__ew.openPoi(k), key); await p.waitForTimeout(4500) })
       await p.keyboard.press('Escape'); await p.waitForTimeout(2500)
     }
+    // the fishing chair has to be walked to: stand him by it, sit him down, and see that he casts
+    await step('11-fishing', async () => {
+      await p.evaluate(() => { const at = window.__ew.fishing.spot.frame.position; window.__ew.put([at.x, at.y - 0.5, at.z + 0.6]) })
+      await p.waitForFunction(() => window.__ew.anim.canSit, null, { timeout: 15000 }); await p.waitForTimeout(900)
+      await p.evaluate(() => window.__ew.openPoi('fishing')); await p.waitForTimeout(7000)
+      const state = await p.evaluate(() => window.__ew.fishing.state)
+      if (!['cast', 'wait', 'bite'].includes(state)) throw new Error('he is not fishing: ' + state)
+    })
+    await p.keyboard.press('Escape'); await p.waitForTimeout(1200)
     if (!phone) {
       await step('20-map', async () => { await p.keyboard.press('m'); await p.waitForTimeout(1800) })
       await p.keyboard.press('Escape')

@@ -501,6 +501,42 @@ class Sfx {
     this.noise({ at: 0.03, a: 0.02, d: 0.3, gain: big ? 0.03 : 0.016, type: 'highpass', f: 3800, verb: 0.25 })
   }
 
+  // ── Fishing on Arctic ─────────────────────────────────────────────────────
+
+  /** The rod comes over, `at` seconds from now, and the line runs out. */
+  fishCast(at = 0) {
+    if (!this._ok()) return
+    this.noise({ at, a: 0.09, d: 0.2, gain: 0.03, type: 'bandpass', f: 700, fTo: 2100, q: 1.1, verb: 0.2 })
+    this.noise({ at: at + 0.16, a: 0.02, hold: 0.3, d: 0.3, gain: 0.011, type: 'bandpass', f: 4200, fTo: 2600, q: 3, verb: 0.15 })
+  }
+  /** Something small (or not) goes into the water. */
+  fishPlop(big = false) {
+    if (!this._ok()) return
+    this.tone(big ? 210 : 330, { to: big ? 520 : 760, a: 0.004, d: big ? 0.16 : 0.1, gain: big ? 0.07 : 0.05, verb: 0.35 })
+    this.noise({ at: 0.02, a: 0.006, d: big ? 0.34 : 0.16, gain: big ? 0.036 : 0.016, type: 'bandpass', f: 1400, fTo: 600, q: 0.8, verb: 0.35 })
+  }
+  fishNibble() {
+    if (!this._ok()) return
+    this.tone(480, { to: 760, a: 0.003, d: 0.05, gain: 0.026, verb: 0.3 })
+  }
+  /** The float goes under: a plop and two soft bells, easy to hear and nothing to jump at. */
+  fishBite() {
+    if (!this._ok()) return
+    this.fishPlop()
+    this._bell(783.99, { at: 0.08, gain: 0.034, d: 0.7 }); this._bell(1046.5, { at: 0.22, gain: 0.034, d: 0.9 })
+  }
+  /** The reel, clicking round for `span` seconds. */
+  fishReel(span = 1.8) {
+    if (!this._ok()) return
+    for (let t = 0, i = 0; t < span; t += 0.052 + 0.018 * Math.sin(i * 0.7), i++) this.noise({ at: t, a: 0.001, d: 0.012, gain: 0.02 + 0.006 * (i % 3), type: 'bandpass', f: 2700 + 300 * (i % 2), q: 5, verb: 0.08 })
+  }
+  /** It is up. A fish has three soft notes; a boot has two, going the other way. */
+  fishUp(boot = false) {
+    if (!this._ok()) return
+    if (boot) { this.tone(233.08, { type: 'triangle', d: 0.24, gain: 0.05, verb: 0.3 }); this.tone(174.61, { at: 0.2, type: 'triangle', d: 0.5, gain: 0.05, verb: 0.3 }); return }
+    [523.25, 659.25, 987.77].forEach((f, i) => this._bell(f, { at: i * 0.1, gain: 0.034, d: 1 + i * 0.2 }))
+  }
+
   // ── Loading into the world ────────────────────────────────────────────────
 
   /**

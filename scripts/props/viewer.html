@@ -24,6 +24,7 @@ const PROPS = {
   campfire: async () => { const { Campfire } = await load('Campfire'); const c = new Campfire(), glow = new THREE.PointLight(0xff9a4a, 0, 6, 1.6); c.group.add(glow); return { object: c.group, update: (dt) => { c.update(dt, q.get('out') === null, cam, innerHeight, false); glow.position.copy(c.glowAt); glow.intensity = c.light * 6 }, thing: c } },
   lizard: async () => { const { Lizard } = await load('Lizard'); const l = new Lizard({ ground: () => 13.3, solid: [], spots: [[0, 0], [1, 0]] }), g = new THREE.Group(); g.add(l.group); return { object: g, update: (dt) => { l.wait = 9; l.press = q.has('up') ? 1 : 0; l.update(dt, true, null, false); if (q.has('run')) { l.run = 1; } l.group.position.set(0, 0, 0); l.group.quaternion.identity() }, thing: l } },
   cannon: async () => { const { Cannon } = await load('Cannon'); const c = new Cannon(); return { object: c.group, update: (dt) => c.update(dt), thing: c } },
+  catch: async () => { const { Catch, KINDS } = await load('Catches'); const g = new THREE.Group(), all = (q.get('kind') ? [q.get('kind')] : KINDS).map((k, i, l) => { const c = new Catch(k); c.group.position.set((i - (l.length - 1) / 2) * 0.32, 0.8, 0); c.group.rotation.y = num('turn', 90) * Math.PI / 180; g.add(c.group); return c }); return { object: g, update: (dt) => all.forEach(c => c.flap(dt, num('flap', 0.15))) } },
   dolphin: async () => { const { Dolphin } = await load('Dolphins'); const d = new Dolphin(); return { object: d.group, update: (dt) => d.swim?.(dt), thing: d } },
 }
 

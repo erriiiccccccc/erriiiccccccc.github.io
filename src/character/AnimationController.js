@@ -10,6 +10,7 @@ const ANIM_STATE = {
   RUN_JUMP:  'runJump',
   EMOTE:     'emote',
   CLIMB:     'climb',
+  SEATED:    'seated',
 }
 
 // (a climb is off the ground too: nothing else takes over until the game says he has landed)
@@ -164,6 +165,63 @@ export class AnimationController {
     this._climb = { action: this.mixer.clipAction(cut), times: track.times, rise }
   }
 
+  // ─── In the fishing chair ──────────────────────────────────────────────────
+  // seat.glb (scripts/eric/seat.mjs) has him in pieces: his hips and legs sitting, and three clips for the rest
+  // of him. Each clip that has his head is split at the neck, so his head can look about while his hands wait.
+  setupSeat(root, clips) {
+    const by = Object.fromEntries(clips.map(c => [c.name, c]))
+    if (!this.mixer || !by.sit || !by.wait || !by.cast) return
+    const neck = new Set()
+    root.getObjectByName('NeckTwist01')?.traverse(o => neck.add(o.name))
+    const part = (clip, name, head) => {
+      const c = clip.clone(); c.name = name
+      c.tracks = c.tracks.filter(t => neck.has(t.name.split('.')[0]) === head)
+      return this.mixer.clipAction(c)
+    }
+    const waits = part(by.wait, 'waitArms', false), waitHead = part(by.wait, 'waitHead', true)
+    this._seat = {
+      legs: this.mixer.clipAction(by.sit), on: new Set(),
+      sets: { wait: [waits, waitHead], look: [waits, by.look ? part(by.look, 'lookHead', true) : waitHead], cast: [part(by.cast, 'castArms', false), part(by.cast, 'castHead', true)] },
+    }
+  }
+
+  get canSit() { return !!this._seat && !AIRBORNE.has(this._state) }
+
+  /** Down onto the seat, and there until `stand`. */
+  sit(fade = 0.5) {
+    if (!this.canSit || this._state === ANIM_STATE.SEATED) return
+    this._clearFinishCb()
+    this._action?.fadeOut(fade)
+    this._seat.legs.reset().setEffectiveWeight(1).fadeIn(fade).play()
+    this._state = ANIM_STATE.SEATED
+    this.seat('wait', { fade })
+  }
+
+  /** What the rest of him does while he sits: wait, look or cast. */
+  seat(name, { fade = 0.4, from = 0, speed = 1, once = false } = {}) {
+    if (this._state !== ANIM_STATE.SEATED) return
+    const { sets, on } = this._seat, want = new Set(sets[name])
+    for (const a of on) if (!want.has(a)) { a.fadeOut(fade); on.delete(a) }
+    for (const a of want) {
+      if (on.has(a)) continue
+      a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); a.clampWhenFinished = once
+      a.time = from; a.setEffectiveTimeScale(speed).setEffectiveWeight(1).fadeIn(fade).play()
+      on.add(a)
+    }
+  }
+  /** How far into its clip that is, in seconds. */
+  seatTime(name) { return this._seat.sets[name][0].time }
+
+  /** Up again. */
+  stand(fade = 0.4) {
+    if (this._state !== ANIM_STATE.SEATED) return
+    for (const a of [this._seat.legs, ...this._seat.on]) a.fadeOut(fade)
+    this._seat.on.clear()
+    this._action = this._anims.idle
+    this._action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(fade).play()
+    this._state = ANIM_STATE.IDLE
+  }
+
   /** Does he have a climb clip? */
   get canClimb() { return !!this._climb }
 
@@ -215,6 +273,7 @@ export class AnimationController {
     if (!this.ready || !this.mixer) return
     this._keepPace(pace)
     this.mixer.update(dt)
+    if (this._state === ANIM_STATE.SEATED) return
 
     // ── While airborne: jump owns the state completely ──
     if (AIRBORNE.has(this._state)) {
@@ -268,7 +327,7 @@ export class AnimationController {
   // locomotion state. Returns false if already airborne (caller should bail).
   triggerJump() {
     if (!this.ready) return false
-    if (AIRBORNE.has(this._state)) return false
+    if (AIRBORNE.has(this._state) || this._state === ANIM_STATE.SEATED) return false
 
     // Treat emote as idle for jump purposes
     const from = this._state === ANIM_STATE.EMOTE ? ANIM_STATE.IDLE : this._state

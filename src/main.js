@@ -60,6 +60,8 @@ import { Fireworks, SHOWS } from './scene/Fireworks.js'
 import { Dolphins } from './scene/Dolphins.js'
 import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
 import { DesertLife } from './scene/DesertLife.js'
+import { FishingSpot } from './scene/FishingSpot.js'
+import { Fishing } from './islands/fishing.js'
 import { PhoneCalls } from './islands/phoneCalls.js'
 import { MessageFlight } from './scene/MessageFlight.js'
 import { createMessageLeaves } from './islands/messageLeaves.js'
@@ -1066,6 +1068,7 @@ perfMark('world_download_start')
       if (photoPost) adopt(photoPost.group)
       if (phoneBox) adopt(phoneBox.group)
       if (desertLife) desertLife.groups.forEach(adopt)
+      if (fishingSpot) { lightWithIsland(fishingSpot.group, ARCTIC_ISLAND); adopt(fishingSpot.group) }
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -2141,13 +2144,54 @@ function tickLuckyTricks(dt, moving) {
 // ── Arctic, alive: the doorway's firelight, and the foxes and the bear ───────────────────────
 const critters = new Critters()
 let _arcticAwake = 0                          // the animals go on for a while after he leaves, then hold still until he is back
+// The fishing spot beside the igloo (scene/FishingSpot.js has the things, islands/fishing.js the game).
+// Where he sits and which way he looks, planet space: back to the igloo's tunnel, out over the snow to the sea.
+const FISH_AT = [10.75, -1.82, -1.08], FISH_FACES = [0, -0.86, -0.51]
+let fishingSpot = null, fishing = null
+const _fsP = new THREE.Vector3(), _fsW = new THREE.Vector3(), _fsQ = new THREE.Quaternion()
+function setupFishing(model) {
+  const thing = (n) => findInWorld(model, 'arctic:' + n)
+  const ground = (p) => surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(p.clone()), _notSnow)?.position ?? null
+  const _notSnow = new Set((islandMeshes[ARCTIC_ISLAND] || []).filter(m => !/island/.test(worldName(m) || '')))
+  fishingSpot = new FishingSpot({ planet: planetGroup, ground, at: _fsP.fromArray(FISH_AT).clone(), faces: new THREE.Vector3().fromArray(FISH_FACES), chair: thing('chair'), bucket: thing('fishing_bucket'), rod: thing('fishing_rod') })
+  planetGroup.add(fishingSpot.group)
+  fishing = new Fishing({
+    spot: fishingSpot, anim: animCtrl, cam: camSystem, calm: () => reducedMotion,
+    hand: () => _handL,
+    // he stands still at the top of the world and the planet turns: these bring a point of it nearer under him
+    where: (p) => { const w = planetGroup.localToWorld(_fsW.copy(p)); w.y = 0; return w },
+    stepTo: (p, d) => {
+      const w = planetGroup.localToWorld(_fsW.copy(p)), r = floorY || w.length(), left = Math.acos(THREE.MathUtils.clamp(w.y / w.length(), -1, 1)), a = Math.min(left, d / r)
+      if (left < 1e-5) return 0
+      planetGroup.quaternion.premultiply(_fsQ.setFromAxisAngle(_walkAxis.set(-w.z, 0, w.x).normalize(), a))
+      planetGroup.updateMatrixWorld(true)
+      return (left - a) * r
+    },
+    turnTo: (way, dt, quick = 9) => {
+      const to = Math.atan2(way.x, -way.z), off = Math.atan2(Math.sin(to - heading), Math.cos(to - heading))
+      heading += off * (1 - Math.exp(-quick * dt))
+      return Math.abs(off)
+    },
+  })
+  addPoi({
+    key: 'fishing', target: fishingSpot.frame, island: ARCTIC_ISLAND, arrow: false,
+    color: 0x7CC4F0, iconKey: 'compass', title: 'The Fishing Chair', sub: 'sit down', foundSub: 'sit down',
+    range: 1.25,
+    measure: () => animCtrl.canSit && isGrounded ? fishingSpot.frame.getWorldPosition(_jbPos).distanceTo(modelGroup.position) : Infinity,
+    open: () => fishing.sit(),
+  })
+}
+footing.block(() => fishingSpot?.frame, { r: 0.3, x: -0.62, z: 0.95 })               // the hole in the ice
+
 function setupArctic(model) {
+  try { setupFishing(model) } catch (err) { console.warn('[arctic] nobody is fishing:', err) }
   try { hearth.read(findInWorld(model, 'arctic:igloo'), planetGroup) } catch (err) { console.warn('[arctic] the doorway stays dark:', err) }
   critters.read(model, worldName)
 }
 function tickArctic(dt) {
   hearth.update(dt, reducedMotion)
   const here = activeIslandName === ARCTIC_ISLAND
+  fishing?.update(dt, !here || isTeleporting || isAnyOverlayOpen() || ui.isPanelOpen() || presentationMode)
   _arcticAwake = here ? 14 : _arcticAwake - dt
   if (_arcticAwake <= 0) return
   critters.update(dt, {
@@ -2776,6 +2820,10 @@ gltfCharLoader.load(LOCO_BASE + GAIT.body, gltf => {
     animCtrl.loadGlbClips(root, { idle: null, walk: walkClip, run: runClip, emotes, named, climb: clipOf(cl), loops: GAIT.loops })
     modelLoaded = true
 
+    // how he sits and fishes: not needed to begin with, so it comes once things are quiet
+    whenQuiet(async () => animCtrl.setupSeat(root, (await loadGLB(LOCO_BASE + 'seat.glb')).animations)).catch(err => console.warn('[AnimCtrl] he cannot sit down:', err))
+
+    _handL = root.getObjectByName('L_Hand')
     _footBones.L = root.getObjectByName('L_Foot')
     _footBones.R = root.getObjectByName('R_Foot')
 
@@ -2898,6 +2946,7 @@ document.addEventListener('keyup', e => {
 
 function tryJump() {
   if (!isGrounded || !modelLoaded) return
+  if (fishing?.on) { fishing.stand(); return }                       // up out of the chair first
 
   // triggerJump picks the right variant (idle/walk/run jump) automatically
   if (!animCtrl.triggerJump()) return
@@ -2918,6 +2967,7 @@ let _sinceMoving  = 1       // seconds since movement input stopped
 // It re-arms once the foot lifts again, so one contact is one step. The
 // swing's floor and ceiling relax slowly, so walk and run each re-fit.
 const _footBones = { L: null, R: null }
+let _handL = null                             // the hand that holds the fishing rod
 const _footSt    = { L: { down: true, lo: Infinity, hi: -Infinity, y: 0, falling: false },
                      R: { down: true, lo: Infinity, hi: -Infinity, y: 0, falling: false } }
 const _footV     = new THREE.Vector3()
@@ -3086,6 +3136,7 @@ function closeIslandPanel() {
 // nearest island not yet in the list, so › is a short hop to a neighbour and
 // the "02 / 06" label counts the same way you'd walk it.
 let HOP_ORDER  = []
+let _satFree = false
 let _hopTarget = null
 let _hopLandedAt = 0   // when the hop's teleport finished; 0 while still flying
 // The six in the order you walk them. It used to be worked out from how near each island's middle is
@@ -3461,6 +3512,7 @@ if (import.meta.env.DEV) {
     get phone() { return phoneBox },
     get calls() { return phoneCalls },
     get desert() { return desertLife },
+    get fishing() { return fishing },
     get message() { return messageLeaves },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
     // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
@@ -3502,6 +3554,7 @@ document.addEventListener('keydown', e => {
   // ESC always closes the topmost layer (overlays first, then detail panel)
   if (e.key === 'Escape') {
     if (closeAnyOpenOverlay()) { e.preventDefault(); return }
+    if (fishing?.on) { fishing.stand(); e.preventDefault(); return }
     if (islandUIState === 'detail') { closeIslandPanel(); e.preventDefault(); return }
   }
 
@@ -3540,6 +3593,7 @@ document.addEventListener('keydown', e => {
     else { ui.pressPopup(); openIslandPanel() }
   }
   // F opens whatever point of interest you're standing next to
+  if (key === 'f' && fishing?.on) { if (!e.repeat) fishing.press(); return }
   if (key === 'f') { ui.pressSubPopup(); openPoi() }
   // While a detail panel is open, only Esc / E / X act — ignore the map key
   if (key === 'm' && !ui.isPanelOpen()) mapOverlay.toggle()
@@ -4057,8 +4111,15 @@ function animate() {
   // Movement is allowed in the air — keeps forward momentum through the jump
   // mid climb he does not steer: the hop takes him where it was going
   if (_hop && isGrounded) { _hop = null; _climbRest = 0.7 }
-  const climbing = !!_hop
+  const climbing = !!_hop || !!fishing?.on
   const wantFwd = keys.has('w') || keys.has('arrowup') || tFwd
+  // in the fishing chair: any step gets him up (the key that walked him there has to be let go first)
+  if (fishing?.on) {
+    const step = wantFwd || tBwd || tLft || tRgt || ['s', 'a', 'd', 'arrowdown', 'arrowleft', 'arrowright'].some(k => keys.has(k))
+    if (!step) _satFree = true
+    else if (_satFree) fishing.stand()
+    idleTimer = 0; walkVel = 0
+  } else _satFree = false
   // he does not walk straight on across the deck and off the far side because the key was still down
   if (_climbRest > 0) _climbRest = wantFwd ? _climbRest - dt : 0
   const fwd    = !climbing && _climbRest <= 0 && wantFwd
@@ -4132,6 +4193,8 @@ function animate() {
       } else {
         walkVel = 0                                      // against a wall he has no speed stored up
       }
+    } else if (fishing?.on) {
+      needSurfaceRay = true                              // he is being walked to the chair, or sits in it
     } else if (footing.ready && floorY !== null && isGrounded && !_hop && Math.abs(walkVel) <= 0.001) {
       // standing still: if he has been set down inside something (after a fall, a warp, a prop moved
       // onto him), he is eased out of it
@@ -4226,7 +4289,7 @@ function animate() {
     // No random idle emotes while exploring — the inspected character stays calm
     animCtrl.emotesEnabled = !presentationMode && !aboutOverlay.isOpen()
     // AnimationController owns all state decisions — just feed it inputs
-    animCtrl.update(dt, moving, sprint, !isGrounded, walkVel * (floorY || 11.7))
+    animCtrl.update(dt, moving || !!fishing?.walking, sprint && moving, !isGrounded, fishing?.on ? fishing.pace : walkVel * (floorY || 11.7))
     // Mouse tracking for About overlay: applied AFTER mixer so offsets sit on
     // top of the animation pose rather than fighting it
     if (aboutOverlay.isOpen() && !IS_TOUCH) aboutTrackingTick()
@@ -4317,7 +4380,7 @@ function animate() {
       poi.marker.update(dt, poi.near, reducedMotion)
       if (poi.near && dist < nearestDist) { nearest = poi; nearestDist = dist }
     }
-    activePoi = nearest
+    activePoi = fishing?.on ? null : nearest
     // The gramophone's circle: step in and it plays a random loop from the
     // shelf, fading as you walk out. F opens the shelf (and stops it).
     if (jukeboxProp) {
@@ -4607,6 +4670,8 @@ function animate() {
     _introOpenedAt = performance.now()
   }
 
+  // the rod, the line and what hangs on it follow his hands, so they move once he has
+  fishingSpot?.update(dt, { hand: _handL, camera: camSystem.camera, height: renderer.domElement.height, on: activeIslandName === ARCTIC_ISLAND, calm: reducedMotion })
   if (lucky && luckyFriend) tickLuckyFriend(dt, moving)
   tickHop()
   applyViewShift()
