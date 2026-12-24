@@ -21,6 +21,8 @@ const num = (k, d) => (q.has(k) ? +q.get(k) : d)
 const load = (name) => import(/* @vite-ignore */ `/src/scene/${name}.js`)
 const PROPS = {
   bottle: async () => { const { Bottle } = await load('Bottle'); const b = new Bottle(); b.place(new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); b._show = 1; return { object: b.group, update: (dt) => b.update(dt), sea: true } },
+  campfire: async () => { const { Campfire } = await load('Campfire'); const c = new Campfire(), glow = new THREE.PointLight(0xff9a4a, 0, 6, 1.6); c.group.add(glow); return { object: c.group, update: (dt) => { c.update(dt, q.get('out') === null, cam, innerHeight, false); glow.position.copy(c.glowAt); glow.intensity = c.light * 6 }, thing: c } },
+  lizard: async () => { const { Lizard } = await load('Lizard'); const l = new Lizard({ ground: () => 13.3, solid: [], spots: [[0, 0], [1, 0]] }), g = new THREE.Group(); g.add(l.group); return { object: g, update: (dt) => { l.wait = 9; l.press = q.has('up') ? 1 : 0; l.update(dt, true, null, false); if (q.has('run')) { l.run = 1; } l.group.position.set(0, 0, 0); l.group.quaternion.identity() }, thing: l } },
   cannon: async () => { const { Cannon } = await load('Cannon'); const c = new Cannon(); return { object: c.group, update: (dt) => c.update(dt), thing: c } },
   dolphin: async () => { const { Dolphin } = await load('Dolphins'); const d = new Dolphin(); return { object: d.group, update: (dt) => d.swim?.(dt), thing: d } },
 }
@@ -57,8 +59,11 @@ floor.receiveShadow = true
 if (q.get('floor') !== 'none') scene.add(floor)
 
 const box = new THREE.Box3().setFromObject(made.object)
+if (box.isEmpty() || q.has('box')) { const r = num('box', 0.5); box.set(new THREE.Vector3(-r, 0, -r), new THREE.Vector3(r, r, r)) }
 const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length()
+if (q.has('tx')) mid.x = num('tx', 0)
 if (q.has('ty')) mid.y = num('ty', mid.y)
+if (q.has('tz')) mid.z = num('tz', 0)
 const cam = new THREE.PerspectiveCamera(num('fov', 32), innerWidth / innerHeight, 0.01, 500)
 const az = num('az', 35) * Math.PI / 180, el = num('el', 18) * Math.PI / 180, dist = num('dist', size * 1.5)
 cam.position.set(mid.x + Math.sin(az) * Math.cos(el) * dist, mid.y + Math.sin(el) * dist, mid.z + Math.cos(az) * Math.cos(el) * dist)

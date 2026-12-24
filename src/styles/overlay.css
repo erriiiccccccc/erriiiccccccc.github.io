@@ -2720,7 +2720,7 @@ body.reduced-motion .contact-split :is(*, *::before, *::after) { animation: none
 }
 body.closeup-open :is(#hud-left, #hud-buttons, #controls-hint, #island-popup, #sub-popup, #touch-controls) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
 /* the cannon has fired: the prompts step aside while the camera is on the sky (F and E still work) */
-body:is(.sky-watch, .msg-leaves) :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
+body:is(.sky-watch, .msg-leaves, .on-phone) :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
 .cu-screen { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; }
 .cu-screen.on { opacity: 1; visibility: visible; transition: opacity .4s ease, visibility 0s; }
 .cu-screen.on > * { pointer-events: auto; }
@@ -3890,3 +3890,17 @@ body.msg-watch :is(#hud-left, #hud-buttons, #touch-controls) { opacity: 0 !impor
 .ml-line { font-size: 14px; line-height: 1.45; max-width: 44ch; text-wrap: balance; color: #f3eee4; text-shadow: 0 0 1px rgba(0,0,0,.95), 0 1px 3px rgba(0,0,0,.9), 0 0 14px rgba(0,0,0,.6); }
 .ml-card.tc-spawn .ml-line { animation: tc-rise .45s ease-out .8s both; }
 @media (max-height: 480px) { .ml-card { bottom: 18px; } }
+
+/* Desert's phone box: what comes out of the receiver (islands/phoneCalls.js puts it beside it). */
+.phone-line { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; opacity: 0; transition: opacity .22s ease; }
+.phone-line.is-open { opacity: 1; }
+.phone-line > p:first-child { position: relative; box-sizing: border-box; margin: 0; width: max-content; max-width: min(340px, calc(100vw - 28px)); padding: .8rem 1.1rem .9rem; border-radius: 16px; background: #f1e6cf; color: #2a1f1c; font: 600 clamp(1.02rem, 1.3vw, 1.18rem)/1.4 var(--font-body, Inter, system-ui, sans-serif); text-wrap: pretty; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
+.phone-line > p:first-child::after { content: ''; position: absolute; width: 15px; height: 15px; background: inherit; border-radius: 3px; transform: rotate(45deg); }
+.phone-line[data-side='right'] > p:first-child::after { left: 16px; bottom: -6px; }
+.phone-line[data-side='above'] > p:first-child::after { left: calc(var(--tx, 50%) - 7.5px); bottom: -6px; }
+.phone-line .phone-rest { visibility: hidden; }
+.phone-line.is-live.is-open > p:first-child { animation: phone-static 2.6s steps(1) infinite; }
+.phone-line.is-dead > p:first-child { opacity: .35; transition: opacity .5s ease; }
+@keyframes phone-static { 0%, 100% { transform: none; } 41% { transform: translateX(1.5px); } 43% { transform: translateX(-1px) skewX(-1.5deg); } 45% { transform: none; } 78% { transform: translateY(-1px); } 80% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .phone-line.is-live.is-open > p:first-child { animation: none; } }
+body.reduced-motion .phone-line.is-live.is-open > p:first-child { animation: none; }

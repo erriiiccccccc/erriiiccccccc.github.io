@@ -338,6 +338,71 @@ class Sfx {
     this.noise({ at: 0.11, a: 0.02, d: 0.16, gain: 0.03, type: 'highpass', f: 2600, verb: 0.08 })
   }
 
+  // ── Desert: the camp and the phone in the dunes ───────────────────────────
+
+  /** A second or so of the fire: it breathes low, and spits. */
+  campfire(level = 1) {
+    if (!this._ok()) return
+    this.noise({ a: 0.5, hold: 0.4, d: 0.9, gain: 0.014 * level, type: 'lowpass', f: 240 + Math.random() * 120, verb: 0.05 })
+    this._crackle(2 + Math.floor(Math.random() * 5), 1.1, { lo: 1400, hi: 5200, gain: [0.008 * level, 0.04 * level], d: [0.006, 0.026], verb: 0.12 })
+    if (Math.random() < 0.18) this.noise({ at: Math.random(), a: 0.001, d: 0.07, gain: 0.06 * level, type: 'bandpass', f: 700, q: 1.2, verb: 0.2 })
+  }
+  /** It catches. */
+  fireCatch() {
+    if (!this._ok()) return
+    this.noise({ a: 0.35, d: 1.1, gain: 0.05, type: 'lowpass', f: 260, fTo: 900, verb: 0.15 })
+    this._crackle(16, 1.7, { lo: 1200, hi: 5200, gain: [0.01, 0.045], verb: 0.12 })
+  }
+  /** A lazy chord on the guitar, thumb down across the strings: `n` of four. */
+  strum(n = 0) {
+    if (!this._ok()) return
+    const CHORDS = [[110, 164.81, 196, 261.63, 329.63], [87.31, 130.81, 174.61, 220, 329.63], [130.81, 164.81, 196, 246.94, 329.63], [98, 146.83, 196, 246.94, 293.66]]      // Am7, Fmaj7, Cmaj7, G
+    CHORDS[n % 4].forEach((f, i) => {
+      const at = i * 0.052 + Math.random() * 0.008, g = 0.05 - i * 0.004, pan = -0.15 + i * 0.07
+      this.noise({ at, a: 0.001, d: 0.022, gain: 0.02, type: 'bandpass', f: 2300, q: 1, verb: 0.05, pan })
+      this.tone(f, { at, type: 'triangle', a: 0.003, d: 2.5 - i * 0.16, gain: g, verb: 0.3, pan })
+      this.tone(f * 2.003, { at, a: 0.002, d: 1.1, gain: g * 0.42, verb: 0.3, pan })
+      this.tone(f * 3.01, { at, a: 0.002, d: 0.45, gain: g * 0.2, verb: 0.2, pan })
+    })
+  }
+  /** The old bell, once: ring ring. `level`: how near he is. */
+  phoneRing(level = 1) {
+    if (!this._ok()) return
+    for (const start of [0, 0.62]) for (let i = 0; i < 10; i++) {
+      const f = i % 2 ? 1174 : 987, at = start + i * 0.042
+      this.tone(f, { at, type: 'triangle', a: 0.001, d: 0.13, gain: 0.034 * level, verb: 0.55 })
+      this.tone(f * 2.76, { at, a: 0.001, d: 0.07, gain: 0.012 * level, verb: 0.5 })
+    }
+  }
+  /** The receiver comes off its hook: somebody's static, or only the dial tone. */
+  phonePick(live) {
+    if (!this._ok()) return
+    this.noise({ a: 0.001, d: 0.03, gain: 0.08, type: 'bandpass', f: 1900, q: 1.4, verb: 0.15 })
+    this.noise({ at: 0.09, a: 0.001, d: 0.04, gain: 0.05, type: 'bandpass', f: 1100, q: 1.4, verb: 0.15 })
+    if (live) {
+      this.noise({ at: 0.2, a: 0.1, hold: 0.7, d: 3.4, gain: 0.016, type: 'bandpass', f: 1700, q: 0.9, verb: 0.1 })
+      this._crackle(12, 3.2, { at: 0.3, lo: 900, hi: 3200, gain: [0.006, 0.02], verb: 0.1 })
+    } else for (const f of [350, 440]) this.tone(f, { at: 0.35, a: 0.03, d: 2.6, gain: 0.02, verb: 0.06 })
+    this.noise({ at: 0.25, a: 0.25, d: 0.8, gain: 0.02, type: 'bandpass', f: 520, fTo: 760, q: 9, verb: 0.4 })      // the door, by itself
+  }
+  /** A syllable from the other end: there is a voice in it, but nobody's. */
+  phoneVoice(n) {
+    if (!this._ok()) return
+    const f = 128 * [1, 1.12, 0.94, 1.06, 0.89][n % 5]
+    this.tone(f, { type: 'sawtooth', a: 0.012, d: 0.075, gain: 0.011, to: f * 0.93, verb: 0.35 })
+    this.noise({ a: 0.01, d: 0.05, gain: 0.012, type: 'bandpass', f: 1300 + (n % 4) * 260, q: 3, verb: 0.2 })
+  }
+  /** They have gone. */
+  phoneDead() {
+    if (!this._ok()) return
+    this.noise({ a: 0.001, d: 0.04, gain: 0.07, type: 'bandpass', f: 1500, q: 1.2, verb: 0.1 })
+    this.tone(400, { at: 0.12, type: 'sine', a: 0.01, d: 1.1, gain: 0.018, verb: 0.05 })
+  }
+  phoneDown() {
+    if (!this._ok()) return
+    this.noise({ a: 0.001, d: 0.045, gain: 0.06, type: 'bandpass', f: 1000, q: 1.2, verb: 0.2 })
+  }
+
   // ── The Pirate Ship's cannon ──────────────────────────────────────────────
 
   /** The fuse is lit: it spits for half a second. */

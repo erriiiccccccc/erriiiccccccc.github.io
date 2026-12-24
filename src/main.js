@@ -59,6 +59,8 @@ import { Cannon } from './scene/Cannon.js'
 import { Fireworks, SHOWS } from './scene/Fireworks.js'
 import { Dolphins } from './scene/Dolphins.js'
 import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
+import { DesertLife } from './scene/DesertLife.js'
+import { PhoneCalls } from './islands/phoneCalls.js'
 import { MessageFlight } from './scene/MessageFlight.js'
 import { createMessageLeaves } from './islands/messageLeaves.js'
 import { BOTTLE_NOTES } from './data/bottleNotes.js'
@@ -1055,6 +1057,7 @@ perfMark('world_download_start')
       if (huiSin) lightWithIsland(huiSin.group, ARCTIC_ISLAND)
       if (photoPost) lightWithIsland(photoPost.group, ARCTIC_ISLAND)
       if (phoneBox) lightWithIsland(phoneBox.group, DESERT_ISLAND)
+      if (desertLife) for (const g of [desertLife.camp.group, desertLife.lizard.group]) lightWithIsland(g, DESERT_ISLAND)      // (the tumbleweeds are the world's own)
       if (lucky && !luckyFriend) lightWithIsland(lucky.group, ARCTIC_ISLAND)
       if (jukeboxProp) adopt(jukeboxProp.group)
       if (lucky && !luckyFriend) adopt(lucky.group)
@@ -1062,6 +1065,7 @@ perfMark('world_download_start')
       if (huiSin) adopt(huiSin.group)
       if (photoPost) adopt(photoPost.group)
       if (phoneBox) adopt(phoneBox.group)
+      if (desertLife) desertLife.groups.forEach(adopt)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -2167,15 +2171,19 @@ function setupPhoneBox(model) {
   const stones = findInWorld(model, 'desert:rock_group_2')          // nearly buried where the box now stands: only slivers of them showed
   if (stones) stones.visible = false
   planetGroup.updateMatrixWorld(true)
-  const core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
-  /** The sand along a way out from the planet's middle (planet space), or null where there is only sea. */
-  const ground = (dir) => {
+  const core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld), stony = []
+  for (const n of [4, 5, 6]) findInWorld(model, `desert:big_rock_${n}`)?.traverse(o => { if (o.isMesh) stony.push(o) })
+  /** The sand (or a small rock on it) along a way out from the planet's middle (planet space), or null where there is only sea. */
+  const ground = (dir, rocks = false) => {
     const d = _dropA.copy(dir).normalize().transformDirection(planetGroup.matrixWorld)
     _dropRay.set(_dropB.copy(core).addScaledVector(d, 40), d.clone().negate())
     _dropRay.layers.enableAll()
-    const hit = _dropRay.intersectObjects(meshes, false)[0]
+    const hits = _dropRay.intersectObjects(meshes, false)
+    if (rocks) for (const m of stony) THREE.Mesh.prototype.raycast.call(m, _dropRay, hits)          // (he walks through the small ones, so they take no rays of their own)
+    const hit = hits.sort((a, b) => a.distance - b.distance)[0]
     return hit ? planetGroup.worldToLocal(hit.point.clone()) : null
   }
+  try { setupDesertLife(model, ground) } catch (err) { console.warn('[desert] nobody has lit the fire:', err) }
   const at = ground(new THREE.Vector3().fromArray(PHONE_AT))
   if (!at) return
   const spot = { position: at, normal: at.clone().normalize() }
@@ -2210,10 +2218,27 @@ function setupPhoneBox(model) {
       }
     },
   })
+  phoneCalls = new PhoneCalls({
+    box: phoneBox, cam: camSystem,
+    him: () => modelGroup.position,
+    calm: () => reducedMotion,
+    now: () => ({ dog: !!luckyFriend, found: visitedIslands.size, left: ISLAND_NAMES.length - visitedIslands.size }),
+    fade: (hide) => { charFadeTo = hide ? 0 : 1 },
+    onRing: (on) => { phonePoi.sub = phonePoi.foundSub = on ? 'answer it' : 'pick it up'; if (_subPromptPoi === phonePoi) _subPromptPoi = null },
+  })
+  const phonePoi = addPoi({
+    key: 'phone', target: phoneBox.group, island: DESERT_ISLAND, arrow: false,
+    color: 0xE4574A, iconKey: 'phone', title: 'The Phone Box', sub: 'pick it up', foundSub: 'pick it up',
+    range: 1.9,
+    measure: () => phoneBox.ready && !phoneCalls.isOpen && !messageLeaves.isOpen() ? phoneBox.group.localToWorld(phoneBox.doorway(_jbPos)).distanceTo(modelGroup.position) : Infinity,
+    open: () => phoneCalls.answer(),
+  })
   const compile = async (o) => { await renderer.compileAsync(o, camSystem.camera, scene); matchPropsToIslands() }
   phoneBox.load(gltfLoader, ASSET_BASE + 'desert/phonebox.glb', compile).then(() => whenQuiet(async () => {
     // the pigeon and the dust are drawn once ahead, so that the first message costs nothing extra
+    // (and so are the fire and the lizard, for the first step onto the island)
     const quiet = [flight.pigeon.group, phoneBox.dots.points, phoneBox.feathers.list[0].m]
+    if (desertLife) quiet.push(desertLife.camp.flames, desertLife.camp.sparks.points, desertLife.lizard.group)
     await precompileSliced(renderer, quiet.flatMap(o => drawablesOf(o)), camSystem.camera, scene)
     await firstDrawAhead(() => {
       if (messageLeaves.isOpen()) return null
@@ -2222,6 +2247,44 @@ function setupPhoneBox(model) {
     })
   })).catch((e) => { console.warn('[desert] the phone box did not load:', e) })
 }
+// The camp by the tent, the tumbleweeds and the lizard (scene/DesertLife.js), awake while he is on the island.
+let desertLife = null, phoneCalls = null
+function setupDesertLife(model, ground) {
+  const weeds = [1, 2, 3, 4, 5].map(n => findInWorld(model, `desert:tumbleweed_${n}`)).filter(Boolean)
+  desertLife = new DesertLife({ ground, weeds, planet: planetGroup })
+  const { camp } = desertLife
+  for (const g of desertLife.groups) if (!g.parent) planetGroup.add(g)
+  let chord = Math.floor(Math.random() * 4)
+  addPoi({
+    key: 'guitar', target: camp.guitar, island: DESERT_ISLAND, arrow: false,
+    color: 0xDDA862, iconKey: 'music', title: 'The Guitar', sub: 'play a chord', foundSub: 'and another',
+    range: 1.15,
+    measure: () => camp.group.localToWorld(_jbPos.copy(camp.guitarAt)).distanceTo(modelGroup.position),
+    open: () => { camp.strum(); sfx.strum(chord++) },
+  })
+}
+footing.block(() => desertLife?.camp.group, { r: 0.5 })                              // the ring of stones
+footing.block(() => desertLife?.camp.group, { r: 0.3, x: -0.98, z: 0.12 })           // the stump
+let _fireSpits = 0, _hearthWas = null
+const _dlP = new THREE.Vector3()
+function tickDesertLife(dt) {
+  if (!desertLife) return
+  const here = activeIslandName === DESERT_ISLAND, { camp } = desertLife, cold = camp.lit === 0
+  desertLife.update(dt, here, planetGroup.worldToLocal(_dlP.copy(modelGroup.position)), camSystem.camera, renderer.domElement.height, reducedMotion)
+  if (cold && camp.lit > 0) sfx.fireCatch()
+  // the fire's light is the igloo's, borrowed: nobody sees both at once, and one more would cost every material in the world
+  if (camp.lit > 0) {
+    const l = hearth.light
+    _hearthWas ||= { at: l.position.clone(), distance: l.distance }
+    l.position.copy(camp.glowAt).applyMatrix4(camp.group.matrixWorld); l.parent.worldToLocal(l.position)
+    l.distance = 5.2; l.intensity = 7.5 * camp.light
+    const far = _dlP.setFromMatrixPosition(camp.group.matrixWorld).distanceTo(modelGroup.position)
+    if ((_fireSpits -= dt) < 0) { _fireSpits = 1.1 + Math.random() * 0.5; if (far < 9 && here) sfx.campfire(Math.min(1, 1.25 - far / 9)) }
+  } else if (_hearthWas) { hearth.light.position.copy(_hearthWas.at); hearth.light.distance = _hearthWas.distance; _hearthWas = null }
+  phoneCalls?.update(dt, here && phoneBox.ready && !isTeleporting, isAnyOverlayOpen() || ui.isPanelOpen() || messageLeaves.isOpen() || messageLeaves.cardUp || presentationMode, _sinceMoving === 0)
+  document.body.classList.toggle('on-phone', !!phoneCalls?.isOpen)
+}
+
 /** Contact's form says a message has gone. */
 document.addEventListener('message-sent', (e) => {
   if (!messageLeaves || !phoneBox.ready || activeIslandName !== DESERT_ISLAND || islandUIState !== 'detail' || isTeleporting) return
@@ -3396,6 +3459,8 @@ if (import.meta.env.DEV) {
     get stage() { return hsStage },
     get photoPost() { return photoPost },
     get phone() { return phoneBox },
+    get calls() { return phoneCalls },
+    get desert() { return desertLife },
     get message() { return messageLeaves },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
     // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
@@ -3915,6 +3980,7 @@ function animate() {
   tickPirateShip(dt)
   tickArctic(dt)
   tickDesert(dt)
+  tickDesertLife(dt)
   ripples.update(dt)
   snowprints.update(dt)
   snowball.update(dt)
