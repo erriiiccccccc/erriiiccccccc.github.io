@@ -370,6 +370,65 @@ class Sfx {
     else if (tail === 'pop') for (let i = 0; i < 5; i++) this.noise({ at: 0.62 + i * 0.045 + Math.random() * 0.05, a: 0.001, d: 0.09, gain: 0.07, type: 'bandpass', f: 1300 + Math.random() * 900, verb: 0.5 })
   }
 
+  // ── The message leaves (islands/messageLeaves.js) ─────────────────────────
+
+  /** Paper folding. */
+  crinkle() {
+    if (!this._ok()) return
+    for (let i = 0; i < 7; i++) this.noise({ at: i * 0.06 + Math.random() * 0.02, a: 0.003, d: 0.035, gain: 0.03, type: 'highpass', f: 3200, fTo: 5200, verb: 0.08 })
+  }
+  /** The wax goes on. */
+  seal() {
+    if (!this._ok()) return
+    this.tone(900, { type: 'triangle', a: 0.003, d: 0.05, gain: 0.035, to: 500, verb: 0.1 })
+  }
+  whoosh() {
+    if (!this._ok()) return
+    this.noise({ a: 0.12, d: 0.6, gain: 0.035, type: 'bandpass', f: 380, fTo: 1900, q: 1.4, verb: 0.2 })
+  }
+  /** The letter lands inside the phone box. */
+  thunk() {
+    if (!this._ok()) return
+    this.tone(190, { a: 0.003, d: 0.1, gain: 0.09, to: 80, verb: 0.2 })
+    this.noise({ a: 0.002, d: 0.05, gain: 0.05, type: 'lowpass', f: 700, fTo: 300, verb: 0.2 })
+  }
+  /** Something in there wants out. */
+  rattle() {
+    if (!this._ok()) return
+    for (const at of [0.08, 0.16, 0.22, 0.36, 0.43]) this.noise({ at, a: 0.002, d: 0.045, gain: 0.035, type: 'highpass', f: 1800, fTo: 2600, verb: 0.2 })
+  }
+  /** The door is thrown open. */
+  bang() {
+    if (!this._ok()) return
+    this.tone(130, { a: 0.002, d: 0.24, gain: 0.18, to: 42, verb: 0.3 })
+    this.noise({ a: 0.001, d: 0.09, gain: 0.12, type: 'bandpass', f: 900, fTo: 500, q: 0.8, verb: 0.3 })
+    this.noise({ at: 0.02, a: 0.01, d: 0.5, gain: 0.02, type: 'highpass', f: 2400, fTo: 5000, verb: 0.2 })
+  }
+  /** Wings: `n` strokes, `rate` a second. */
+  flaps(n, rate, level = 1) {
+    if (!this._ok()) return
+    for (let i = 0; i < n; i++) this.noise({ at: i / rate, a: 0.012, d: 0.07, gain: 0.06 * level * (1 - i / n * 0.6), type: 'lowpass', f: 900, fTo: 300, verb: 0.15 })
+  }
+  coo(at = 0, level = 1) {
+    if (!this._ok()) return
+    this.tone(300, { at, a: 0.02, d: 0.14, gain: 0.02 * level, to: 345, verb: 0.3 })
+    this.tone(385, { at: at + 0.15, a: 0.03, d: 0.3, gain: 0.03 * level, to: 400, verb: 0.3 })
+    this.tone(335, { at: at + 0.47, a: 0.03, d: 0.24, gain: 0.024 * level, to: 285, verb: 0.3 })
+  }
+  /** Gone, a glint in the sky: Desert's own note and its fifth, high up. */
+  sent() {
+    if (!this._ok()) return
+    const f = ISLAND_NOTE.desert_island * 2
+    this._bell(f, { gain: 0.035, d: 0.9, verb: 0.6 })
+    this._bell(f * 1.5, { at: 0.09, gain: 0.03, d: 1.1, verb: 0.6 })
+  }
+  /** The door swings to. */
+  creak() {
+    if (!this._ok()) return
+    this.tone(190, { type: 'sawtooth', a: 0.06, d: 0.5, gain: 0.009, to: 150, verb: 0.25 })
+    this.tone(90, { at: 0.55, a: 0.003, d: 0.09, gain: 0.07, to: 50, verb: 0.2 })
+  }
+
   /** A dolphin goes back into the sea, some way off. */
   splash(big = false) {
     if (!this._ok() || this._throttle('splash', 90)) return

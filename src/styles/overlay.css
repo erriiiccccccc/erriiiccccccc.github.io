@@ -2720,7 +2720,7 @@ body.reduced-motion .contact-split :is(*, *::before, *::after) { animation: none
 }
 body.closeup-open :is(#hud-left, #hud-buttons, #controls-hint, #island-popup, #sub-popup, #touch-controls) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
 /* the cannon has fired: the prompts step aside while the camera is on the sky (F and E still work) */
-body.sky-watch :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
+body:is(.sky-watch, .msg-leaves) :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
 .cu-screen { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; }
 .cu-screen.on { opacity: 1; visibility: visible; transition: opacity .4s ease, visibility 0s; }
 .cu-screen.on > * { pointer-events: auto; }
@@ -3869,3 +3869,24 @@ body.reduced-motion :is(.about-card, .about-bubble, .about-bubble-next, .about-t
 @media (max-height: 300px) { .note-paper { max-height: calc(100dvh - 24px); overflow-y: auto; } }
 @media (prefers-reduced-motion: reduce) { .note-paper { transition: none; } }
 body.reduced-motion .note-paper { transition: none; }
+
+/* a scene is playing: the corners and the thumb controls step aside too */
+body.msg-watch :is(#hud-left, #hud-buttons, #touch-controls) { opacity: 0 !important; pointer-events: none; transition: opacity .35s ease; }
+
+/* ── The message leaves (islands/messageLeaves.js) ─────────────────────────
+   The message box as paper: it folds into a letter and flies to the phone box.
+   Then the last beat, set like the islands' title cards. */
+.ml-letter { position: fixed; z-index: 600; left: 0; top: 0; width: 96px; height: 64px; margin: -32px 0 0 -48px; background: #fbf7ee; border-radius: 3px; visibility: hidden; pointer-events: none; will-change: transform; box-shadow: 0 10px 28px rgba(0,0,0,.45); --lines: 0; }
+.ml-letter::before { content: ''; position: absolute; inset: 0; opacity: var(--lines); background:
+  linear-gradient(to top right, transparent calc(50% - .8px), #dfd5c0 50%, transparent calc(50% + .8px)),
+  linear-gradient(to top left, transparent calc(50% - .8px), #dfd5c0 50%, transparent calc(50% + .8px)); }
+.ml-clip { position: absolute; inset: 0; overflow: hidden; border-radius: 3px; }
+.ml-text { position: absolute; left: 0; top: 0; box-sizing: border-box; transform-origin: 0 0; color: #4a3d30; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+.ml-flap { position: absolute; left: 0; top: 0; width: 100%; height: 56%; background: #efe6d4; clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: 50% 0; opacity: 0; }
+.ml-seal { position: absolute; left: 50%; top: 55%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #e25a4d, #a52921); transform: scale(0); }
+
+.ml-card { --ic: #ff9a3d; position: fixed; z-index: 12; left: 50%; bottom: calc(52px + env(safe-area-inset-bottom, 0px)); width: min(680px, 94vw); transform: translateX(-50%); color: #fff; text-align: center; pointer-events: none; opacity: 0; transition: opacity .45s ease; }
+.ml-card.is-up { opacity: 1; }
+.ml-line { font-size: 14px; line-height: 1.45; max-width: 44ch; text-wrap: balance; color: #f3eee4; text-shadow: 0 0 1px rgba(0,0,0,.95), 0 1px 3px rgba(0,0,0,.9), 0 0 14px rgba(0,0,0,.6); }
+.ml-card.tc-spawn .ml-line { animation: tc-rise .45s ease-out .8s both; }
+@media (max-height: 480px) { .ml-card { bottom: 18px; } }

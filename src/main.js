@@ -58,6 +58,9 @@ import { PirateShip } from './scene/PirateShip.js'
 import { Cannon } from './scene/Cannon.js'
 import { Fireworks, SHOWS } from './scene/Fireworks.js'
 import { Dolphins } from './scene/Dolphins.js'
+import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
+import { MessageFlight } from './scene/MessageFlight.js'
+import { createMessageLeaves } from './islands/messageLeaves.js'
 import { BOTTLE_NOTES } from './data/bottleNotes.js'
 import { BOARD_DRAWINGS } from './data/doodleBoard.js'
 import { LoadDirector } from './loading/LoadDirector.js'
@@ -269,6 +272,7 @@ const aboutOverlay    = new AboutOverlay()
 // exist. See openCloseUp() for the camera glide and Eric's walk.
 const closeUp = new CloseUp({ canvas: renderer.domElement, camera: camSystem.camera })
 let closeUpActive = false      // from F until the camera has glided back out
+let messageLeaves = null       // a sent message folding, flying and gone (islands/messageLeaves.js), once the phone box stands
 let hsStage = null             // Hui Sin's stage on the snow (islands/arcticStage.js), made the first time it is opened
 let closeUpWhich  = null       // 'jukebox' | 'studio' | 'board'
 
@@ -420,7 +424,7 @@ hudBtnsEl.querySelector('#btn-settings').addEventListener('click', () => setting
 function isAnyOverlayOpen() {
   return mapOverlay.isOpen() || helpOverlay.isOpen() || bottleNote.isOpen()
       || settingsOverlay.isOpen() || aboutOverlay.isOpen()
-      || closeUpActive || !!hsStage?.isOpen()
+      || closeUpActive || !!hsStage?.isOpen() || !!messageLeaves?.isOpen()
 }
 function closeAnyOpenOverlay() {
   // Innermost first: pad sits on the wall, studio sits on the shelf, and both
@@ -429,6 +433,7 @@ function closeAnyOpenOverlay() {
   if (closeUp.isOpen())         { closeUp.back();          return true }
   if (closeUpActive)            return true   // gliding in or out: let it land
   if (hsStage?.isOpen())        { hsStage.close();         return true }
+  if (messageLeaves?.isOpen())  { messageLeaves.skip();    return true }
   if (aboutOverlay.isOpen())    { aboutOverlay.close();    return true }
   if (settingsOverlay.isOpen()) { settingsOverlay.close(); return true }
   if (helpOverlay.isOpen())     { helpOverlay.close();     return true }
@@ -1031,6 +1036,10 @@ perfMark('world_download_start')
       setupHuiSin()
       await yieldToMain()
 
+      // the phone box in the dunes on Desert
+      try { setupPhoneBox(model) } catch (err) { console.warn('[desert] no phone box:', err) }
+      await yieldToMain()
+
       // The props and markers were placed in planetGroup space, but the globe
       // itself (model) stays hidden and then slides in during the loader
       // arrival. Left as planetGroup siblings they float in empty space before
@@ -1047,12 +1056,14 @@ perfMark('world_download_start')
       if (doodleBoard) lightWithIsland(doodleBoard.group, MEADOW_ISLAND)
       if (huiSin) lightWithIsland(huiSin.group, ARCTIC_ISLAND)
       if (photoPost) lightWithIsland(photoPost.group, ARCTIC_ISLAND)
+      if (phoneBox) lightWithIsland(phoneBox.group, DESERT_ISLAND)
       if (lucky && !luckyFriend) lightWithIsland(lucky.group, ARCTIC_ISLAND)
       if (jukeboxProp) adopt(jukeboxProp.group)
       if (lucky && !luckyFriend) adopt(lucky.group)
       if (luckyRing) adopt(luckyRing.group)
       if (huiSin) adopt(huiSin.group)
       if (photoPost) adopt(photoPost.group)
+      if (phoneBox) adopt(phoneBox.group)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -1174,7 +1185,7 @@ function dimIslandProps(islandName, bright, k) {
     e.root.traverse(o => {
       if (!o.isMesh) return
       for (const m of [].concat(o.material)) {
-        if (!m || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) continue
+        if (!m || m._isFloor || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) continue
         if (!e.mats.has(m)) {
           e.mats.add(m)
           if (!m._litColor) { m._litColor = m.color.clone(); m._litGlow = m.emissive.clone(); m._litShine = m.envMapIntensity ?? 1 }
@@ -2135,6 +2146,97 @@ function tickArctic(dt) {
     fast: controls.keys.has('shift'), moving: _sinceMoving === 0,
     ground: luckyGround,                       // (good near him, which is the only place it is asked about)
   })
+}
+
+// ── Desert: the phone box in the dunes ──────────────────────────────────────────────────────
+const DESERT_ISLAND = 'desert_island'
+// Where it stands: on the west tongue, on the flat stones past the signpost, in planet space (the ray down
+// finds the ground), and which way its stage looks. Picked by measuring: from there the camera that
+// watches the pigeon leave has nothing in its way, on a laptop or a phone, and the open sky behind.
+const PHONE_AT = [-5.4, 0.5, 12.09], PHONE_FACES = [0.24, -0.97, 0]
+let phoneBox = null
+function setupPhoneBox(model) {
+  const sand = findInWorld(model, 'desert:island'), meshes = []
+  sand?.traverse(o => { if (o.isMesh) meshes.push(o) })
+  if (!meshes.length) return
+  planetGroup.updateMatrixWorld(true)
+  const core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
+  /** The sand along a way out from the planet's middle (planet space), or null where there is only sea. */
+  const ground = (dir) => {
+    const d = _dropA.copy(dir).normalize().transformDirection(planetGroup.matrixWorld)
+    _dropRay.set(_dropB.copy(core).addScaledVector(d, 40), d.clone().negate())
+    _dropRay.layers.enableAll()
+    const hit = _dropRay.intersectObjects(meshes, false)[0]
+    return hit ? planetGroup.worldToLocal(hit.point.clone()) : null
+  }
+  const at = ground(new THREE.Vector3().fromArray(PHONE_AT))
+  if (!at) return
+  const spot = { position: at, normal: at.clone().normalize() }
+  phoneBox = new PhoneBox()
+  phoneBox.group.position.copy(at)
+  phoneBox.group.quaternion.copy(faceTowards(spot, at.clone().addScaledVector(new THREE.Vector3().fromArray(PHONE_FACES), 5)))
+  phoneBox.group.updateMatrix()
+  const back = phoneBox.group.matrix.clone().invert(), p = new THREE.Vector3()
+  phoneBox.settle((x, z) => {
+    const g = ground(p.set(x, 0, z).applyMatrix4(phoneBox.group.matrix))
+    return g ? g.applyMatrix4(back).y : null
+  }, at.length(), meshes[0].material)
+  planetGroup.add(phoneBox.group)
+  const flight = new MessageFlight(phoneBox), at2 = new THREE.Vector3()
+  const watching = () => flight.view(camSystem.camera.aspect)
+  messageLeaves = createMessageLeaves({
+    flight,
+    closePanel: closeIslandPanel,
+    calm: () => reducedMotion,
+    toScreen: (q) => {
+      phoneBox.group.localToWorld(at2.copy(q)).project(camSystem.camera)
+      return [(at2.x * 0.5 + 0.5) * window.innerWidth, (-at2.y * 0.5 + 0.5) * window.innerHeight]
+    },
+    watch: (on) => {
+      if (on) {
+        camSystem.setShot(watching, 1.15)
+        // he stays where he is, unless that is between the camera and the box
+        if (flight.inTheWay(phoneBox.group.worldToLocal(at2.copy(modelGroup.position)))) charFadeTo = 0
+      } else {
+        charFadeTo = 1
+        if (camSystem._shot?.getShot === watching) camSystem.clearShot(1.1)
+      }
+    },
+  })
+  const compile = (o) => renderer.compileAsync(o, camSystem.camera, scene)
+  phoneBox.load(gltfLoader, ASSET_BASE + 'desert/phonebox.glb', compile).then(() => whenQuiet(async () => {
+    // the pigeon and the dust are drawn once ahead, so that the first message costs nothing extra
+    const quiet = [flight.pigeon.group, phoneBox.dots.points, phoneBox.feathers.list[0].m]
+    await precompileSliced(renderer, quiet.flatMap(o => drawablesOf(o)), camSystem.camera, scene)
+    await firstDrawAhead(() => {
+      if (messageLeaves.isOpen()) return null
+      for (const o of quiet) o.visible = true
+      return () => { for (const o of quiet) o.visible = false }
+    })
+  })).catch((e) => { console.warn('[desert] the phone box did not load:', e) })
+}
+/** Contact's form says a message has gone. */
+document.addEventListener('message-sent', (e) => {
+  if (!messageLeaves || !phoneBox.ready || activeIslandName !== DESERT_ISLAND || islandUIState !== 'detail' || isTeleporting) return
+  e.preventDefault()
+  messageLeaves.play(e.detail.box, e.detail.line)
+})
+const _dropA = new THREE.Vector3(), _dropB = new THREE.Vector3()
+footing.block(() => phoneBox?.group, { r: 0.72 / SITE_SCALE })
+footing.block(() => phoneBox?.group, { r: 0.8 / SITE_SCALE, x: -0.28, z: -0.5 })            // the high side of the drift behind it
+
+function tickDesert(dt) {
+  if (!phoneBox) return
+  messageLeaves.update(dt)
+  document.body.classList.toggle('msg-leaves', messageLeaves.isOpen() || messageLeaves.cardUp)
+  document.body.classList.toggle('msg-watch', messageLeaves.isOpen())
+  phoneBox.update(dt, camSystem.camera, renderer.domElement.height, reducedMotion)
+  // Its lamp borrows the light the ship's fireworks use (a light of its own would be one more for every
+  // material in the world to work out, for something that is dark nearly always).
+  if (phoneBox.glow > 0) {
+    shipSky.worldToLocal(phoneBox.model.localToWorld(burstLight.position.copy(phoneBox.lampAt)))
+    burstLight.color.set(0xffcf8a); burstLight.distance = 7; burstLight.intensity = phoneBox.glow * 4.5
+  } else if (burstLight.distance !== 60) { burstLight.distance = 60; burstLight.intensity = 0 }
 }
 
 /** Two of Lucky's paws have just come down (a trot lands them in pairs): their prints, on snow. */
@@ -3228,7 +3330,7 @@ if (import.meta.env.DEV) {
           const m = [...e.mats].find(x => x._litColor.r > 0.05)
           return m ? +(m.color.r / m._litColor.r).toFixed(2) : null
         })])),
-        props: { board: at(doodleBoard?.group), jukebox: at(jukeboxProp?.group), huiSin: at(huiSin?.group), lucky: at(lucky?.group), photo: at(photoPost?.group) },
+        props: { board: at(doodleBoard?.group), jukebox: at(jukeboxProp?.group), huiSin: at(huiSin?.group), lucky: at(lucky?.group), photo: at(photoPost?.group), phone: at(phoneBox?.group) },
       }
     },
     get near()   { return activePoi?.key ?? null },
@@ -3288,6 +3390,8 @@ if (import.meta.env.DEV) {
     },
     get stage() { return hsStage },
     get photoPost() { return photoPost },
+    get phone() { return phoneBox },
+    get message() { return messageLeaves },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
     // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
     lucky: {
@@ -3805,6 +3909,7 @@ function animate() {
   afloat.update(dt, reducedMotion)
   tickPirateShip(dt)
   tickArctic(dt)
+  tickDesert(dt)
   ripples.update(dt)
   snowprints.update(dt)
   snowball.update(dt)

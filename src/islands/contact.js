@@ -11,7 +11,9 @@
 //   - the email row copies instead of opening a mail app
 //   - drafts survive closing the panel; Ctrl/Cmd + Enter sends; errors show
 //     beside the field once you leave it
-//   - on send, a paper plane lifts off the button and flies into the sky
+//   - once it has gone, the words fold into a letter and a pigeon flies it away from the phone box out
+//     in the dunes (messageLeaves.js; main.js plays it). Where that can't play, a paper plane lifts off
+//     the button instead and the form says thank you itself
 //
 // The Web3Forms access key is public by design (it only permits sending TO the
 // verified inbox), so it lives in committed code.
@@ -476,11 +478,14 @@ export function initContact(root) {
       if (!(res.ok && data.success)) throw new Error(data.message || `HTTP ${res.status}`)
       try { localStorage.removeItem(DRAFT_KEY) } catch { /* fine */ }
       clearTimeout(saveT)
-      fly()
-      sfx.msgOut()
       status.textContent = ''
       status.className = 'cf-status'
-      sent.querySelector('.cf-sent-line').textContent = `Thanks${name ? `, ${name}` : ''}. ${sky.line()}`
+      const line = `Thanks${name ? `, ${name}` : ''}. ${sky.line()}`
+      // the world takes it from here if it can, and says so by preventing the default
+      if (!wrap.dispatchEvent(new CustomEvent('message-sent', { bubbles: true, cancelable: true, detail: { box: msg, line } }))) return
+      fly()
+      sfx.msgOut()
+      sent.querySelector('.cf-sent-line').textContent = line
       main.style.minHeight = `${main.offsetHeight}px`     // the card keeps its size while the form steps out
       form.classList.add('is-gone')
       form.inert = true
