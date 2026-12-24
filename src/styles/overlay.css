@@ -3864,3 +3864,54 @@ body.reduced-motion :is(.about-card, .about-bubble, .about-bubble-next, .about-t
   .about-brand-img { height: 28px; }
   .about-hint { font-size: 0.62rem; top: clamp(74px, 12vh, 104px); }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THE NOTE FROM THE BOTTLE
+   A small sheet of paper that was rolled up: cream, a little curled at the
+   sides, a few lines in a hand. Nothing on it but the words and his name.
+   ═══════════════════════════════════════════════════════════════════════════ */
+#note-overlay { background: rgba(4, 10, 26, 0.5); }
+.note-paper {
+  position: relative;
+  box-sizing: border-box;
+  width: min(540px, 88vw);
+  padding: clamp(1.7rem, 4.5vh, 2.6rem) clamp(1.5rem, 5vw, 2.4rem) clamp(1.3rem, 3.5vh, 2rem);
+  color: #3a2d1e;
+  /* paper: warm in the middle, darker where it curls away at each side, a fold of shadow where it was rolled */
+  background:
+    linear-gradient(90deg, rgba(120, 88, 44, 0.3), rgba(120, 88, 44, 0) 9%, rgba(255, 255, 255, 0.16) 22%, rgba(120, 88, 44, 0) 50%, rgba(255, 255, 255, 0.1) 80%, rgba(120, 88, 44, 0) 92%, rgba(120, 88, 44, 0.28)),
+    radial-gradient(120% 90% at 50% 0%, #fbf3dc, #f1e3bd 70%, #e7d5a6);
+  border-radius: 3px 5px 4px 6px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 22px 60px rgba(0, 0, 0, 0.55), 0 3px 10px rgba(0, 0, 0, 0.35);
+  transform: rotate(-1.4deg) translateY(14px) scaleY(0.86);
+  transform-origin: 50% 0;
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+#note-overlay.is-open .note-paper { transform: rotate(-1.4deg); }
+.note-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.note-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1.4rem, 1.05rem + 1.7vw, 2.05rem);
+  line-height: 1.34;
+  text-wrap: pretty;
+}
+.note-sign {
+  margin: 1.1rem 0 0;
+  text-align: right;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1.6rem, 1.2rem + 1.8vw, 2.3rem);
+  line-height: 1;
+  transform: rotate(-3deg);
+  transform-origin: 100% 50%;
+  color: #2f2416;
+}
+.note-x { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; background: transparent; color: rgba(58, 45, 30, 0.55); font-size: 0.9rem; }
+.note-x:hover { background: rgba(58, 45, 30, 0.1); color: #3a2d1e; }
+.note-x:focus-visible { outline: 2px solid #7a5a2c; outline-offset: -4px; }
+@media (max-height: 460px) { .note-paper { width: min(560px, 88vw); } .note-text { font-size: 1.25rem; line-height: 1.3; } .note-sign { margin-top: 0.6rem; font-size: 1.4rem; } }
+@media (max-height: 300px) { .note-paper { max-height: calc(100dvh - 24px); overflow-y: auto; } }
+@media (prefers-reduced-motion: reduce) { .note-paper { transition: none; } }
+body.reduced-motion .note-paper { transition: none; }

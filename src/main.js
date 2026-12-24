@@ -45,6 +45,11 @@ import { createHuiSinStage, STAGE_SIDE } from './islands/arcticStage.js'
 import { LiquidGlass } from './scene/LiquidGlass.js'
 import { PHOTO } from './islands/arctic.js'
 import { PhotoPost } from './scene/PhotoPost.js'
+import { Ripples } from './scene/Ripples.js'
+import { Afloat } from './scene/Afloat.js'
+import { Bottle } from './scene/Bottle.js'
+import { BottleNote } from './ui/BottleNote.js'
+import { BOTTLE_NOTES } from './data/bottleNotes.js'
 import { BOARD_DRAWINGS } from './data/doodleBoard.js'
 import { LoadDirector } from './loading/LoadDirector.js'
 import { perfMark, perfMeasure, perfNavBaseline, perfSummary, isPerfEnabled } from './loading/perfLog.js'
@@ -170,6 +175,11 @@ camSystem.setLoadingView()   // planet centred during loading; update() lerps aw
 const planetGroup = new THREE.Group()
 scene.add(planetGroup)
 
+// --- The sea: the rings he leaves on the water, and everything afloat, moving (scene/Ripples.js, scene/Afloat.js) ---
+const ripples = new Ripples()
+planetGroup.add(ripples.mesh)
+const afloat = new Afloat(ripples)
+
 // --- Lighting ---
 const lighting = new Lighting()
 scene.add(lighting.sceneGroup)
@@ -222,6 +232,7 @@ const mapOverlay      = new MapOverlay(startTeleport, {
   here: () => activeIslandName,
 })
 const helpOverlay     = new HelpOverlay()
+const bottleNote      = new BottleNote()      // the note from the bottle (see castBottle)
 const introOverlay    = new IntroOverlay()
 const settingsOverlay = new SettingsOverlay()
 const aboutOverlay    = new AboutOverlay()
@@ -380,13 +391,14 @@ hudBtnsEl.querySelector('#btn-settings').addEventListener('click', () => setting
 
 // ─── Modal-open detection: pause game inputs while any overlay is up ─────────
 function isAnyOverlayOpen() {
-  return mapOverlay.isOpen() || helpOverlay.isOpen()
+  return mapOverlay.isOpen() || helpOverlay.isOpen() || bottleNote.isOpen()
       || settingsOverlay.isOpen() || aboutOverlay.isOpen()
       || closeUpActive || !!hsStage?.isOpen()
 }
 function closeAnyOpenOverlay() {
   // Innermost first: pad sits on the wall, studio sits on the shelf, and both
   // of those sit on the world
+  if (bottleNote.isOpen())      { bottleNote.close();      return true }
   if (closeUp.isOpen())         { closeUp.back();          return true }
   if (closeUpActive)            return true   // gliding in or out: let it land
   if (hsStage?.isOpen())        { hsStage.close();         return true }
@@ -815,6 +827,8 @@ perfMark('world_download_start')
     planetModel = model
 
     planetGroup.updateMatrixWorld(true)
+    // what floats: found by name, and the ship set at the head of her way before she is ever seen
+    if (tidy) { try { afloat.read(model, planetGroup, worldName) } catch (err) { console.warn('[sea] nothing will move:', err) } }
     const _islandBox = new THREE.Box3()
     const _islandCtr = new THREE.Vector3()
     for (const nm of ISLAND_NAMES) {
@@ -1088,6 +1102,8 @@ function sampleSurfaceHeight(fromY = Infinity) {
   if (footing.ready) {
     const f = footing.standAt(0, 0, fromY, fromY - FLOOR_REACH) || (Number.isFinite(fromY) ? footing.floorAt(0, 0, Infinity) : null)
     activeIslandName = f ? (meshToIsland.get(f.object) ?? getIslandAncestor(f.object)) : null
+    onWater = !!f && footing.water.has(f.object)
+    if (f) _floorN.set(f.nx, f.ny, f.nz)
     return f ? f.y : PLANET_RADIUS
   }
   surfaceRay.set(_rayOrigin, _rayDir)
@@ -1152,6 +1168,8 @@ const meshToIsland  = new Map()  // Mesh → islandName (built after GLB spatial
 
 let islandUIState    = 'exploring'  // 'exploring' | 'near' | 'detail'
 let activeIslandName = null         // set by sampleSurfaceHeight (see animate raycast cache)
+let onWater = false                 // he is standing on the sea (set there too)
+const _floorN = new THREE.Vector3(0, 1, 0)   // which way the ground under him faces
 
 // ─── Points of interest: the props you can walk up to and open ──────────────
 // A second, nested prompt that only appears once you're already standing on
@@ -1199,13 +1217,14 @@ let _forceIslandLerp = true
  * @param {number}         [o.range]   trigger radius, overriding the size-based one
  * @param {Function}       [o.measure] () => distance from you, instead of from the marker
  * @param {boolean}        [o.arrow]   false hides the floating arrow
+ * @param {boolean}        [o.anywhere] not on an island: it counts wherever he stands, the sea included (the bottle)
  */
-function addPoi({ key, target, island, color, iconKey, title, sub, foundSub, open, range, measure, arrow = true }) {
+function addPoi({ key, target, island, color, iconKey, title, sub, foundSub, open, range, measure, arrow = true, anywhere = false }) {
   const marker = new QuestMarker({ color })
   const r = marker.attachTo(target, planetGroup)
   if (!arrow) marker.group.visible = false   // the anchor still drives distance checks
   const poi = {
-    key, island, marker, iconKey, title, sub, foundSub, open,
+    key, island, marker, iconKey, title, sub, foundSub, open, anywhere,
     color: `#${color.toString(16).padStart(6, '0').toUpperCase()}`,
     // Trigger radius scales off the prop so it survives a world re-export
     range: range ?? Math.max(2.6, r * 2.2),
@@ -1218,6 +1237,120 @@ function addPoi({ key, target, island, color, iconKey, title, sub, foundSub, ope
 }
 
 const _dropRay = new THREE.Raycaster()
+
+// ── The bottle: one note adrift, now and then ───────────────────────────────
+// Not every visit, and never in the same place twice. A little after the world opens the dice are
+// thrown: one time in three a bottle bobs up somewhere on the open sea, out of his sight. If not, or
+// once the note has been read, they are thrown again every few minutes. Walk up to it and F unrolls
+// the note inside (data/bottleNotes.js): the next one this browser has not shown yet.
+const BOTTLE_ODDS = 1 / 3
+const BOTTLE_AGAIN = [240, 420]      // seconds from one throw of the dice to the next
+const BOTTLE_ROOM = 1.7              // open water this far all round it
+const BOTTLE_KEY = 'ew-bottle-v1'
+let bottle = null, _bottleWait = 7, _bottleRing = 0
+const _seaRay = new THREE.Raycaster()
+_seaRay.firstHitOnly = true
+_seaRay.layers.enableAll()
+const _bDir = new THREE.Vector3(), _bP = new THREE.Vector3(), _bO = new THREE.Vector3(), _bC = new THREE.Vector3()
+const _bT1 = new THREE.Vector3(), _bT2 = new THREE.Vector3(), _bHere = new THREE.Vector3(), _bQ = new THREE.Quaternion()
+
+/** Is the sea the first thing under the sky here, and all round here? `dir`: from the planet's centre, in its own space. */
+function openSea(dir, room) {
+  _bC.setFromMatrixPosition(planetGroup.matrixWorld)
+  _bT1.crossVectors(dir, Math.abs(dir.y) > 0.9 ? _bT2.set(1, 0, 0) : _bT2.set(0, 1, 0)).normalize()
+  _bT2.crossVectors(dir, _bT1)
+  for (let k = -1; k < 8; k++) {
+    _bP.copy(dir)
+    if (k >= 0) {
+      const a = k / 8 * Math.PI * 2
+      _bP.addScaledVector(_bT1, Math.cos(a) * room / 11.5).addScaledVector(_bT2, Math.sin(a) * room / 11.5).normalize()
+    }
+    _bP.transformDirection(planetGroup.matrixWorld)
+    _bO.copy(_bC).addScaledVector(_bP, 40)
+    _seaRay.set(_bO, _bP.negate())
+    _seaRay.far = 40
+    let best = null
+    for (const m of footing.walls) {
+      const hit = _seaRay.intersectObject(m, false)[0]
+      if (hit && (!best || hit.distance < best.distance)) best = hit
+    }
+    if (!best || !footing.water.has(best.object)) return false
+  }
+  return true
+}
+
+/** Built once, and its shaders made ready off to one side, so setting it adrift later costs nothing. */
+function makeBottle() {
+  if (bottle) return
+  bottle = new Bottle()
+  bottle.group.visible = true
+  const add = () => {
+    bottle.group.visible = false
+    planetGroup.add(bottle.group)
+    addPoi({
+      key: 'bottle', target: bottle.group, island: null, anywhere: true, arrow: false,
+      color: 0x8FD6BD, iconKey: 'pencil', title: 'Message in a bottle', sub: '', foundSub: '',
+      range: 1.5,
+      measure: () => bottle.out ? bottle.group.getWorldPosition(_jbPos).distanceTo(modelGroup.position) : Infinity,
+      open: readBottle,
+    })
+  }
+  renderer.compileAsync(bottle.group, camSystem.camera, scene).then(add, add)
+}
+
+/**
+ * Throw the dice, and perhaps set the bottle adrift.
+ * @param {boolean} sure  no dice: there will be one (dev)
+ * @param {boolean} near  a few steps from him, not out of sight (dev)
+ */
+function castBottle(sure = false, near = false) {
+  if (!bottle?.group.parent || bottle.group.visible || !afloat.ready || !footing.ready) return false
+  if (!sure && Math.random() >= BOTTLE_ODDS) return false
+  planetGroup.updateMatrixWorld(true)
+  _bHere.set(0, 1, 0).applyQuaternion(_bQ.copy(planetGroup.quaternion).invert())     // where he stands, in the planet's own space
+  for (let i = 0; i < 80; i++) {
+    _bDir.randomDirection()
+    if (near) _bDir.multiplyScalar(0.3).add(_bHere).normalize()
+    else if (_bDir.dot(_bHere) > 0.5) continue          // it is found, not handed over: never on his side of the planet
+    if (!afloat.clearOfWays(_bDir, 2.8) || !openSea(_bDir, BOTTLE_ROOM)) continue
+    const r = afloat.seaRadius(_bDir)
+    if (r === null) continue
+    bottle.place(_bP.copy(_bDir).multiplyScalar(r), afloat.normal)
+    _bottleRing = 1
+    return true
+  }
+  return false
+}
+
+function readBottle() {
+  let seen = []
+  try { seen = JSON.parse(localStorage.getItem(BOTTLE_KEY) || '{}').seen || [] } catch { /* no storage: any note will do */ }
+  const all = BOTTLE_NOTES.map((_, i) => i)
+  let left = all.filter(i => !seen.includes(i))
+  if (!left.length) { seen = []; left = all }           // all read: round again
+  const pick = left[Math.floor(Math.random() * left.length)]
+  try { localStorage.setItem(BOTTLE_KEY, JSON.stringify({ seen: [...seen, pick] })) } catch { /* fine */ }
+  sfx.uncork()
+  bottleNote.show(BOTTLE_NOTES[pick])
+}
+// read, and gone: it slips under, and the dice wait their few minutes again
+bottleNote.onClose = () => { bottle?.takeAway(); _bottleWait = BOTTLE_AGAIN[0] + Math.random() * (BOTTLE_AGAIN[1] - BOTTLE_AGAIN[0]) }
+
+function tickBottle(dt) {
+  if (bottle?.group.visible) {
+    bottle.update(dt, reducedMotion)
+    // the water round it stirs a little, which is how a bottle that small shows from a few steps off
+    if (bottle.out && (_bottleRing -= dt) <= 0) {
+      _bottleRing = 3.1
+      ripples.spawn(bottle.group.position, _bP.set(0, 1, 0).applyQuaternion(bottle.group.quaternion), 1.15, 2.4, 0.5)
+    }
+    return
+  }
+  if ((_bottleWait -= dt) > 0 || isInputLocked() || isTeleporting || !_arrivalDone) return
+  if (!bottle) { makeBottle(); _bottleWait = 3; return }
+  _bottleWait = BOTTLE_AGAIN[0] + Math.random() * (BOTTLE_AGAIN[1] - BOTTLE_AGAIN[0])
+  castBottle()
+}
 
 // ── Lucky: Eric's dog, waiting on Arctic ─────────────────────────────────────
 // He sits in the snow, tail going. Walk up and he's on his feet; say hello (F
@@ -2225,6 +2358,29 @@ const _footBones = { L: null, R: null }
 const _footSt    = { L: { down: true, lo: Infinity, hi: -Infinity, y: 0, falling: false },
                      R: { down: true, lo: Infinity, hi: -Infinity, y: 0, falling: false } }
 const _footV     = new THREE.Vector3()
+const _ringP = new THREE.Vector3(), _ringN = new THREE.Vector3(), _ringQ = new THREE.Quaternion()
+let _stillRing = 0.5        // seconds to the next slow ring while he stands on the water
+
+/**
+ * A ring on the water under a point near him (a foot, his middle), given where it is in the world.
+ * The sea is firm under him; the rings are what say that this is on purpose (scene/Ripples.js).
+ */
+function ringAt(world, size, life, strength) {
+  if (floorY === null || !Number.isFinite(floorY)) return
+  // the water under him is one flat face: the ring lies on that face, wherever on it the point is
+  const ny = Math.max(0.3, _floorN.y)
+  _ringP.set(world.x, floorY - (_floorN.x * world.x + _floorN.z * world.z) / ny, world.z)
+  planetGroup.worldToLocal(_ringP)
+  _ringN.copy(_floorN).applyQuaternion(_ringQ.copy(planetGroup.quaternion).invert())
+  ripples.spawn(_ringP, _ringN, size, life, strength)
+}
+
+/** He has come down from a jump or a climb. */
+function landed() {
+  sfx.land(onWater ? 'sea' : activeIslandName)
+  if (onWater) ringAt(modelGroup.position, 2.3, 1.9, 1)
+}
+
 function stepFromFeet(dt, allowed, sprint) {
   for (const side of ['L', 'R']) {
     const st = _footSt[side]
@@ -2241,7 +2397,10 @@ function stepFromFeet(dt, allowed, sprint) {
     if (swing < 0.04) { st.down = true; continue }     // standing still
     if (!st.down && wasFalling && !st.falling && y < st.lo + swing * 0.35) {
       st.down = true
-      if (allowed) sfx.footstep(activeIslandName, sprint, side === 'L' ? -1 : 1)
+      if (allowed) {
+        sfx.footstep(onWater ? 'sea' : activeIslandName, sprint, side === 'L' ? -1 : 1)
+        if (onWater) ringAt(_footBones[side].getWorldPosition(_footV), sprint ? 1.25 : 1.0, 1.5, 1)
+      }
     } else if (st.down && y > st.lo + swing * 0.45) {
       st.down = false
     }
@@ -2604,6 +2763,11 @@ if (import.meta.env.DEV) {
     get island() { return activeIslandName },
     // Walking rules (character/Footing.js): what each thing is, where he stands, and a way to stand him somewhere.
     get footing() { return footing },
+    // The sea (scene/Afloat.js): what moves on it, and `bottle()` sets the bottle adrift a few steps from him
+    get afloat() { return afloat },
+    get onWater() { return onWater },
+    bottle: (near = true) => { makeBottle(); return castBottle(true, near) },
+    get bottleAt() { return bottle?.out ? bottle.group.position.clone().normalize().toArray() : null },
     get anim() { return animCtrl },
     set size(v) { _trySize = v },
     get stand() {
@@ -2749,6 +2913,9 @@ document.addEventListener('keydown', e => {
     else if (key === 'e' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) hsStage.close()
     return
   }
+
+  // the note from the bottle: the key that unrolled it (or E) puts it away
+  if (bottleNote.isOpen() && (key === 'f' || key === 'e') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); bottleNote.close(); return }
 
   if (isAnyOverlayOpen()) return  // suppress gameplay keys while a modal is up
 
@@ -3061,6 +3228,7 @@ function revealRealPlanet() {
 
 function startScene() {
   loaderApproach.clear()
+  afloat.start()
   ui.endWarm()
   sceneStarted = true
   loadDirector?.markLive()
@@ -3197,6 +3365,11 @@ function animate() {
 
   scenePlayTime += dt
   loadDirector?.tick(dt)
+
+  // the sea moves first, so that what he walks into this frame is where it is this frame
+  afloat.update(dt, reducedMotion)
+  ripples.update(dt)
+  tickBottle(dt)
 
   // ?perf=1: sample frame times for the first second after reveal
   if (isPerfEnabled() && scenePlayTime <= 1.05) {
@@ -3394,14 +3567,14 @@ function animate() {
     jumpVelocity = 0
     if (now.over) {
       _hop.clip = false                                  // set down: whatever is left of the way is an ordinary fall
-      if (jumpOffset <= 0.02) { jumpOffset = 0; isGrounded = true; if (_jumpSounding) { _jumpSounding = false; sfx.land(activeIslandName) } }
+      if (jumpOffset <= 0.02) { jumpOffset = 0; isGrounded = true; if (_jumpSounding) { _jumpSounding = false; landed() } }
     }
   } else if (!isGrounded && !presentationMode) {
     jumpVelocity -= GRAVITY * dt
     jumpOffset   += jumpVelocity * dt
     if (jumpOffset <= 0) {
       jumpOffset = 0; jumpVelocity = 0; isGrounded = true
-      if (_jumpSounding) { _jumpSounding = false; sfx.land(activeIslandName) }
+      if (_jumpSounding) { _jumpSounding = false; landed() }
       // If space is still held, queue another jump on next frame
       if (spaceHeld) tryJump()
     }
@@ -3456,12 +3629,17 @@ function animate() {
     // procedural stand-in character (model still loading): plain cadence
     _stepTimer -= dt
     if (_stepTimer <= 0) {
-      sfx.footstep(activeIslandName, sprint)
+      sfx.footstep(onWater ? 'sea' : activeIslandName, sprint)
+      if (onWater) ringAt(modelGroup.position, 1.0, 1.5, 1)
       _stepTimer = sprint ? 0.27 : 0.38
     }
   } else {
     _stepTimer = 0.1
   }
+  // standing on the water: a slow ring now and then, so the sea still answers him
+  if (onWater && isGrounded && canStep && !moving) {
+    if ((_stillRing -= dt) <= 0) { _stillRing = 2.7; ringAt(modelGroup.position, 1.5, 2.4, 0.7) }
+  } else _stillRing = 0.6
   sfx.tick({ panelOpen: ui.isPanelOpen() || aboutOverlay.isOpen() })
 
   // ── Island HUD state (activeIslandName from sampleSurfaceHeight) ──
@@ -3516,7 +3694,7 @@ function animate() {
     let nearest     = null
     let nearestDist = Infinity
     for (const poi of POIS) {
-      const dist = poi.island === activeIslandName
+      const dist = (poi.anywhere || poi.island === activeIslandName)
         ? (poi.measure ? poi.measure() : poi.marker.distanceTo(modelGroup.position))
         : Infinity
       poi.near = dist < poi.range
@@ -3587,7 +3765,7 @@ function animate() {
       }
     }
 
-    const wantSub = (activePoi && islandUIState === 'near' && !isInputLocked()) ? activePoi : null
+    const wantSub = (activePoi && (islandUIState === 'near' || activePoi.anywhere) && !isInputLocked()) ? activePoi : null
     if (wantSub !== _subPromptPoi) {
       _subPromptPoi = wantSub
       if (wantSub) {

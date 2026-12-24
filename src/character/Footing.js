@@ -89,7 +89,8 @@ export class Footing {
     this._ray = new THREE.Raycaster()
     this._near = []
     this._out = { x: 0, z: 0, dist: 0, slid: false }
-    this._floor = { y: 0, steep: false, object: null }
+    this._floor = { y: 0, steep: false, object: null, nx: 0, ny: 1, nz: 0 }   // (and which way the ground faces there)
+    this.water = new Set()           // the sea's meshes: ground, but water
   }
 
   /** Sort the world's objects into kinds. `nameOf(object)` gives the name as written in the world file. */
@@ -98,6 +99,7 @@ export class Footing {
     this.kind.clear()
     this.climb.clear()
     this._climbs.clear()
+    this.water.clear()
     for (const top of model.children) {
       const name = nameOf(top)
       if (!name.includes(':')) continue                    // not from the world file
@@ -105,6 +107,7 @@ export class Footing {
       top.traverse(o => {
         if (!o.isMesh) return
         this.kind.set(o, kind)
+        if (name === 'planet:sea') this.water.add(o)
         if (CLIMB[name]) {
           this.climb.set(o, CLIMB[name])
           if (!this._climbs.has(CLIMB[name])) this._climbs.set(CLIMB[name], [])
@@ -158,7 +161,9 @@ export class Footing {
     const f = this._floor
     f.y = best.point.y
     f.object = best.object
-    f.steep = best.face ? _n.copy(best.face.normal).transformDirection(best.object.matrixWorld).y < COS_SLOPE : false
+    if (best.face) _n.copy(best.face.normal).transformDirection(best.object.matrixWorld); else _n.set(0, 1, 0)
+    f.steep = _n.y < COS_SLOPE
+    f.nx = _n.x; f.ny = _n.y; f.nz = _n.z
     return f
   }
 
@@ -172,6 +177,7 @@ export class Footing {
     const y0 = f ? f.y : -Infinity
     if (!Number.isFinite(feet) || y0 > feet - GAP_DROP) return f
     const steep0 = f ? f.steep : false, object0 = f ? f.object : null
+    const nx0 = f ? f.nx : 0, ny0 = f ? f.ny : 1, nz0 = f ? f.nz : 0
     for (const [ax, az] of GAP_WAYS) {
       const ya = this._side(x, z, ax, az, fromY, y0)
       if (ya === null) continue
@@ -182,6 +188,7 @@ export class Footing {
     }
     if (!f) return null
     f.y = y0; f.steep = steep0; f.object = object0       // floorAt keeps one answer: put the first back
+    f.nx = nx0; f.ny = ny0; f.nz = nz0
     return f
   }
 

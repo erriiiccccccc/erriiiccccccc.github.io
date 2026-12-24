@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Dev only: one hand-built prop, alone, under the world's own light, to judge it up close.
+     Open through the dev server: /scripts/props/viewer.html?prop=cannon&az=35&el=18&dist=3
+     (prop: a name from the list in the script; az/el: where the camera stands, in degrees; dist: how far).
+     `window.__prop` is the prop; `window.__ready` turns true once it is drawn. Not part of the build. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Prop viewer</title>
+<style>html, body { margin: 0; height: 100%; background: #0d0820; overflow: hidden } canvas { display: block }</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three'
+import { Lighting } from '/src/scene/Lighting.js'
+
+const q = new URLSearchParams(location.search)
+const num = (k, d) => (q.has(k) ? +q.get(k) : d)
+
+// each: a module, and how to get the thing to look at out of it
+const load = (name) => import(/* @vite-ignore */ `/src/scene/${name}.js`)
+const PROPS = {
+  bottle: async () => { const { Bottle } = await load('Bottle'); const b = new Bottle(); b.place(new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); b._show = 1; return { object: b.group, update: (dt) => b.update(dt), sea: true } },
+  cannon: async () => { const { Cannon } = await load('Cannon'); const c = new Cannon(); return { object: c.group, update: (dt) => c.update(dt), thing: c } },
+  flag: async () => { const { Flag } = await load('Flag'); const f = new Flag(); return { object: f.group, update: (dt) => f.update(dt), thing: f } },
+  dolphin: async () => { const { Dolphin } = await load('Dolphins'); const d = new Dolphin(); return { object: d.group, update: (dt) => d.swim?.(dt), thing: d } },
+}
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+renderer.setPixelRatio(1)
+renderer.setSize(innerWidth, innerHeight)
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.0
+document.body.appendChild(renderer.domElement)
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(q.get('bg') ? '#' + q.get('bg') : 0x0d0820)
+const lighting = new Lighting()
+scene.add(lighting.sceneGroup)
+lighting.sunLight.intensity = num('sun', 5)          // the sun as it is on an island
+lighting.sunLight.position.set(18, 30, 22)
+lighting.sunLight.shadow.camera.left = lighting.sunLight.shadow.camera.bottom = -6
+lighting.sunLight.shadow.camera.right = lighting.sunLight.shadow.camera.top = 6
+lighting.sunLight.shadow.camera.updateProjectionMatrix()
+
+const made = await PROPS[q.get('prop') || 'bottle']()
+scene.add(made.object)
+window.__prop = made.thing ?? made.object
+made.object.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true } })
+
+// something to stand on: the sea's pale blue for what floats, the ship's deck brown otherwise
+const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 48), new THREE.MeshStandardMaterial({ color: made.sea ? 0xa9cbe6 : 0x8a6a4a, roughness: 0.85 }))
+floor.rotation.x = -Math.PI / 2
+floor.position.y = num('floor', 0)
+floor.receiveShadow = true
+if (q.get('floor') !== 'none') scene.add(floor)
+
+const box = new THREE.Box3().setFromObject(made.object)
+const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length()
+if (q.has('ty')) mid.y = num('ty', mid.y)
+const cam = new THREE.PerspectiveCamera(num('fov', 32), innerWidth / innerHeight, 0.01, 500)
+const az = num('az', 35) * Math.PI / 180, el = num('el', 18) * Math.PI / 180, dist = num('dist', size * 1.5)
+cam.position.set(mid.x + Math.sin(az) * Math.cos(el) * dist, mid.y + Math.sin(el) * dist, mid.z + Math.cos(az) * Math.cos(el) * dist)
+cam.lookAt(mid)
+window.__size = { box: [box.min.toArray(), box.max.toArray()], size }
+
+const clock = new THREE.Clock()
+let frames = 0
+function tick() {
+  requestAnimationFrame(tick)
+  const dt = Math.min(clock.getDelta(), 0.05)
+  made.update?.(dt * num('speed', 1))
+  renderer.render(scene, cam)
+  if (++frames > 3) window.__ready = true
+}
+tick()
+</script>
+</body>
+</html>

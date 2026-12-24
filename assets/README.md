@@ -60,6 +60,19 @@ The game decides this from the name alone (`KINDS` in `src/character/Footing.js`
 
 Eric is 1.65 units tall in the game (`src/character/size.js`: 75% of the 2.2 he was made at; Hui Sin, Lucky, the Jukebox, the Doodle Wall and the photo follow the same number). For scale: a tree is 2.15, the igloo 2.1, the tent 2.0, the snowman 1.2, a fox 0.45. `scripts/world/sizes.py` is the record of the props that were made bigger on 23 Dec 2026, and `scripts/world/igloo.py` of the igloo (1.5 times the size, with its doorway rebuilt as a tunnel of snow blocks).
 
+## What moves on the sea
+
+Everything named `sea:...` moves once the world opens (`src/scene/Afloat.js`). He is pushed aside by whatever sails or swims into him, because walls are felt where they are each frame.
+
+- **`sea:cruise_ship`** sails a closed loop round the planet, about three minutes a lap. The loop is a list of directions in `src/data/seaRoutes.js` (`CRUISE_ROUTE`), drawn by hand through the open water between the islands: at least 1.3 units of sea either side, no turn tighter than 2.4. Her place in the Blender file no longer decides where she starts: she is set at the head of the loop while the world loads. Her bow is her own +Z.
+- **`sea:orca`** swims a lane there and back (`ORCA_LANE`, same file), rolling at the surface, leaping once on each length, and turning round under water where nobody sees it. It is 4.9 long, too long to circle in any pocket of this sea, which is why it has a lane and not a loop.
+- **`sea:fishing_boat`**, the jet skis and the icebergs rock where they are; the icebergs also wander a little.
+- **The sea is not a ball.** Its surface is anything from 9.7 to 12.9 from the centre, so heights are read off `planet:sea` itself, never assumed.
+- **If an island moves or grows**, the loop or the lane may now cross land. Both are only lists of points: redraw them through open water (a route crosses land if any point of it is nearer than a ship's half-width to anything that is not `planet:sea`).
+- **The Island Map's picture** (`public/world-map.webp`) is drawn from the Blender file, so it shows the cruise ship parked where the file has her.
+
+Also on the sea, built by the game and not in the world file: the rings his steps leave on the water (`src/scene/Ripples.js`) and, now and then, one bottle with a note in it (`src/scene/Bottle.js`; the notes are `src/data/bottleNotes.js`).
+
 ## Island ground
 
 Each island is its flat plates plus banks: every open edge of a plate eases down to the plate below it, or into the sea, in the island's own material. There are no walls. If you reshape an island's plates and want the banks made again, the code that makes them is `scripts/world/islands.py`, run by `scripts/world/build.py`.

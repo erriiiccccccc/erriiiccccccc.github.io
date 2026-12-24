@@ -37,6 +37,7 @@ const SURFACE = {
   lava_island:     'rock',
   desert_island:   'sand',
   pirate_ship:     'wood',
+  sea:             'water',   // not an island: what main.js passes while he walks on the sea
 }
 
 const AMB_LEVEL = 0.35       // ambience bus at rest: about -44 dB, just under the footsteps
@@ -306,6 +307,11 @@ class Sfx {
         this.tone(175 * k, { type: 'triangle', a: 0.002, d: 0.07, gain: 0.05 * v, to: 140 * k, verb: 0.12, pan })
         this.noise({ a: 0.002, d: 0.03, gain: 0.03 * v, type: 'lowpass', f: 1200, verb: 0.05, pan })
         break
+      case 'water':
+        // a drop into still water: a short note that falls, with a little wet air round it
+        this.tone(620 * k, { a: 0.003, d: 0.09, gain: 0.035 * v, to: 330 * k, verb: 0.2, pan })
+        this.noise({ a: 0.004, d: 0.07, gain: 0.05 * v, type: 'bandpass', f: 1500 * k, q: 1.2, verb: 0.12, pan })
+        break
       default: // grass
         this.noise({ a: 0.006, d: 0.07, gain: 0.16 * v, type: 'lowpass', f: 1200 * k, verb: 0.04, pan })
     }
@@ -322,6 +328,14 @@ class Sfx {
     this.tone(95, { a: 0.002, d: 0.14, gain: 0.06, to: 50, verb: 0.1 })
     this.noise({ a: 0.002, d: 0.1, gain: 0.05, type: 'lowpass', f: 450, verb: 0.08 })
     if (SURFACE[island] === 'snow') this._crackle(4, 0.08, { lo: 3500, hi: 6000, gain: [0.015, 0.03] })
+    if (SURFACE[island] === 'water') this.noise({ a: 0.006, d: 0.22, gain: 0.07, type: 'bandpass', f: 1100, fTo: 500, q: 0.8, verb: 0.2 })
+  }
+
+  /** The cork comes out of the bottle, and the paper is unrolled. */
+  uncork() {
+    if (!this._ok()) return
+    this.tone(210, { a: 0.002, d: 0.09, gain: 0.07, to: 520, verb: 0.2 })
+    this.noise({ at: 0.11, a: 0.02, d: 0.16, gain: 0.03, type: 'highpass', f: 2600, verb: 0.08 })
   }
 
   // ── Loading into the world ────────────────────────────────────────────────
