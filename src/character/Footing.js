@@ -15,6 +15,12 @@
 // The props the game builds itself (the Jukebox, the Doodle Wall, Hui Sin, her photo, Lucky while
 // he waits) take no rays, so each is a shape on the ground he cannot step into (block()).
 //
+// Walls are felt with his whole body, not with a few rays: he is a rounded post (a capsule) as tall
+// as he is, and wherever a step would leave that post inside something, he is pushed back out of it
+// the short way. So a thin leg or a branch cannot slip past him, he slides round things instead of
+// catching on them, and if he ever ends up inside something (set down there after a fall) he is eased
+// out. He can never be held in from the inside: a way in is always a way out.
+//
 // Eric stands still at the top of the world and the planet turns under him, so everything here is
 // measured where he is: up is +Y, he is at x = z = 0, and the ground nearby is as good as flat.
 import * as THREE from 'three'
@@ -31,7 +37,7 @@ const KINDS = {
   fox: THROUGH, snowman: THROUGH, chair: THROUGH, fishing_bucket: THROUGH, fishing_rod: THROUGH,
 }
 // What is too tall to step onto but is meant to be stood on. Walk into one and he climbs it (main.js).
-const CLIMB = { 'pirate:ship': 'ship' }
+const CLIMB = { 'pirate:ship': 'ship', 'meadow:dock': 'dock' }     // (the dock from the water: between it and the jet skis there is no other way out)
 export const CLIMB_MAX = 1.7         // the tallest climb (the ship's deck is about 1.1 above the water)
 
 export function kindOf(name) {
@@ -50,14 +56,18 @@ const GAP = [0.09, 0.2]              // a gap in the ground is closed when there
                                      // (two tries a side: the dock's planks are 0.15 wide, and one try can land in the next gap)
 const GAP_DROP = 0.1                 // and only a fall of more than this counts as a gap
 const GAP_WAYS = [[1, 0], [0, 1], [0.7071, 0.7071], [0.7071, -0.7071]]
-const HEIGHTS = [0.12, 0.32, 0.9 * SIZE, 1.6 * SIZE] // where on his body a wall is felt for; the lowest only feels solid things, so a step is still a step
-const FAN = [0, -0.52, 0.52, -1.05, 1.05]   // and in which directions, either side of the way he is going
+const BODY_TOP = 1.6 * SIZE           // his body is felt up to a little above this (his hair brushes under things)
+const FOOT_CLEAR = 0.05              // a solid thing is felt from this far above his feet; the ground from STEP up, so a step is still a step
+const PUSH_MAX = 0.12                // the furthest he is moved out of something in one frame (set down inside a thing, he glides out, he does not jump)
+const AROUND = [0.87, -0.87]         // stopped by an edge too tall: the ways either side that are tried before giving up
 const COS_SLOPE = Math.cos(MAX_SLOPE * Math.PI / 180), TAN_SLOPE = Math.tan(MAX_SLOPE * Math.PI / 180)
 
 export const FLOOR_LAYER = 1, WALL_LAYER = 2
 
 const _down = new THREE.Vector3(0, -1, 0)
 const _d = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3()
+const _seg = new THREE.Line3(), _box = new THREE.Box3(), _tp = new THREE.Vector3(), _cp = new THREE.Vector3()
+const _inv = new THREE.Matrix4(), _inv3 = new THREE.Matrix3(), _v = new THREE.Vector3()
 const _ax = new THREE.Vector3(), _az = new THREE.Vector3(), _ay = new THREE.Vector3(), _bp = new THREE.Vector3()
 
 export class Footing {
@@ -69,13 +79,15 @@ export class Footing {
     this.touched = null              // { label, nx, nz }: the climbable thing the last step ran into, if any
     this._climbs = new Map()         // that thing -> its meshes
     this._land = { x: 0, z: 0, dist: 0, rise: 0 }
-    this._wallMesh = null
+    this._px = 0; this._pz = 0       // how far the last body check moved him out of things
+    this._cx = 0; this._cz = 0       // the part of that owed to something he can climb, and which thing
+    this._climbLabel = null
+    this._noTree = new WeakSet()
     this._k = 1
     this.blocks = []                 // the game's own props
     this.ready = false
     this._ray = new THREE.Raycaster()
     this._near = []
-    this._wallN = new THREE.Vector3()
     this._out = { x: 0, z: 0, dist: 0, slid: false }
     this._floor = { y: 0, steep: false, object: null }
   }
@@ -194,25 +206,42 @@ export class Footing {
     this.touched = null
     if (!this.ready) return out
     this._gather(feet, dist)
-    if (this._wall(dx, dz, dist, feet, inAir)) {
-      // turn the step along the wall: what is left of it once the part going into the wall is taken off
-      const n = this._wallN, into = dx * n.x + dz * n.z
-      const label = this._wallMesh && this.climb.get(this._wallMesh)
-      if (label && into < -0.5) this.touched = { label, nx: n.x, nz: n.z }     // walked fairly squarely up against it
-      const sx = dx - n.x * into, sz = dz - n.z * into, len = Math.hypot(sx, sz)
-      if (len < 0.15) return null                          // square on: nowhere to slide
-      dx = sx / len; dz = sz / len; dist *= len
-      if (this._wall(dx, dz, dist, feet, inAir)) return null
-      out.x = dx; out.z = dz; out.dist = dist; out.slid = true
+    // where the step would put him, and where he is once pushed out of whatever that is inside
+    let tx = dx * dist, tz = dz * dist
+    const pushed = this._pushOut(tx, tz, feet, inAir)
+    if (pushed) {
+      let px = this._px, pz = this._pz
+      const len = Math.hypot(px, pz), most = dist + PUSH_MAX
+      if (len > most) { px *= most / len; pz *= most / len }
+      // walked fairly squarely up against something he can climb
+      const c = Math.hypot(this._cx, this._cz)
+      if (c > 1e-5 && dist > 0 && (dx * this._cx + dz * this._cz) / c < -0.5) this.touched = { label: this._climbLabel, nx: this._cx / c, nz: this._cz / c }
+      tx += px; tz += pz
+      const left = Math.hypot(tx, tz)
+      if (left < 1e-5) return null                         // square on: nowhere to go
+      out.x = tx / left; out.z = tz / left; out.dist = left; out.slid = true
     }
+    if (out.dist <= 0) return out
     // and the ground where that step ends
-    const f = this.standAt(dx * dist, dz * dist, feet + REACH, feet)
-    if (f) {
-      const rise = f.y - feet
-      if (rise > STEP + dist * TAN_SLOPE) return null      // an edge too tall to step up
-      if (f.steep && rise > 0.05) return null              // up a face too steep to stand on (down one is a drop, and allowed)
+    if (this._groundOk(out.x * out.dist, out.z * out.dist, out.dist, feet)) return out
+    // an edge too tall: rather than stop dead, go along it if either side is open
+    for (const turn of AROUND) {
+      const c = Math.cos(turn), sn = Math.sin(turn), ax = out.x * c - out.z * sn, az = out.x * sn + out.z * c, d = out.dist * 0.5
+      if (!this._groundOk(ax * d, az * d, d, feet) || this._pushOut(ax * d, az * d, feet, inAir)) continue
+      out.x = ax; out.z = az; out.dist = d; out.slid = true
+      return out
     }
-    return out
+    return null
+  }
+
+  /** Can he stand where this step ends? Not if it is an edge too tall to step up, or up a face too steep to stand on. */
+  _groundOk(x, z, dist, feet) {
+    const f = this.standAt(x, z, feet + REACH, feet)
+    if (!f) return true
+    const rise = f.y - feet
+    if (rise > STEP + dist * TAN_SLOPE) return false
+    if (f.steep && rise > 0.05) return false               // (down a steep face is a drop, and allowed)
+    return true
   }
 
   /**
@@ -258,58 +287,90 @@ export class Footing {
     }
   }
 
-  /** Is there a wall in the way of this step? If so its outward direction on the flat is left in _wallN. */
-  _wall(dx, dz, dist, feet, inAir) {
-    const ray = this._ray, N = this._wallN
-    let found = false, most = -0.05
-    this._wallMesh = null
-    ray.firstHitOnly = false
-    ray.near = 0
-    for (const turn of FAN) {
-      const c = Math.cos(turn), s = Math.sin(turn)
-      _d.set(dx * c - dz * s, 0, dx * s + dz * c)
-      ray.far = RADIUS + dist * Math.max(0, c)
-      for (let h = 0; h < HEIGHTS.length; h++) {
-        // mid jump his feet are off the ground, so anything at foot height is in the way too
-        const low = h === 0, y = feet + (low && inAir ? 0.06 : HEIGHTS[h])
-        ray.ray.origin.set(0, y, 0)
-        ray.ray.direction.copy(_d)
-        for (const m of this._near) {
-          const ground = this.kind.get(m) === GROUND
-          if (low && ground && !inAir) continue            // a low edge of the ground is a step, not a wall
-          for (const hit of ray.intersectObject(m, false)) {
-            if (!hit.face) continue
-            _n.copy(hit.face.normal).transformDirection(m.matrixWorld)
-            if (ground && _n.y >= COS_SLOPE) continue      // a slope he can walk up
-            _n.y = 0
-            if (_n.lengthSq() < 1e-6) _n.set(-_d.x, 0, -_d.z); else _n.normalize()
-            if (_n.dot(_d) > 0) _n.negate()                // a face seen from behind (two-sided things)
-            const into = dx * _n.x + dz * _n.z             // how squarely the step runs into it
-            if (into < most) { most = into; N.copy(_n); found = true; this._wallMesh = m }
-            break
-          }
+  /**
+   * Stand his body at (x, z): is it inside anything? If so, how far along the flat it has to move to be
+   * out is left in _px, _pz (and the part of that owed to something he can climb in _cx, _cz).
+   * @returns {boolean} whether he had to be moved
+   */
+  _pushOut(x, z, feet, inAir) {
+    this._px = this._pz = this._cx = this._cz = 0
+    this._climbLabel = null
+    let any = false
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false
+      for (const m of this._near) {
+        const tree = this._treeOf(m)
+        if (!tree) continue
+        const ground = this.kind.get(m) === GROUND
+        const e = m.matrixWorld.elements, scale = (Math.hypot(e[0], e[1], e[2]) + Math.hypot(e[4], e[5], e[6]) + Math.hypot(e[8], e[9], e[10])) / 3
+        const r = RADIUS / scale
+        const low = feet + RADIUS + (ground && !inAir ? STEP : FOOT_CLEAR), high = Math.max(low + 0.01, feet + BODY_TOP)
+        _inv.copy(m.matrixWorld).invert()
+        _inv3.setFromMatrix4(_inv)
+        _seg.start.set(x + this._px, low, z + this._pz).applyMatrix4(_inv)
+        _seg.end.set(x + this._px, high, z + this._pz).applyMatrix4(_inv)
+        let mx = 0, mz = 0
+        tree.shapecast({
+          intersectsBounds: (box) => {
+            _box.makeEmpty().expandByPoint(_seg.start).expandByPoint(_seg.end).expandByScalar(r)
+            return box.intersectsBox(_box)
+          },
+          intersectsTriangle: (tri) => {
+            const d = tri.closestPointToSegment(_seg, _tp, _cp)
+            if (d >= r) return false
+            tri.getNormal(_n).transformDirection(m.matrixWorld)
+            if (ground && Math.abs(_n.y) >= COS_SLOPE) return false     // ground he can walk on (or its underside)
+            // which way is out: from the nearest point of the face to the middle of his body
+            if (d > 1e-7) _d.subVectors(_cp, _tp).transformDirection(m.matrixWorld); else _d.copy(_n)
+            const flat = Math.hypot(_d.x, _d.z)
+            if (flat < 0.3) return false                               // it is over or under him, not beside him
+            // along the flat, far enough to be clear of the face (a sloping face needs more than its depth)
+            const go = (r - d) * scale / Math.max(flat, 0.5)
+            const gx = _d.x / flat * go, gz = _d.z / flat * go
+            mx += gx; mz += gz
+            _v.set(gx, 0, gz).applyMatrix3(_inv3)
+            _seg.start.add(_v); _seg.end.add(_v)
+            return false
+          },
+        })
+        if (mx || mz) {
+          this._px += mx; this._pz += mz
+          const label = this.climb.get(m)
+          if (label) { this._cx += mx; this._cz += mz; this._climbLabel = label }
+          moved = any = true
         }
       }
+      // the game's own props: shapes on the ground
+      for (const b of this.blocks) {
+        if (b.when && !b.when()) continue
+        const o = b.get()
+        if (!o || !o.parent || !o.visible) continue
+        o.matrixWorld.extractBasis(_ax, _ay, _az)
+        _bp.setFromMatrixPosition(o.matrixWorld)
+        if (Math.abs(_bp.y - feet) > 4) continue             // not on this part of the planet
+        this._k = _ax.length()                               // the prop's own size
+        _ax.y = 0; _az.y = 0
+        if (_ax.lengthSq() < 1e-8 || _az.lengthSq() < 1e-8) continue
+        _ax.normalize(); _az.normalize()
+        const gap = this._gap(b, x + this._px - _bp.x, z + this._pz - _bp.z, true)
+        if (gap >= 0) continue
+        this._px -= _n.x * gap; this._pz -= _n.z * gap
+        moved = any = true
+      }
+      if (!moved) break
     }
-    // the game's own props
-    for (const b of this.blocks) {
-      if (b.when && !b.when()) continue
-      const o = b.get()
-      if (!o || !o.parent || !o.visible) continue
-      o.matrixWorld.extractBasis(_ax, _ay, _az)
-      _bp.setFromMatrixPosition(o.matrixWorld)
-      if (Math.abs(_bp.y - feet) > 4) continue             // not on this part of the planet
-      this._k = _ax.length()                               // the prop's own size
-      _ax.y = 0; _az.y = 0
-      if (_ax.lengthSq() < 1e-8 || _az.lengthSq() < 1e-8) continue
-      _ax.normalize(); _az.normalize()
-      const before = this._gap(b, -_bp.x, -_bp.z)
-      const after = this._gap(b, dx * dist - _bp.x, dz * dist - _bp.z, true)
-      if (after >= 0 || after >= before - 1e-4) continue   // clear of it, or already inside and on the way out
-      const into = dx * _n.x + dz * _n.z
-      if (into < most) { most = into; N.copy(_n); found = true; this._wallMesh = null }
+    return any && Math.hypot(this._px, this._pz) > 1e-6
+  }
+
+  /** A mesh's collision tree, built the first time he comes near it if it has not been yet. */
+  _treeOf(m) {
+    const g = m.geometry
+    if (!g) return null
+    if (!g.boundsTree && !this._noTree.has(g)) {
+      try { g.computeBoundsTree() } catch { /* left without one */ }
+      if (!g.boundsTree) this._noTree.add(g)
     }
-    return found
+    return g.boundsTree || null
   }
 
   /** How far a point (from the prop's middle, on the flat) is outside the prop's shape, his own width counted. Negative: inside. */

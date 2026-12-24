@@ -248,7 +248,7 @@ aboutOverlay.onStartClose = () => {
     if (fbxInScene && modelLoaded) {
       gsap.killTweensOf(modelGroup.rotation)
       gsap.to(modelGroup.rotation, {
-        y: Math.PI - heading, duration: 0.4, ease: 'power2.inOut',
+        y: shortTurn(modelGroup.rotation.y, Math.PI - heading), duration: 0.4, ease: 'power2.inOut',
         onComplete: releaseFromPresentation,
       })
     } else {
@@ -890,11 +890,12 @@ perfMark('world_download_start')
     {
       const scope = findInWorld(model, 'meadow:telescope') || model.getObjectByName(TELESCOPE_NODE)
       if (scope) {
-        // The whiteboard stands beside the telescope (which stays: it's part
-        // of the meadow's decoration). The telescope sits where you spawn,
-        // so the board stands a couple of steps away from it, and turns to
-        // face the camera once you're on Meadow.
-        const at = new THREE.Box3().setFromObject(scope).getCenter(new THREE.Vector3())
+        // The whiteboard stands a couple of steps from where you spawn, and turns to face the camera
+        // once you're on Meadow. It is placed from a fixed point of the meadow (where the telescope
+        // used to stand, right at the spawn), not from the telescope itself, so moving the telescope
+        // in Blender moves nothing else.
+        model.updateWorldMatrix(true, false)
+        const at = model.localToWorld(new THREE.Vector3().fromArray(MEADOW_ANCHOR))
         _scopeRoot = scope
         scope.traverse(o => {
           if (!o.isMesh) return
@@ -948,7 +949,7 @@ perfMark('world_download_start')
       // two prompts never overlap and the island has something at either end.
       // Somewhere near the old telescope where its whole music circle lands
       // on the meadow, clear of the whiteboard.
-      const scopeAt = scope ? new THREE.Box3().setFromObject(scope).getCenter(new THREE.Vector3()) : null
+      const scopeAt = model.localToWorld(new THREE.Vector3().fromArray(MEADOW_ANCHOR))
       const spot = (scopeAt && ringSpot(MEADOW_ISLAND, scopeAt, JUKEBOX_ZONE, doodleBoard?.group, BOARD_ZONE))
         || dropOntoIsland(MEADOW_ISLAND, scopeAt, [0.36, 0.28, 0.2, 0])
       if (spot) {
@@ -1157,6 +1158,9 @@ let activeIslandName = null         // set by sampleSurfaceHeight (see animate r
 // in POIS, so the F key and the sub-popup stay a single pair however many get
 // added: the render loop picks the nearest one and that is the one F opens.
 const TELESCOPE_NODE = 'telescope'
+// The point of the meadow the Doodle Wall and the Jukebox are placed from, in the world file's own space:
+// beside where Eric lands. (It is where the telescope stood until 24 Dec 2026.)
+const MEADOW_ANCHOR = [0.07028, 1.10284, -0.15985]
 const MEADOW_ISLAND  = 'meadow_island'
 /** @type {Array<{key,island,marker,range,near,found,iconKey,title,sub,foundSub,color,open}>} */
 const POIS = []
@@ -2239,6 +2243,15 @@ function stepFromFeet(dt, allowed, sprint) {
   }
 }
 
+/**
+ * The same facing as `to`, written as the angle nearest `from`. His heading and the camera's angle
+ * both keep counting whole turns as he walks in circles, so turning him "to" one of them could spin
+ * him round as many times as he had circled. This way he never turns more than half way round.
+ */
+function shortTurn(from, to) {
+  return from + Math.atan2(Math.sin(to - from), Math.cos(to - from))
+}
+
 // ─── Shared "open island panel" logic ────────────────────────────────────────
 function openIslandPanel() {
   if (islandUIState !== 'near' || !activeIslandName) return
@@ -2263,7 +2276,7 @@ function openIslandPanel() {
       if (fbxInScene) {
         presentationTurning = true
         gsap.killTweensOf(modelGroup.rotation)
-        gsap.to(modelGroup.rotation, { y: -camSystem._yaw, duration: 0.5, ease: 'power2.out' })
+        gsap.to(modelGroup.rotation, { y: shortTurn(modelGroup.rotation.y, -camSystem._yaw), duration: 0.5, ease: 'power2.out' })
       }
     }
 
@@ -2588,7 +2601,7 @@ if (import.meta.env.DEV) {
     set size(v) { _trySize = v },
     get stand() {
       const here = new THREE.Vector3(0, 1, 0).applyQuaternion(planetGroup.quaternion.clone().invert())
-      return { y: floorY, jump: jumpOffset, heading, speed: walkVel, island: activeIslandName, at: here.toArray().map(v => +v.toFixed(5)) }
+      return { y: floorY, jump: jumpOffset, heading, turn: modelGroup.rotation.y, speed: walkVel, island: activeIslandName, at: here.toArray().map(v => +v.toFixed(5)) }
     },
     // Stand him over a point of the planet (a direction in the planet's own space), facing `h`
     put: (dir, h = heading) => {
@@ -3322,6 +3335,17 @@ function animate() {
         planetGroup.updateMatrixWorld(true)              // the ground is read again below, from where he now is
       } else {
         walkVel = 0                                      // against a wall he has no speed stored up
+      }
+    } else if (footing.ready && floorY !== null && isGrounded && !_hop && Math.abs(walkVel) <= 0.001) {
+      // standing still: if he has been set down inside something (after a fall, a warp, a prop moved
+      // onto him), he is eased out of it
+      const out = footing.plan(0, 0, 0, floorY, false)
+      if (out && out.slid && out.dist > 1e-4) {
+        _walkAxis.set(-out.z, 0, out.x)
+        _walkQ.setFromAxisAngle(_walkAxis, out.dist / floorY)
+        planetGroup.quaternion.premultiply(_walkQ)
+        planetGroup.updateMatrixWorld(true)
+        needSurfaceRay = true
       }
     } else if (Math.abs(walkVel) > 0.001) {
       _savedQ.copy(planetGroup.quaternion)
