@@ -1,6 +1,6 @@
 // The pigeon's part in "the message leaves": the phone box rattles, its door bangs open, and the pigeon
-// carries the letter off: once round over the box, then away into the sky, shedding a few feathers.
-// It never drops the letter.
+// carries the letter off: once round over the box, then away into the sky, shedding a few feathers,
+// and out of it at lightspeed (scene/HyperJump.js). It never drops the letter.
 //
 // It plays on the phone box's site (scene/PhoneBox.js), in that group's own space: up is +Y, the camera
 // watches from +Z. islands/messageLeaves.js runs it, after the letter has gone in at the door.
@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { V, clamp, lerp, rnd, sstep } from './lowpoly.js'
 import { SIDE } from './PhoneBox.js'
 import { makePigeon } from './Pigeon.js'
+import { HyperJump, GATHER, GO, FLASH } from './HyperJump.js'
 import { sfx } from '../audio/sfx.js'
 
 // (these are for SIDE 1; the other side is their mirror image)
@@ -15,6 +16,7 @@ const LOOP = [[1.9, 1.5, 0.9], [1.25, 2.3, -1.3], [-1.2, 2.7, -0.95], [-1.15, 2.
 const AWAY = [[2.3, 3.0, 0.2], [0.2, 4.9, -8.5], [-3, 6.6, -22]]     // away from the camera and up, so it grows small in the sky and never leaves by the edge of the picture
 const EYE = [2.2, 1.45, 5.7], LOOK_UP = 1.05, FOV = 35               // where the camera stands
 const OPEN = -1.95                                                    // how far round the door is thrown
+const JUMP_AT = 0.5, JUMP_FAR = 42                                    // how far along its way out it jumps (0 to 1: near enough that it is still plainly a bird), and how far off the point it jumps to is
 
 const _p = V(), _t = V(), _t2 = V(), _x = V(), _u = V(), _look = V(), _basis = new THREE.Matrix4(), _roll = new THREE.Quaternion()
 const X = V(1, 0, 0), Z = V(0, 0, 1)
@@ -42,6 +44,8 @@ export class MessageFlight {
     this.box = box
     this.pigeon = makePigeon()
     box.group.add(this.pigeon.group)
+    this.jump = new HyperJump()
+    box.group.add(this.jump.group)
     this.run = null
     this._clock = 0
     this._camLook = V(0, LOOK_UP, 0)
@@ -95,6 +99,7 @@ export class MessageFlight {
 
   update(dt) {
     this._clock += dt
+    this.jump.update(dt)
     const r = this.run, { box } = this
     if (!r) return
     r.t += dt
@@ -123,10 +128,25 @@ export class MessageFlight {
       if (!coast && r.since - r.flap > 0.62) { r.flap = r.since; sfx.flaps(4, rate, 0.4 * (1 - away)) }
       // a feather now and then, never the letter
       for (const [at, n] of [[loop * 0.34, 1], [loop * 0.9, 2], [loop + 3.5, 3]]) if (r.s > at && r.feather < n) { r.feather = n; box.feathers.drop(_p, V(rnd(-0.3, 0.3), 0, rnd(-0.3, 0.3)).addScaledVector(_t, 0.8), 8) }
-      if (r.s >= path.length) {
-        r.phase = 'gone'; r.since = 0; this.pigeon.group.visible = false; sfx.sent()
-        box.dots.spawn(_p, V(), '#fff6d8', 2.6, 0.6, 0, 0, -0.6)                                   // a glint where it went
+      if (r.s >= loop + (path.length - loop) * JUMP_AT) {
+        // far enough off: it jumps. Straight on from here, to a point far along its way
+        r.phase = 'jump'; r.since = 0; r.size = this.pigeon.group.scale.x
+        r.from = _p.clone(); r.way = _t.clone(); r.to = _p.clone().addScaledVector(_t, JUMP_FAR)
+        this.jump.begin(r.from, r.to)
+        sfx.hyperjump()
       }
+      return
+    }
+    if (r.phase === 'jump') {
+      r.since += dt
+      // it gathers itself: wings held out, slowing, drawn back a little like a spring. Then it is drawn out long and is gone
+      const j = r.since, hold = Math.min(j, GATHER), go = clamp((j - GATHER) / GO, 0, 1)
+      _p.copy(r.from).addScaledVector(r.way, 3.4 * hold - 5 * hold * hold).lerp(r.to, this.jump.head)
+      this.pigeon.fly(dt, 6, 0, 0.05, 0)
+      this._aim(_p, r.way, r.way, r, dt, 0.05)
+      const back = Math.sin(Math.PI * clamp(j / GATHER, 0, 1)) * 0.22, thin = r.size * (1 - 0.55 * go)
+      this.pigeon.group.scale.set(thin, thin, r.size * (1 - back + 16 * go * go))
+      if (j >= FLASH) { r.phase = 'gone'; r.since = 0; this.pigeon.group.visible = false; sfx.sent() }
       return
     }
     r.since += dt
@@ -139,7 +159,7 @@ export class MessageFlight {
   /** The camera: by the box, turning a little to watch it go. Call once a frame while it has the picture. */
   look(dt) {
     const to = _look.set(0, LOOK_UP, 0), r = this.run
-    if (r?.phase === 'fly') {
+    if (r?.phase === 'fly' || r?.phase === 'jump') {
       to.lerp(this.pigeon.group.position, 0.36)
       _t2.copy(to).sub(_t.set(0, 0, 0))
       const l = _t2.length()                                                  // never so far that the box leaves the picture

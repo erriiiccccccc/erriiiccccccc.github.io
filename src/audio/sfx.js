@@ -542,6 +542,15 @@ class Sfx {
     this.tone(385, { at: at + 0.15, a: 0.03, d: 0.3, gain: 0.03 * level, to: 400, verb: 0.3 })
     this.tone(335, { at: at + 0.47, a: 0.03, d: 0.24, gain: 0.024 * level, to: 285, verb: 0.3 })
   }
+  /** The pigeon jumps to lightspeed: a whine that climbs while it gathers itself, then the thump of it going and the air closing behind. */
+  hyperjump() {
+    if (!this._ok()) return
+    this.tone(190, { type: 'sawtooth', a: 0.07, d: 0.4, gain: 0.014, to: 1700, verb: 0.35 })
+    this.tone(95, { type: 'sine', a: 0.08, d: 0.42, gain: 0.05, to: 430, verb: 0.2 })
+    this.noise({ a: 0.3, d: 0.16, gain: 0.03, type: 'bandpass', f: 500, fTo: 4600, q: 1.3, verb: 0.3 })
+    this.tone(96, { at: 0.45, type: 'sine', a: 0.003, d: 0.75, gain: 0.15, to: 30, verb: 0.5 })
+    this.noise({ at: 0.45, a: 0.002, d: 0.55, gain: 0.05, type: 'lowpass', f: 3200, fTo: 180, verb: 0.6 })
+  }
   /** Gone, a glint in the sky: Desert's own note and its fifth, high up. */
   sent() {
     if (!this._ok()) return

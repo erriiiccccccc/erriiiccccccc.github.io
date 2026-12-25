@@ -2407,6 +2407,7 @@ function raiseFlag() {
  * it a fifth of a second. Built here, after he has landed, because only then are all the world's lights in
  * (a shader built for fewer lights is built again).
  */
+let warmHyperJump = () => {}
 function warmSummit() { if (summit) return renderer.compileAsync(summit.paper, camSystem.camera, scene).catch(() => {}) }
 // While the flag goes up the camera draws back until he and the top of the pole are both in the picture.
 function summitView() {
@@ -2681,6 +2682,7 @@ function setupPhoneBox(model) {
   }, at.length(), meshes[0].material)
   planetGroup.add(phoneBox.group)
   const flight = new MessageFlight(phoneBox), at2 = new THREE.Vector3()
+  warmHyperJump = () => renderer.compileAsync(flight.jump.group, camSystem.camera, scene).catch(() => {})       // its two shaders, built in a quiet moment and not the frame it jumps
   const watching = () => flight.view(camSystem.camera.aspect)
   messageLeaves = createMessageLeaves({
     flight,
@@ -5186,6 +5188,7 @@ function animate() {
       .then(() => later(() => whenQuiet(makeStarGuide), 600))
       .then(() => later(() => whenQuiet(warmStarGuide), 600))
       .then(() => later(() => whenQuiet(warmSummit), 600))
+      .then(() => later(() => whenQuiet(() => warmHyperJump()), 600))
   }
   if (introSettled && !_introOverlayOpened) {
     _introOverlayOpened = true
