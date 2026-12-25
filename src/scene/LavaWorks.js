@@ -10,16 +10,6 @@ import { V, Kit, M, flatPaint, hash, clamp, lerp, sstep, stone, speckle, standin
 const ROCK = ['#3a3b42', '#45464d', '#303138', '#4d4c52', '#38363b']
 const BASALT = ['#5b5d66', '#666870', '#4f515a', '#70717a', '#585660']   // the columns: a shade lighter, to stand out against the rock behind them
 const R_IN = 1.08, R_CREST = 1.32, R_OUT = 1.85, LAVA_Y = 0.3                      // the crater: its pool, its rim, its foot; how high the lava stands
-/** A slab of basalt to walk on: flat above, split not sawn, its corners knocked off. */
-function slab(seed, w, t, l) {
-  const g = new THREE.BoxGeometry(w, t, l, 2, 1, 4), p = g.attributes.position
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = (n) => hash(seed * 3.7 + Math.round(x * 50) * 1.3 + Math.round(z * 50) * 7.1 + n) - 0.5
-    const corner = Math.abs(Math.abs(x) - w / 2) < 1e-4 && Math.abs(Math.abs(z) - l / 2) < 1e-4 ? 0.86 : 1
-    p.setXYZ(i, x * corner * (1 + h(1) * 0.14) * (y < 0 ? 0.9 : 1), y + (y > 0 ? h(2) * 0.012 : 0), z * corner * (1 + h(3) * 0.06) * (y < 0 ? 0.96 : 1))
-  }
-  return g
-}
 const WIDE = [0.86, 1.06]                                                         // the river, where it leaves the crater and where it reaches the shore
 const CROSS = 0.92                                                                // how much of the river's length a crossing's slabs cover
 const FAN = 1.25                                                                  // the fan of new rock in the sea: its size
@@ -202,7 +192,7 @@ export class LavaWorks {
    */
   constructor({ crater, river, mouth, seaAt = null, landAt = null, crossings = [], marks }) {
     this.group = new THREE.Group(); this.group.name = 'lava:works'
-    this.uniforms = { uTime: { value: 0 }, uCalm: { value: 1 }, uLight: { value: 1 }, uScale: { value: 600 }, uLit: { value: new Float32Array(16) }, uOn: { value: 1 } }
+    this.uniforms = { uTime: { value: 0 }, uCalm: { value: 1 }, uLight: { value: 1 }, uScale: { value: 600 }, uLit: { value: new Float32Array(16) }, uOn: { value: 0 } }       // (the embers come up once the game is running: none in the loading screen's picture)
     this.lit = this.uniforms.uLit.value
     this.foot = crater.clone(); this.up = crater.clone().normalize()
     this.heat = 1; this.blast = 0; this.near = -1; this.last = -1; this.dist = Infinity
@@ -361,19 +351,30 @@ export class LavaWorks {
     this.scorch = new THREE.Mesh(band(0.34, 0.95, 0.026), this._band('#170807', false))
     this.light = new THREE.Mesh(band(0.9, 0.66, 0.034), this._band('#ff5a14', true))
     for (const o of [this.scorch, this.light]) { o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = o === this.light ? 3 : 2; this.group.add(o) }
-    // where he can cross: three flat slabs side by side, proud of the flow
+    // where he can cross: a causeway of basalt columns broken off short, their six-sided tops just proud of the flow
+    // (stone, and plainly so: flat slabs read as wooden planks, which would burn)
     const k = new Kit(), col = new THREE.Color()
     this.bridgeAt = null
     const onSlabs = (s) => toSlabs(s) < CROSS / 2 + 0.12
+    const HEX = 0.19, DX = HEX * Math.sqrt(3) * 0.97, DY = HEX * 1.5 * 0.97
     this.crossings.forEach((sc, n) => {
       const m = mids.reduce((a, b) => (Math.abs(b.s - sc) < Math.abs(a.s - sc) ? b : a))
       if (n === Math.floor(this.crossings.length / 2)) this.bridgeAt = m.p.clone()
-      const wide = CROSS / 3
-      for (let i = -1; i <= 1; i++) {
-        const seed = n * 10 + i + 2, len = m.w + 0.5 + hash(seed * 3.3) * 0.16
-        const at = m.p.clone().addScaledVector(m.tan, i * wide * 1.04).addScaledVector(m.side, (hash(seed * 5.1) - 0.5) * 0.1).addScaledVector(m.up, 0.012)
-        const face = at.clone().addScaledVector(m.side, 1).addScaledVector(m.tan, (hash(seed * 7.7) - 0.5) * 0.09)
-        k.add(slab(5000 + seed * 13, wide * 0.94, 0.1, len), standing(at, face), BASALT[(seed + 1) % BASALT.length], (c, x, y) => c.offsetHSL(0, -0.02, 0.12 + (y > 0.04 ? 0.06 : -0.03) + (hash(seed + Math.round(x * 30)) - 0.5) * 0.03))
+      const reach = (m.w + 0.56) / 2, F = standing(m.p.clone().addScaledVector(m.up, 0.012), m.p.clone().add(m.side))
+      for (let row = -1; row <= 1; row++) for (let j = -4; j <= 4; j++) {
+        const across = (j + (row & 1 ? 0.5 : 0)) * DX, seed = n * 97 + row * 13 + j * 5 + 40
+        if (Math.abs(across) > reach + (hash(seed * 1.3) - 0.5) * 0.16) continue                 // a ragged end on each bank
+        const jig = (v) => (hash(seed * v) - 0.5) * 0.03
+        const mid = Math.abs(across) < m.w / 2, tall = (mid ? 0.05 : 0.075) + hash(seed * 2.9) * 0.04, r = HEX * (0.93 + hash(seed * 3.7) * 0.05), turn = Math.PI / 6 + jig(4.3) * 2
+        const tone = FRESH[Math.floor(hash(seed * 5.3) * FRESH.length)], worn = hash(seed * 6.1)
+        // the column: its shaft goes down into the flow and is baked red where it stands in it
+        let from = k.p.length / 9
+        k.add(new THREE.CylinderGeometry(r, r * 1.03, 0.4, 6, 1, true), new THREE.Matrix4().multiplyMatrices(F, M(across + jig(7.1), tall - 0.2, row * DY + jig(8.3), 1, 1, 1, 0, turn, 0)), tone,
+          (c, x, y, z, f) => c.offsetHSL(0, 0, 0.03 + ((f - from) >> 1) % 3 * 0.022).lerp(_HOT, mid ? 0.55 : 0.3))
+        // its top: a worn face, a shade lighter, with a bevel round it
+        from = k.p.length / 9
+        k.add(new THREE.CylinderGeometry(r * 0.86, r, 0.03, 6, 1), new THREE.Matrix4().multiplyMatrices(F, M(across + jig(7.1), tall + 0.015, row * DY + jig(8.3), 1, 1, 1, jig(9.7) * 1.6, turn, jig(10.9) * 1.6)), tone,
+          (c, x, y, z, f) => { const top = f - from >= 12 && f - from < 18; c.offsetHSL(0, -0.02, top ? 0.1 + worn * 0.05 + ((f - from) % 2) * 0.008 : 0.045) })
       }
     })
     // its banks: lumps of cooled rock, the nearer the flow the more they are baked
@@ -544,7 +545,7 @@ export class LavaWorks {
     const u = this.uniforms
     u.uTime.value += dt; u.uCalm.value = calm ? 0.15 : 1; u.uLight.value = light
     u.uScale.value = height / (2 * Math.tan(camera.fov * Math.PI / 360))
-    u.uOn.value = calm ? 0 : 1
+    u.uOn.value = calm ? 0 : Math.min(1, u.uOn.value + dt * 0.7)
     this.blast = Math.max(0, this.blast - dt * 0.55)
     this.poolLava.uniforms.uHeat.value = 1.25 + this.blast * 0.9; this.poolLava.uniforms.uSpeed.value = 0.07 + this.blast * 0.5
     // which column he is by

@@ -1095,6 +1095,12 @@ perfMark('world_download_start')
       if (meadowLife) { lightWithIsland(meadowLife.group, MEADOW_ISLAND); adopt(meadowLife.group) }
       if (waypost) { lightWithIsland(waypost.group, MEADOW_ISLAND); adopt(waypost.group) }
       if (fishingSpot) { lightWithIsland(fishingSpot.group, ARCTIC_ISLAND); adopt(fishingSpot.group) }
+      // (these light themselves with their island where they are built. Anything left loose in planetGroup is drawn
+      //  over the loading screen's picture of the planet, which already shows it: `npm run test:handover` catches that)
+      if (gardenPath) adopt(gardenPath.group)
+      if (cairns) adopt(cairns.group)
+      if (summit) adopt(summit.group)
+      if (lavaWorks) adopt(lavaWorks.group)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -4384,8 +4390,13 @@ function triggerArrival(model) {
 
 /** After the warm-up: the real planet in, its picture out. Both line up exactly, so nothing changes on screen. */
 function revealRealPlanet() {
+  // scripts/handover.mjs: the frame before the swap and the frame after it, to compare (dev only)
+  const probe = import.meta.env.DEV && window.location.search.includes('handover')
+  const frame = () => { renderer.render(scene, camSystem.camera); return canvas.toDataURL('image/png') }
+  const before = probe ? frame() : null
   if (planetModel) planetModel.visible = true
   loaderApproach.handOver()
+  if (probe) window.__handover = { before, after: frame() }
 }
 
 function startScene() {

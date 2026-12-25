@@ -17,6 +17,7 @@
     "clips": "node scripts/photo-clips.mjs",
     "capture:loader": "node scripts/capture-loader-planet.mjs",
     "test:loader": "node scripts/capture-loader-planet.mjs --check",
+    "test:handover": "node scripts/handover.mjs",
     "optimize:world": "node scripts/optimize-world.mjs",
     "optimize:world:fidelity": "node scripts/optimize-world.mjs fidelity",
     "optimize:world:balanced": "node scripts/optimize-world.mjs balanced",
@@ -25,7 +26,7 @@
     "eval:huisin": "node scripts/huisin-evals.mjs",
     "test:huisin": "node scripts/huisin-offline.mjs",
     "walk": "node scripts/walk.mjs",
-    "test": "npm run build && npm run smoke && npm run test:huisin && npm run test:loader && npm run walk",
+    "test": "npm run build && npm run smoke && npm run test:huisin && npm run test:loader && npm run test:handover && npm run walk",
     "world": "node scripts/world/export.mjs",
     "world:map": "node scripts/world/map.mjs"
   },
