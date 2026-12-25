@@ -2910,10 +2910,12 @@ function updateScopeFade(dt) {
 // The signpost stands behind the Jukebox's list of records: it steps out of that picture the same way.
 let wayFade = 1, wayFadeTo = 1, _wayMats = null
 function updateWayFade(dt) {
-  if (wayFade === wayFadeTo || !waypost) return
+  // ...and out from behind his legs on the About Me screen
+  const to = presentationMode || aboutOverlay.isOpen() ? 0 : wayFadeTo
+  if (wayFade === to || !waypost) return
   if (!_wayMats) { _wayMats = new Set(); waypost.group.traverse(o => { for (const m of [].concat(o.material || [])) _wayMats.add(m) }) }
-  wayFade += (wayFadeTo - wayFade) * Math.min(1, dt * 7)
-  if (Math.abs(wayFade - wayFadeTo) < 0.01) wayFade = wayFadeTo
+  wayFade += (to - wayFade) * Math.min(1, dt * 7)
+  if (Math.abs(wayFade - to) < 0.01) wayFade = to
   for (const m of _wayMats) { m.transparent = wayFade < 1; m.opacity = wayFade; m.depthWrite = wayFade > 0.6 }
   waypost.group.visible = wayFade > 0.02
 }
