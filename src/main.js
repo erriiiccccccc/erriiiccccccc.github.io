@@ -2387,8 +2387,8 @@ function tickMountain(dt) {
         _summitShotT = 7.2
       }
     }
-    if (summit.state === 'rising' && here) { const n = Math.floor(summit.t / (3.4 / 7)); if (n >= _hauls) { _hauls = n + 1; sfx.haul(n) } }
-    if (summit.update(dt, reducedMotion) === 'top' && here) {      // warped away mid-haul: it is simply up when he is back
+    if (summit.state === 'rising' && free) { const n = Math.floor(summit.t / (3.4 / 7)); if (n >= _hauls) { _hauls = n + 1; sfx.haul(n) } }
+    if (summit.update(dt, reducedMotion) === 'top' && free) {      // warped away or dived in mid-haul: it is simply up when he is back
       sfx.fanfare(); sfx.confetti(); summit.pop()
       sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up, and it stays up.', '#FFB59C')
     }
@@ -2509,7 +2509,8 @@ function tickLava(dt) {
 /** The eruption shakes the picture a little: put on after the camera has settled, taken off before it moves again. */
 function shakeCamera(dt) {
   if (_shake <= 0.001) return
-  _shake *= Math.exp(-dt * 1.5); _shakeT += dt
+  // behind a panel or an overlay it dies at once: the page he is reading holds still
+  _shake *= Math.exp(-dt * (ui.isPanelOpen() || isAnyOverlayOpen() ? 9 : 1.5)); _shakeT += dt
   const a = 0.07 * _shake
   _shakeOff.set(Math.sin(_shakeT * 47) * a, Math.sin(_shakeT * 61 + 1.3) * a, Math.sin(_shakeT * 53 + 2.1) * a * 0.6)
   camSystem.camera.position.add(_shakeOff)
