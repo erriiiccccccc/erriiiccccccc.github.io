@@ -388,6 +388,14 @@ export class Footing {
     let lx = px * _ax.x + pz * _ax.z - b.x * k, lz = px * _az.x + pz * _az.z - b.z * k
     let gx, gz, gap
     if (b.r) {
+      // a circle is round whichever way the prop is turned: measured on the flat itself, not along the prop's
+      // own axes. (A bare marker left unturned has axes that lean, and its circle came out a long oval, up
+      // to four times its size: that was the unseen wall round every column and cairn.)
+      if (!b.x && !b.z) {
+        const len = Math.hypot(px, pz) || 1e-6
+        if (wantNormal) _n.set(px / len, 0, pz / len)
+        return len - b.r * k - RADIUS
+      }
       const len = Math.hypot(lx, lz) || 1e-6
       gap = len - b.r * k; gx = lx / len; gz = lz / len
     } else {

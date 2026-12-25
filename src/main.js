@@ -2327,12 +2327,12 @@ function setupMountainTrail() {
     cairns.projects = spots.map(s => s.project)
     planetGroup.add(cairns.group)
     lightWithIsland(cairns.group, MOUNTAIN_ISLAND)
-    for (const post of cairns.posts) footing.block(() => post, { r: 0.3 })
+    // (the cairns are knee-high stacks: walked through, like every small thing lying about)
     cairnPoi = addPoi({
       key: 'cairn', target: cairns.posts[0], island: MOUNTAIN_ISLAND, arrow: false,
       color: 0xFF8A65, iconKey: 'flag', title: PROJECTS[0].title, sub: 'open it in the Game Hub', foundSub: 'open it in the Game Hub',
       range: 1,
-      measure: () => (cairns.near < 0 ? Infinity : 0),
+      measure: () => (cairns.near < 0 ? Infinity : cairns.at[cairns.near].distanceTo(_mtHim)),
       open: () => { if (cairns.near >= 0) { openProjectsAt(cairns.projects[cairns.near]); openIslandPanel() } },
     })
   }
@@ -2344,6 +2344,28 @@ function setupMountainTrail() {
     planetGroup.add(summit.group)
     lightWithIsland(summit.group, MOUNTAIN_ISLAND)
     footing.block(() => summit.frame, { r: 0.62 })
+    // the flag goes up when he hauls it (F), not when he walks up; once it flies there is nothing left to ask
+    addPoi({
+      key: 'flagpole', target: summit.frame, island: MOUNTAIN_ISLAND, arrow: false,
+      color: 0xFFB59C, iconKey: 'flag', title: 'The Flagpole', sub: 'raise the flag', foundSub: 'raise the flag',
+      range: 2.1,
+      measure: () => (summit.raised ? Infinity : summit.foot.distanceTo(_mtHim)),
+      open: raiseFlag,
+    })
+  }
+}
+function raiseFlag() {
+  if (!summit || summit.raised) return
+  summit.raise(reducedMotion)
+  try { localStorage.setItem(SUMMIT_KEY, '1') } catch { /* it flies for this visit all the same */ }
+  _hauls = 0
+  if (reducedMotion) { sfx.fanfare(); sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up, and it stays up.', '#FFB59C') }
+  else if (_cnShotT < 0) {
+    summit.frame.updateMatrix(); summit.flagAt(_mtFlag)
+    _cnSide.subVectors(camSystem.camera.position, modelGroup.position); _cnSide.y *= 0.25
+    if (_cnSide.lengthSq() < 0.5) _cnSide.set(0, 0, 1)
+    camSystem.setShot(summitView, 1.2)
+    _summitShotT = 7.2
   }
 }
 /**
@@ -2386,19 +2408,6 @@ function tickMountain(dt) {
   }
   if (summit) {
     const free = here && !ui.isPanelOpen() && !isAnyOverlayOpen() && !presentationMode
-    if (!summit.raised && free && summit.foot.distanceTo(_mtHim) < 2.1) {
-      summit.raise(reducedMotion)
-      try { localStorage.setItem(SUMMIT_KEY, '1') } catch { /* it flies for this visit all the same */ }
-      _hauls = 0
-      if (reducedMotion) { sfx.fanfare(); sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up, and it stays up.', '#FFB59C') }
-      else if (_cnShotT < 0) {
-        summit.frame.updateMatrix(); summit.flagAt(_mtFlag)
-        _cnSide.subVectors(camSystem.camera.position, modelGroup.position); _cnSide.y *= 0.25
-        if (_cnSide.lengthSq() < 0.5) _cnSide.set(0, 0, 1)
-        camSystem.setShot(summitView, 1.2)
-        _summitShotT = 7.2
-      }
-    }
     if (summit.state === 'rising' && free) { const n = Math.floor(summit.t / (3.4 / 7)); if (n >= _hauls) { _hauls = n + 1; sfx.haul(n) } }
     if (summit.update(dt, reducedMotion) === 'top' && free) {      // warped away or dived in mid-haul: it is simply up when he is back
       sfx.fanfare(); sfx.confetti(); summit.pop()
@@ -2454,8 +2463,8 @@ function setupLava(model) {
   planetGroup.add(lavaWorks.group)
   for (const o of [lavaWorks.rim, lavaWorks.banks, lavaWorks.columns]) lightWithIsland(o, LAVA_ISLAND)
   // what he cannot walk into: the crater, the columns, and the river but for its two slabs
-  footing.block(() => lavaWorks.frame, { r: 1.7 })
-  for (const post of lavaWorks.posts) footing.block(() => post, { r: 0.5 })
+  footing.block(() => lavaWorks.frame, { r: 1.62 })
+  for (const post of lavaWorks.posts) footing.block(() => post, { r: 0.42 })
   lavaWorks.dams = lavaWorks.course.filter((m, i) => i % 2 === 0 && m.t > 0.1 && m.t < 0.9 && Math.abs(m.t - LAVA_BRIDGE) > 0.065).map(m => { const o = new THREE.Object3D(); o.position.copy(m.p); lavaWorks.group.add(o); return o })
   for (const dam of lavaWorks.dams) footing.block(() => dam, { r: 0.3 })
   if (marks.length) {
