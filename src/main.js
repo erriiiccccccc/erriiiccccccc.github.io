@@ -60,6 +60,8 @@ import { Fireworks, SHOWS } from './scene/Fireworks.js'
 import { Dolphins } from './scene/Dolphins.js'
 import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
 import { DesertLife } from './scene/DesertLife.js'
+import { MeadowLife } from './scene/MeadowLife.js'
+import { Waypost } from './scene/Waypost.js'
 import { FishingSpot } from './scene/FishingSpot.js'
 import { Fishing } from './islands/fishing.js'
 import { PhoneCalls } from './islands/phoneCalls.js'
@@ -361,6 +363,7 @@ function applyQualityPreset(preset) {
   skyDecor.setSkyTier(qualitySettings.skyTier)
   applyGlassCss(qualitySettings)
   glow.enabled = qualitySettings.glow
+  if (meadowLife) meadowLife.much = 0.4 + 0.6 * qualitySettings.particleScale
 }
 
 settingsOverlay.onQualityChange = (q) => applyQualityPreset(q)
@@ -1032,6 +1035,12 @@ perfMark('world_download_start')
       }
       await yieldToMain()
 
+      // the signpost where he lands; then the grass, the flowers and what lives in them
+      try { setupWaypost() } catch (err) { console.warn('[meadow] no signpost:', err) }
+      await yieldToMain()
+      try { setupMeadowLife(model) } catch (err) { console.warn('[meadow] the grass stays bare:', err) }
+      await yieldToMain()
+
       // Lucky, Eric's dog, waiting on Arctic (a surprise: no arrow, no marker)
       setupLucky()
       await yieldToMain()
@@ -1070,6 +1079,8 @@ perfMark('world_download_start')
       if (photoPost) adopt(photoPost.group)
       if (phoneBox) adopt(phoneBox.group)
       if (desertLife) desertLife.groups.forEach(adopt)
+      if (meadowLife) { lightWithIsland(meadowLife.group, MEADOW_ISLAND); adopt(meadowLife.group) }
+      if (waypost) { lightWithIsland(waypost.group, MEADOW_ISLAND); adopt(waypost.group) }
       if (fishingSpot) { lightWithIsland(fishingSpot.group, ARCTIC_ISLAND); adopt(fishingSpot.group) }
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
@@ -2141,6 +2152,51 @@ function tickLuckyTricks(dt, moving) {
     if (f.t > 0.75) { lucky.bow(false); lucky.cheer(); sfx.bark(); _fetch = null; _luckyStay = true; _snowballSeen = true }
   }
   return true
+}
+
+// ── Meadow, alive: the grass, the flowers, butterflies and fireflies (scene/MeadowLife.js) ────
+let meadowLife = null, waypost = null
+const _mlHim = new THREE.Vector3(), _mlDog = new THREE.Vector3()
+// The signpost (scene/Waypost.js) stands a few steps ahead of where he lands, to his right: planet space.
+const WAYPOST_AT = [1.5, 12, -0.85]
+function setupWaypost() {
+  const at = surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(new THREE.Vector3().fromArray(WAYPOST_AT)))?.position
+  if (!at) return
+  const ways = WALK_ORDER.filter(n => n !== MEADOW_ISLAND && islandDirs[n]).map(n => ({ name: n, title: ISLANDS[n].section, line: ISLANDS[n].name, colour: ISLANDS[n].color, dir: islandDirs[n] }))
+  const here = ISLANDS[MEADOW_ISLAND]
+  waypost = new Waypost(at, ways, { title: here.section, line: 'you are here', colour: here.color }, at.clone().add(new THREE.Vector3(-1.2, 0, 5)))
+  planetGroup.add(waypost.group)
+  addPoi({
+    key: 'waypost', target: waypost.frame, island: MEADOW_ISLAND, arrow: false,
+    color: 0xE8C27A, iconKey: 'compass', title: 'The Signpost', sub: 'open the map', foundSub: 'open the map',
+    range: 1.35,
+    measure: () => waypost.frame.getWorldPosition(_jbPos).distanceTo(modelGroup.position),
+    open: () => { if (!mapOverlay.isOpen()) mapOverlay.toggle() },
+  })
+}
+footing.block(() => waypost?.frame, { r: 0.2 })
+function setupMeadowLife(model) {
+  const ground = []
+  islandObjects[MEADOW_ISLAND]?.traverse(o => { if (o.isMesh) ground.push(o) })
+  if (!ground.length) return
+  // what stands on the grass: short grass inside the two circles, none under the telescope's legs
+  const clear = []
+  if (doodleBoard) clear.push({ at: doodleBoard.group.position.clone(), r: BOARD_ZONE, low: 0.34 })
+  if (jukeboxProp) clear.push({ at: jukeboxProp.group.position.clone(), r: JUKEBOX_ZONE, low: 0.34 })
+  if (waypost) clear.push({ at: waypost.foot.clone(), r: 0.3 })
+  if (_scopeRoot) {
+    const at = planetGroup.worldToLocal(new THREE.Box3().setFromObject(_scopeRoot).getCenter(new THREE.Vector3()))
+    clear.push({ at: surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(at.clone()), new Set(_scopeRoot.children.concat(_scopeRoot)))?.position ?? at, r: 0.5 })
+  }
+  meadowLife = new MeadowLife({ ground, planet: planetGroup, clear, much: 0.4 + 0.6 * qualitySettings.particleScale })
+  planetGroup.add(meadowLife.group)
+}
+function tickMeadow(dt) {
+  if (!meadowLife) return
+  const here = activeIslandName === MEADOW_ISLAND
+  planetGroup.worldToLocal(_mlHim.copy(modelGroup.position))
+  const dog = luckyFriend && lucky?.group.visible ? planetGroup.worldToLocal(_mlDog.copy(lucky.group.position)) : null
+  meadowLife.update(dt, { here, him: _mlHim, dog, calm: reducedMotion, light: THREE.MathUtils.clamp(islandLevel(MEADOW_ISLAND), 0, 1), camera: camSystem.camera, height: renderer.domElement.height, begun: sceneStarted })
 }
 
 // ── Arctic, alive: the doorway's firelight, and the foxes and the bear ───────────────────────
@@ -3494,6 +3550,7 @@ if (import.meta.env.DEV) {
     // for taking pictures of the world: the scene, the camera, his model
     get scene() { return scene },
     get planet() { return planetGroup },
+    get renderer() { return renderer },
     get model() { return planetModel },
     get islands() { return islandObjects },
     get camera() { return camSystem.camera },
@@ -3519,6 +3576,8 @@ if (import.meta.env.DEV) {
     get phone() { return phoneBox },
     get calls() { return phoneCalls },
     get desert() { return desertLife },
+    get meadow() { return meadowLife },
+    get waypost() { return waypost },
     get fishing() { return fishing },
     get message() { return messageLeaves },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
@@ -4039,6 +4098,7 @@ function animate() {
   if (!afloat.roomGiven && afloat.ready && footing.ready) afloat.giveRoom(seaFirst)     // where the icebergs may wander: found a sliver a frame
   afloat.update(dt, reducedMotion)
   tickPirateShip(dt)
+  tickMeadow(dt)
   tickArctic(dt)
   tickDesert(dt)
   tickDesertLife(dt)
