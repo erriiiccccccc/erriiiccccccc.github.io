@@ -394,6 +394,7 @@ body {
 .tc-rule { width: clamp(26px, 5vw, 76px); height: 1.5px; background: linear-gradient(90deg, transparent, var(--ic)); box-shadow: 0 0 6px rgba(0,0,0,.6); }
 .tc-rule.r { background: linear-gradient(270deg, transparent, var(--ic)); }
 #sub-popup .tc-rule { width: 18px; }
+@media (max-width: 380px) { #sub-popup .tc-rule { display: none; } #sub-popup .tc-ti { font-size: 14px; } }   /* a long role or project name still fits a narrow phone */
 .tc-word { display: inline-flex; position: relative; }
 .tc-ch { display: inline-block; white-space: pre; }
 
