@@ -1,6 +1,7 @@
-// Lava, alive: a crater with molten rock moving in it, one river of it running down to the sea, embers
-// over the pool and steam where the river meets the water; and nine basalt columns down the slope, one for
-// each role, each carved with its year. A column's cracks light as he comes by. Now and then it erupts.
+// Lava, alive: a crater with molten rock moving in it, one river of it running down to the sea, where it
+// cools into a fan of new black rock under a cloud of steam; embers over the pool; and nine basalt columns
+// down the slope, one for each role, each carved with its year. A column's cracks light as he comes by.
+// Now and then it erupts.
 //
 // Built here, rock and all. Everything is in the planet's own space.
 import * as THREE from 'three'
@@ -9,15 +10,29 @@ import { V, Kit, M, flatPaint, hash, clamp, lerp, sstep, stone, speckle, standin
 const ROCK = ['#3a3b42', '#45464d', '#303138', '#4d4c52', '#38363b']
 const BASALT = ['#5b5d66', '#666870', '#4f515a', '#70717a', '#585660']   // the columns: a shade lighter, to stand out against the rock behind them
 const R_IN = 1.08, R_CREST = 1.32, R_OUT = 1.85, LAVA_Y = 0.3                      // the crater: its pool, its rim, its foot; how high the lava stands
+/** A slab of basalt to walk on: flat above, split not sawn, its corners knocked off. */
+function slab(seed, w, t, l) {
+  const g = new THREE.BoxGeometry(w, t, l, 2, 1, 4), p = g.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = (n) => hash(seed * 3.7 + Math.round(x * 50) * 1.3 + Math.round(z * 50) * 7.1 + n) - 0.5
+    const corner = Math.abs(Math.abs(x) - w / 2) < 1e-4 && Math.abs(Math.abs(z) - l / 2) < 1e-4 ? 0.86 : 1
+    p.setXYZ(i, x * corner * (1 + h(1) * 0.14) * (y < 0 ? 0.9 : 1), y + (y > 0 ? h(2) * 0.012 : 0), z * corner * (1 + h(3) * 0.06) * (y < 0 ? 0.96 : 1))
+  }
+  return g
+}
+const WIDE = [0.86, 1.06]                                                         // the river, where it leaves the crater and where it reaches the shore
+const CROSS = 0.92                                                                // how much of the river's length a crossing's slabs cover
+const FAN = 1.25                                                                  // the fan of new rock in the sea: its size
+const FRESH = ['#1b1a1e', '#232227', '#17161a', '#2a282c']                        // rock that set this year
 
-// ── Molten rock: dark plates that drift, bright seams between them ───────────────────────────────────────
+// ── Molten rock: bright and moving, with plates of dark crust adrift on it ───────────────────────────────
 const LAVA_VERT = /* glsl */`
-  attribute vec2 aFlow;
-  varying vec2 vFlow; varying float vEdge;
-  void main() { vFlow = aFlow; vEdge = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
+  attribute vec2 aFlow; attribute float aCool;
+  varying vec2 vFlow; varying float vEdge, vCool;
+  void main() { vFlow = aFlow; vEdge = uv.x; vCool = aCool; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
 const LAVA_FRAG = /* glsl */`
-  uniform float uTime, uSpeed, uHeat, uCalm, uGrain;
-  varying vec2 vFlow; varying float vEdge;
+  uniform float uTime, uSpeed, uHeat, uCalm, uGrain, uCrust, uBubble;
+  varying vec2 vFlow; varying float vEdge, vCool;
   vec2 h2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
   // where the nearest plate is, how far its edge, and a number of its own
   vec3 plates(vec2 x, float t) {
@@ -37,21 +52,65 @@ const LAVA_FRAG = /* glsl */`
     }
     return vec3(ed, id, md);
   }
+  // a cheap second skin over it, finer and a little faster, so the glow never sits still
+  float veins(vec2 x) {
+    vec2 n = floor(x), f = fract(x); float md = 8.0, sd = 8.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j)), r = g + h2(n + g) - f; float d = dot(r, r);
+      if (d < md) { sd = md; md = d; } else if (d < sd) sd = d;
+    }
+    return sqrt(sd) - sqrt(md);
+  }
   void main() {
     float t = uTime * uCalm;
+    float mid = 1.0 - abs(vEdge * 2.0 - 1.0);                       // 0 against the banks, 1 down the middle
     vec3 p = plates(vec2(vFlow.x, vFlow.y - t * uSpeed) * uGrain, t * 0.3);
-    // a seam of bright rock between the plates, hottest down its middle
-    float seam = smoothstep(0.1, 0.0, p.x), core = smoothstep(0.035, 0.0, p.x);
-    // each plate has cooled by a different amount, and breathes
-    float cool = 0.25 + 0.75 * p.y, beat = 0.5 + 0.5 * sin(t * 0.9 + p.y * 40.0);
-    vec3 plate = mix(vec3(0.5, 0.07, 0.008), vec3(0.035, 0.01, 0.01), smoothstep(0.08, 0.7, cool + beat * 0.16));
-    plate += vec3(0.5, 0.09, 0.0) * smoothstep(0.24, 0.0, p.x) * 0.34;
-    vec3 hot = mix(vec3(1.0, 0.36, 0.03), vec3(1.0, 0.9, 0.5), core);
-    vec3 c = mix(plate, hot * uHeat, seam);
-    // against its banks it has crusted over
-    float bank = smoothstep(0.0, 0.14, min(vEdge, 1.0 - vEdge));
-    c = mix(vec3(0.025, 0.009, 0.009), c, bank);
+    float v = veins(vec2(vFlow.x + 3.7, vFlow.y - t * uSpeed * 1.4) * uGrain * 2.1);
+    // how much of it has crusted over: little down the middle, nearly all of it against the banks
+    // (and it comes down in rafts, not evenly)
+    float raft = sin((vFlow.y - t * uSpeed) * 1.9 + sin(vFlow.x * 2.3 + 1.0) * 1.4) * sin((vFlow.y - t * uSpeed) * 0.83 + 2.0);
+    float level = clamp(uCrust * (1.0 + 1.1 * raft) + (1.0 - mid) * 0.5 + vCool, 0.0, 0.97);
+    float margin = mix(0.19, 0.028, level);                          // the hotter, the wider the bright rock between the plates
+    float crust = smoothstep(level + 0.05, level - 0.05, p.y) * smoothstep(margin - 0.03, margin + 0.03, p.x);
+    // molten rock: deep orange, yellow where it runs fastest, bright veins in it
+    float run = mid * (1.0 - vCool);
+    vec3 molten = mix(vec3(1.0, 0.19, 0.01), vec3(1.0, 0.55, 0.09), clamp(run * 0.85 + 0.25 * (p.y - 0.5), 0.0, 1.0));
+    molten = mix(molten, vec3(1.0, 0.86, 0.45), smoothstep(0.1, 0.0, v) * (0.25 + 0.45 * run));
+    molten = mix(molten, vec3(0.95, 0.13, 0.0), clamp(vCool * 1.5, 0.0, 1.0));              // where it has cooled, the cracks glow red, not yellow
+    molten *= uHeat * (0.9 + 0.1 * sin(t * 1.7 + p.y * 30.0)) * (1.0 - 0.5 * vCool);
+    // a plate of crust: black, and red where it is thin, at its rim
+    vec3 plate = vec3(0.04, 0.013, 0.012) + vec3(0.66, 0.1, 0.0) * smoothstep(margin + 0.17, margin, p.x) * 0.6;
+    plate += vec3(0.07, 0.01, 0.0) * (0.5 + 0.5 * sin(t * 0.9 + p.y * 40.0));
+    vec3 c = mix(molten, plate, crust);
+    // the pool: gas comes up through it. A dome swells, bursts, and leaves a ring running outward
+    if (uBubble > 0.5) {
+      for (int i = 0; i < 5; i++) {
+        float fi = float(i), ph = t / (2.3 + fi * 0.62) + fi * 0.37, k = fract(ph);
+        vec2 at = (h2(vec2(fi * 3.1, floor(ph))) - 0.5) * 1.45;
+        float d = length(vFlow - at), r = 0.05 + 0.17 * smoothstep(0.0, 0.8, k);
+        float dome = smoothstep(r, r * 0.25, d) * step(k, 0.8) * k;
+        float ring = smoothstep(0.04, 0.0, abs(d - (r + (k - 0.8) * 1.5))) * step(0.8, k) * (1.0 - (k - 0.8) * 5.0);
+        c = mix(c, vec3(1.0, 0.8, 0.36) * uHeat, clamp(dome * 0.85 + ring * 0.8, 0.0, 1.0));
+      }
+    }
+    // against its banks it has set hard
+    float bank = smoothstep(0.0, 0.1, min(vEdge, 1.0 - vEdge));
+    c = mix(vec3(0.03, 0.01, 0.009), c, bank);
     gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
+  }`
+
+// The light the river throws on the ground beside it, and the scorched ground it runs in: two soft bands.
+const BAND_VERT = /* glsl */`
+  attribute float aAmount; attribute float aAlong;
+  varying float vAmount, vAlong;
+  void main() { vAmount = aAmount; vAlong = aAlong; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
+const BAND_FRAG = /* glsl */`
+  uniform float uTime, uCalm, uGlow; uniform vec3 uColor;
+  varying float vAmount, vAlong;
+  void main() {
+    float a = vAmount * vAmount * (1.0 + uGlow * 0.14 * sin(uTime * uCalm * 2.3 + vAlong * 1.7));
+    gl_FragColor = mix(vec4(uColor, a), vec4(uColor * a, a), uGlow);     // light is added, soot is laid over
     #include <colorspace_fragment>
   }`
 
@@ -134,25 +193,33 @@ export class LavaWorks {
   /**
    * @param {object} o
    * @param {THREE.Vector3} o.crater                where the crater stands
-   * @param {THREE.Vector3[]} o.river               the river's course over the ground, from the crater's side to the island's edge
-   * @param {THREE.Vector3} o.mouth                 where it meets the sea
-   * @param {number} [o.bridge]                     how far down the river (0 to 1) two slabs lie across it
+   * @param {THREE.Vector3[]} o.river               the river's course over the ground, from the crater's side to the shore
+   * @param {THREE.Vector3} o.mouth                 the middle of the fan of rock it builds in the sea, on the water
+   * @param {(dir: THREE.Vector3) => THREE.Vector3 | null} [o.seaAt]   the water's surface along a line from the planet's middle
+   * @param {(dir: THREE.Vector3) => THREE.Vector3 | null} [o.landAt]  the island's ground along such a line
+   * @param {number[]} [o.crossings]                how far along its course over the ground (0 to 1) slabs lie across it
    * @param {{at: THREE.Vector3, face: THREE.Vector3, year: string, tall: number}[]} o.marks   the columns, newest first
    */
-  constructor({ crater, river, mouth, bridge = -1, marks }) {
+  constructor({ crater, river, mouth, seaAt = null, landAt = null, crossings = [], marks }) {
     this.group = new THREE.Group(); this.group.name = 'lava:works'
     this.uniforms = { uTime: { value: 0 }, uCalm: { value: 1 }, uLight: { value: 1 }, uScale: { value: 600 }, uLit: { value: new Float32Array(16) }, uOn: { value: 1 } }
     this.lit = this.uniforms.uLit.value
     this.foot = crater.clone(); this.up = crater.clone().normalize()
     this.heat = 1; this.blast = 0; this.near = -1; this.last = -1; this.dist = Infinity
-    this._steamT = 0; this._spitT = 0
+    this._steamT = 0; this._spitT = 0; this._fizzT = 0
     this._crater(crater, river[0])
-    this._river(river, mouth, bridge)
+    this._landAt = landAt
+    this._river(river, mouth, crossings)
+    this._fan(mouth, river[river.length - 1], seaAt)
     this._marks(marks)
   }
 
-  _lava(speed, heat, grain) {
-    const m = new THREE.ShaderMaterial({ name: 'lava', uniforms: { uTime: this.uniforms.uTime, uCalm: this.uniforms.uCalm, uSpeed: { value: speed }, uHeat: { value: heat }, uGrain: { value: grain } }, vertexShader: LAVA_VERT, fragmentShader: LAVA_FRAG, toneMapped: false, side: THREE.DoubleSide })
+  _lava(speed, heat, grain, crust, bubbles = false) {
+    return new THREE.ShaderMaterial({ name: 'lava', uniforms: { uTime: this.uniforms.uTime, uCalm: this.uniforms.uCalm, uSpeed: { value: speed }, uHeat: { value: heat }, uGrain: { value: grain }, uCrust: { value: crust }, uBubble: { value: bubbles ? 1 : 0 } }, vertexShader: LAVA_VERT, fragmentShader: LAVA_FRAG, toneMapped: false, side: THREE.DoubleSide })
+  }
+  _band(color, glow) {
+    const m = new THREE.ShaderMaterial({ name: glow ? 'lava-light' : 'lava-scorch', uniforms: { uTime: this.uniforms.uTime, uCalm: this.uniforms.uCalm, uGlow: { value: glow ? 1 : 0 }, uColor: { value: new THREE.Color(color) } }, vertexShader: BAND_VERT, fragmentShader: BAND_FRAG, toneMapped: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: glow ? -3 : -2, polygonOffsetUnits: glow ? -3 : -2 })
+    if (glow) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor }
     return m
   }
 
@@ -203,9 +270,9 @@ export class LavaWorks {
     frame.add(this.rim)
     // the pool
     const pool = new THREE.CircleGeometry(R_IN + 0.05, 28).rotateX(-Math.PI / 2).translate(0, LAVA_Y, 0), pos = pool.attributes.position, flow = [], uv = pool.attributes.uv
-    for (let i = 0; i < pos.count; i++) { flow.push(pos.getX(i), -pos.getZ(i)); uv.setXY(i, 0.5, 0) }        // it creeps toward the side the river leaves by
-    pool.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2))
-    this.poolLava = this._lava(0.07, 1.25, 3.1)
+    for (let i = 0; i < pos.count; i++) { flow.push(pos.getX(i), -pos.getZ(i)); uv.setXY(i, i ? 0.07 : 0.5, 0) }   // it creeps toward the side the river leaves by; its skin is thickest at the rim
+    pool.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2)); pool.setAttribute('aCool', new THREE.Float32BufferAttribute(new Float32Array(pos.count), 1))
+    this.poolLava = this._lava(0.07, 1.25, 2.6, 0.2, true)
     this.pool = new THREE.Mesh(pool, this.poolLava)
     frame.add(this.pool)
     // embers, rising off it
@@ -222,63 +289,177 @@ export class LavaWorks {
     this.glowAt = V(0, LAVA_Y + 0.9, 0)
   }
 
-  // The river: a ribbon of the same rock laid over the ground, stones along both banks, and its last fall into the sea.
-  _river(course, mouth, bridge) {
+  // The river: molten rock with a body to it, a little proud of the ground, in a bed it has scorched, lighting the
+  // ground on both sides; stones along its banks; and slabs laid across it where he can cross.
+  _river(course, mouth, crossings) {
     const frame = this.frame
     frame.updateMatrix()
     const start = V(0, LAVA_Y, R_CREST - 0.12).applyMatrix4(frame.matrix), lip = V(0, LAVA_Y - 0.02, R_OUT * 0.9).applyMatrix4(frame.matrix)
-    // from the lip of the crater, down its side, and along the ground
+    // from the lip of the crater, down its side, along the ground, and out over the fan to its middle
     const pts = [start, lip]
     for (const p of course) pts.push(p.clone().addScaledVector(p.clone().normalize(), 0.045))
-    const edge = pts[pts.length - 1], out = mouth.clone().sub(edge)
-    pts.push(edge.clone().addScaledVector(out, 0.45).addScaledVector(edge.clone().normalize(), -0.06), mouth.clone().addScaledVector(mouth.clone().normalize(), 0.02))
-    const line = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), N = Math.max(24, Math.round(line.getLength() / 0.2))
-    const P = [], uvs = [], flow = [], idx = [], mids = []
-    let along = 0, was = null
+    const shore = pts[pts.length - 1], up = mouth.clone().normalize()
+    pts.push(mouth.clone().lerp(shore, 0.62).addScaledVector(up, 0.03), mouth.clone().lerp(shore, 0.2).addScaledVector(up, 0.14 * FAN))
+    const line = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), total = line.getLength(), N = Math.max(24, Math.round(total / 0.18))
+    // how far along it the ground part runs: from the crater's foot to the shore
+    const sLand = [0, 0]
+    { const cut = new THREE.CatmullRomCurve3(pts.slice(0, 2), false, 'centripetal').getLength(); sLand[0] = cut + 0.25; sLand[1] = total - new THREE.CatmullRomCurve3(pts.slice(-3), false, 'centripetal').getLength() }
+    const mids = []
     for (let i = 0; i <= N; i++) {
-      const t = i / N, p = line.getPointAt(t), tan = line.getTangentAt(t), up = p.clone().normalize(), side = V().crossVectors(tan, up).normalize()
-      if (was) along += p.distanceTo(was); was = p
-      const w = lerp(0.56, 0.74, t) * (1 + 0.16 * Math.sin(t * 17)) * sstep(0, 0.06, t + 0.03)
-      const a = p.clone().addScaledVector(side, -w / 2), b = p.clone().addScaledVector(side, w / 2)
-      P.push(a.x, a.y, a.z, b.x, b.y, b.z); uvs.push(0, 0, 1, 0); flow.push(0, along, w, along)
-      if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
-      mids.push({ p, side, up, w, t })
+      const t = i / N, p = line.getPointAt(t), tan = line.getTangentAt(t), u = p.clone().normalize(), side = V().crossVectors(tan, u).normalize(), s = t * total
+      const land = clamp((s - sLand[0]) / (sLand[1] - sLand[0]), 0, 1), out = clamp((s - sLand[1]) / (total - sLand[1]), 0, 1)        // over the ground 0..1, then over the fan 0..1
+      const w = lerp(WIDE[0], WIDE[1], land) * (1 + 0.13 * Math.sin(s * 1.9)) * sstep(0, 0.07, t + 0.03) * (1 - 0.5 * sstep(0.2, 1, out))
+      mids.push({ p, side, up: u, w, t, s, land, out, tan })
     }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2)); g.setIndex(idx)
-    this.riverLava = this._lava(0.42, 1.15, 5.2)
-    this.river = new THREE.Mesh(g, this.riverLava); this.river.frustumCulled = false
-    this.group.add(this.river)
     this.course = mids
-    // its banks: lumps of cooled rock, the nearer the flow the more they are baked
-    const k = new Kit(), col = new THREE.Color()
-    const gone = (t) => bridge >= 0 && Math.abs(t - bridge) < 0.04
+    this.crossings = crossings.map(c => sLand[0] + c * (sLand[1] - sLand[0]))
+    const toSlabs = (s) => Math.min(...this.crossings.map(c => Math.abs(s - c)), 9)
+    // a point beside the river, `d` to its side, set on the island's own ground where there is ground under it
+    const beside = (m, d, lift) => {
+      const q = m.p.clone().addScaledVector(m.side, d), k = m.out > 0 ? 0 : sstep(0, 0.07, m.land)
+      const g = k > 0 && this._landAt ? this._landAt(q.clone().normalize()) : null
+      const flat = q.clone().addScaledVector(m.up, lift - 0.045 * k)
+      return g ? flat.lerp(g.addScaledVector(m.up, lift), k) : flat
+    }
+    // the molten rock: five across, highest down its middle (and lower where the slabs lie over it)
+    const ACROSS = [[-1, 0.05, 0], [-0.62, 0.086, 0.2], [0, 0.1, 0.5], [0.62, 0.086, 0.8], [1, 0.05, 1]]
+    const P = [], uvs = [], flow = [], cool = [], idx = [], C = ACROSS.length
     mids.forEach((m, i) => {
-      if (m.t < 0.07 || m.t > 0.93) return
+      const low = lerp(0.3, 1, sstep(CROSS / 2 - 0.1, CROSS / 2 + 0.35, toSlabs(m.s)))
+      for (const [k, lift, u] of ACROSS) {
+        const q = beside(m, k * m.w / 2, 0.05 + (lift - 0.05) * low * (1 - 0.5 * m.out))
+        P.push(q.x, q.y, q.z); uvs.push(u, 0); flow.push(u * m.w, m.s); cool.push(0.72 * sstep(0.05, 0.9, m.out))
+      }
+      if (i < N) for (let c = 0; c < C - 1; c++) { const a = i * C + c; idx.push(a, a + 1, a + C, a + 1, a + C + 1, a + C) }
+    })
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2)); g.setAttribute('aCool', new THREE.Float32BufferAttribute(cool, 1)); g.setIndex(idx)
+    this.riverLava = this._lava(0.36, 1.12, 3.4, 0.16)
+    this.river = new THREE.Mesh(g, this.riverLava); this.river.frustumCulled = false; this.river.raycast = () => {}
+    this.group.add(this.river)
+    // the bed it has scorched, and the light it throws: bands on the ground either side, fading away from it
+    const band = (reach, strong, lift) => {
+      const B = [], amount = [], along = [], ix = []
+      const rows = mids.filter(m => m.s > sLand[0] - 0.2 && m.out < 0.02)
+      rows.forEach((m, i) => {
+        const fade = sstep(0, 0.12, m.land + 0.04) * sstep(0, 0.1, 1.02 - m.land)
+        // on the inside of a bend the far edge would cross itself: lean it on the rows either side
+        const side = V()
+        for (let n = -7; n <= 7; n++) side.add(rows[clamp(i + n, 0, rows.length - 1)].side)
+        side.addScaledVector(m.up, -side.dot(m.up)).normalize()
+        const wide = { p: m.p, side, up: m.up, land: m.land, out: m.out }
+        for (const [k, far, a] of [[-1, 1, 0], [-1, 0.45, 0.6], [-0.9, 0, 1], [0.9, 0, 1], [1, 0.45, 0.6], [1, 1, 0]]) {
+          const q = far ? beside(wide, k * (m.w / 2 + reach * far), lift + far * 0.012) : beside(m, k * m.w / 2, lift)
+          B.push(q.x, q.y, q.z); amount.push(a * strong * fade); along.push(m.s)
+        }
+        if (i < rows.length - 1) for (const c of [0, 1, 3, 4]) { const a = i * 6 + c; ix.push(a, a + 1, a + 6, a + 1, a + 7, a + 6) }
+      })
+      const bg = new THREE.BufferGeometry()
+      bg.setAttribute('position', new THREE.Float32BufferAttribute(B, 3)); bg.setAttribute('aAmount', new THREE.Float32BufferAttribute(amount, 1)); bg.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1)); bg.setIndex(ix)
+      return bg
+    }
+    this.scorch = new THREE.Mesh(band(0.34, 0.95, 0.026), this._band('#170807', false))
+    this.light = new THREE.Mesh(band(0.9, 0.66, 0.034), this._band('#ff5a14', true))
+    for (const o of [this.scorch, this.light]) { o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = o === this.light ? 3 : 2; this.group.add(o) }
+    // where he can cross: three flat slabs side by side, proud of the flow
+    const k = new Kit(), col = new THREE.Color()
+    this.bridgeAt = null
+    const onSlabs = (s) => toSlabs(s) < CROSS / 2 + 0.12
+    this.crossings.forEach((sc, n) => {
+      const m = mids.reduce((a, b) => (Math.abs(b.s - sc) < Math.abs(a.s - sc) ? b : a))
+      if (n === Math.floor(this.crossings.length / 2)) this.bridgeAt = m.p.clone()
+      const wide = CROSS / 3
+      for (let i = -1; i <= 1; i++) {
+        const seed = n * 10 + i + 2, len = m.w + 0.5 + hash(seed * 3.3) * 0.16
+        const at = m.p.clone().addScaledVector(m.tan, i * wide * 1.04).addScaledVector(m.side, (hash(seed * 5.1) - 0.5) * 0.1).addScaledVector(m.up, 0.012)
+        const face = at.clone().addScaledVector(m.side, 1).addScaledVector(m.tan, (hash(seed * 7.7) - 0.5) * 0.09)
+        k.add(slab(5000 + seed * 13, wide * 0.94, 0.1, len), standing(at, face), BASALT[(seed + 1) % BASALT.length], (c, x, y) => c.offsetHSL(0, -0.02, 0.12 + (y > 0.04 ? 0.06 : -0.03) + (hash(seed + Math.round(x * 30)) - 0.5) * 0.03))
+      }
+    })
+    // its banks: lumps of cooled rock, the nearer the flow the more they are baked
+    mids.forEach((m, i) => {
+      if (m.land <= 0.02 || m.land >= 0.995 || onSlabs(m.s)) return
       for (const s of [-1, 1]) {
-        if (hash(i * 3.1 + s) > 0.82 || gone(m.t)) continue
-        const r = 0.085 + hash(i * 5.7 + s) * 0.085, d = m.w / 2 + r * (0.35 + hash(i * 2.3 + s) * 0.7)
+        if (hash(i * 3.1 + s) > 0.7) continue
+        const r = 0.075 + hash(i * 5.7 + s) * 0.085, d = m.w / 2 + r * (0.25 + hash(i * 2.3 + s) * 0.75)
         const at = m.p.clone().addScaledVector(m.side, s * d).addScaledVector(m.up, -0.07 + r * 0.25)
         col.set(ROCK[(i + (s > 0 ? 2 : 0)) % ROCK.length]).lerp(_HOT, 0.25 + 0.3 * hash(i * 9.1 + s))
         k.add(stone(3000 + i * 11 + s, r * 1.3, r * 0.85, r, 0.24), standing(at, null, hash(i * 4.9 + s) * 6.283), '#' + col.getHexString(), speckle(i + s * 50))
       }
     })
-    // two slabs laid across it, to walk over
-    this.bridgeAt = null
-    if (bridge >= 0) {
-      const m = mids[Math.round(bridge * N)], face = m.p.clone().addScaledVector(m.side, 1)
-      this.bridgeAt = m.p.clone()
-      for (const [dz, len, wide, seed] of [[-0.21, 0.62, 0.21, 1], [0.2, 0.58, 0.2, 2]]) {
-        const at = m.p.clone().addScaledVector(V().crossVectors(m.side, m.up).normalize(), dz).addScaledVector(m.up, -0.04)
-        k.add(stone(5000 + seed * 13, wide, 0.11, len, 0.1), standing(at, face), ROCK[seed], speckle(seed * 71, 0.05))
-      }
-    }
     this.banks = k.mesh(flatPaint({ roughness: 0.92 }))
     this.group.add(this.banks)
-    // steam at the mouth, rising away from the middle of the planet
-    this.mouth = mouth.clone()
-    this.steam = new Dots(110, V(0, 0, 0), 0.3)
-    this.group.add(this.steam.points)
+    // what stops him wading it: markers down its middle, none where the slabs lie
+    this.dams = []
+    const dam = (s) => { const o = new THREE.Object3D(); o.position.copy(line.getPointAt(clamp(s / total, 0, 1))); this.group.add(o); this.dams.push(o) }
+    const stops = [sLand[0] - 0.3, ...this.crossings.flatMap(c => [c - CROSS / 2 - 0.42, c + CROSS / 2 + 0.42]), sLand[1] + 0.1]
+    for (let n = 0; n < stops.length; n += 2) {
+      const a = stops[n], b = stops[n + 1], steps = Math.max(1, Math.ceil((b - a) / 0.4))
+      for (let i = 0; i <= steps; i++) dam(lerp(a, b, i / steps))
+    }
+  }
+
+  // Where it ends: a fan of new rock built out into the sea, black, still glowing in its cracks; the water round
+  // it lit from below and fizzing; and steam, a tall cloud of it leaning away on the wind.
+  _fan(mouth, shore, seaAt) {
+    const up = mouth.clone().normalize(), land = shore.clone().sub(mouth); land.addScaledVector(up, -land.dot(up)).normalize()
+    const across = V().crossVectors(up, land).normalize()
+    const sea = (x, z) => {                                                       // a point on the water, `x` across and `z` out to sea from the fan's middle
+      const p = mouth.clone().addScaledVector(across, x).addScaledVector(land, -z)
+      return (seaAt && seaAt(p.clone().normalize())) || p.setLength(mouth.length())
+    }
+    // its outline: short toward the shore, long out to sea, in three lobes
+    const SEG = 26, RINGS = [[0, 0.15, 0.1], [0.34, 0.125, 0.34], [0.68, 0.075, 0.52], [0.9, 0.03, 0.6], [1, -0.05, 0.63]]     // how far out, how high over the water, how cold
+    const reach = (a) => FAN * (0.92 + 0.3 * Math.max(0, Math.cos(a)) - 0.2 * Math.max(0, -Math.cos(a))) * (1 + 0.12 * Math.sin(a * 3 + 0.6) + 0.06 * Math.sin(a * 7 + 2.1))
+    const P = [], uvs = [], flow = [], cool = [], idx = []
+    this.fanRim = []
+    for (let s = 0; s < SEG; s++) {
+      const a = s / SEG * Math.PI * 2, R = reach(a)
+      RINGS.forEach(([f, h, cold], r) => {
+        const x = Math.sin(a) * R * f, z = Math.cos(a) * R * f, q = sea(x, z).addScaledVector(up, h * FAN + (r && r < 4 ? (hash(s * 5.3 + r * 2.9) - 0.5) * 0.035 : 0))
+        P.push(q.x, q.y, q.z); uvs.push(r === 4 ? 0 : r === 3 ? 0.16 : 0.5, 0); flow.push(x, -z); cool.push(cold + (hash(s * 3.7 + r) - 0.5) * 0.1)
+        if (r === 3) this.fanRim.push(sea(x * 1.12, z * 1.12))
+      })
+      const n = RINGS.length, A = s * n, B = ((s + 1) % SEG) * n
+      for (let r = 0; r < n - 1; r++) idx.push(A + r, B + r, A + r + 1, B + r, B + r + 1, A + r + 1)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2)); g.setAttribute('aCool', new THREE.Float32BufferAttribute(cool, 1)); g.setIndex(idx)
+    this.fanLava = this._lava(0.035, 1.05, 2.9, 0.34)
+    this.fan = new THREE.Mesh(g, this.fanLava); this.fan.frustumCulled = false; this.fan.raycast = () => {}
+    this.group.add(this.fan)
+    // pillows of rock where it meets the water, half sunk
+    const k = new Kit()
+    for (let i = 0; i < 22; i++) {
+      const a = (i + hash(i * 2.3) * 0.7) / 22 * Math.PI * 2
+      if (Math.cos(a) < -0.72) continue                                           // (not where the river comes in)
+      const R = reach(a) * (0.9 + hash(i * 4.1) * 0.22), s = 0.1 + hash(i * 6.7) * 0.13
+      k.add(stone(7000 + i * 9, s * 1.35, s * 0.7, s, 0.16), standing(sea(Math.sin(a) * R, Math.cos(a) * R).addScaledVector(up, s * 0.12 - 0.03), null, hash(i * 8.9) * 6.283), FRESH[i % FRESH.length], speckle(i * 5, 0.05))
+    }
+    this.pillows = k.mesh(flatPaint({ roughness: 0.7 }))
+    this.group.add(this.pillows)
+    // the water round it, lit from below
+    const W = [], amount = [], along = [], ix = [], ROUND = 30
+    for (let s = 0; s < ROUND; s++) {
+      const a = s / ROUND * Math.PI * 2, R = reach(a)
+      ;[[0.5, 0], [1.02, 1], [1.02 + 1.0 / R, 0]].forEach(([f, am]) => {
+        const q = sea(Math.sin(a) * R * f, Math.cos(a) * R * f).addScaledVector(up, 0.018)
+        W.push(q.x, q.y, q.z); amount.push(am * 0.74 * (0.75 + 0.25 * Math.max(0, Math.cos(a)))); along.push(a * 2)
+      })
+      const A = s * 3, B = ((s + 1) % ROUND) * 3
+      for (const r of [0, 1]) ix.push(A + r, B + r, A + r + 1, B + r, B + r + 1, A + r + 1)
+    }
+    const wg = new THREE.BufferGeometry()
+    wg.setAttribute('position', new THREE.Float32BufferAttribute(W, 3)); wg.setAttribute('aAmount', new THREE.Float32BufferAttribute(amount, 1)); wg.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1)); wg.setIndex(ix)
+    this.seaLight = new THREE.Mesh(wg, this._band('#ff7424', false)); this.seaLight.frustumCulled = false; this.seaLight.raycast = () => {}; this.seaLight.renderOrder = 3
+    this.group.add(this.seaLight)
+    // steam off it, and the water fizzing at its edge
+    this.mouth = mouth.clone(); this.mouthUp = up; this.wind = across.clone().multiplyScalar(0.55).addScaledVector(land, -0.25)
+    this.steam = new Dots(260, V(0, 0, 0), 0.4, 0.05)
+    this.fizz = new Dots(70, V(0, 0, 0), 0.8)
+    this.group.add(this.steam.points, this.fizz.points)
+    this.fanAt = mouth.clone(); this.fanR = FAN * 1.02
+    this.fanPost = new THREE.Object3D(); this.fanPost.position.copy(mouth); this.group.add(this.fanPost)
   }
 
   // The columns: six-sided basalt, a tall one with shorter ones crowded against it, as it grows.
@@ -378,12 +559,18 @@ export class LavaWorks {
       const to = i === this.near ? 1 : i === this.last ? 0.42 : 0
       this.lit[i] += (to - this.lit[i]) * (1 - Math.exp(-dt * (to > this.lit[i] ? 2.6 : 0.7)))
     }
-    // steam where the river meets the sea, and the odd spit of rock from the pool
+    // steam off the fan, a tall cloud leaning on the wind; the water fizzing at its edge; the odd spit of rock from the pool
     if (!calm && here) {
       if ((this._steamT -= dt) < 0) {
-        this._steamT = 0.06 + Math.random() * 0.05
-        const up = this.mouth.clone().normalize(), p = this.mouth.clone().add(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.36))
-        this.steam.spawn(p, up.multiplyScalar(0.5 + Math.random() * 0.5).add(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.25)), ['#f1ece6', '#dcd6d2', '#ffffff'][Math.floor(Math.random() * 3)], 0.12 + Math.random() * 0.12, 1.8 + Math.random() * 1.2, -0.5, 0.5, 1.9)
+        this._steamT = 0.035 + Math.random() * 0.035
+        const from = this.fanRim[Math.floor(Math.random() * this.fanRim.length)].clone().lerp(this.mouth, 0.15 + Math.random() * 0.75)
+        const v = this.mouthUp.clone().multiplyScalar(0.55 + Math.random() * 0.6).addScaledVector(this.wind, 0.5 + Math.random() * 0.6).add(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.2))
+        this.steam.spawn(from, v, ['#f4efe9', '#e2dcd7', '#ffffff', '#ffe2cc'][Math.floor(Math.random() * 4)], 0.2 + Math.random() * 0.2, 2.8 + Math.random() * 2.0, 0, 0.3, 2.4)
+      }
+      if ((this._fizzT -= dt) < 0) {
+        this._fizzT = 0.05 + Math.random() * 0.07
+        const at = this.fanRim[Math.floor(Math.random() * this.fanRim.length)].clone().add(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.16))
+        this.fizz.spawn(at, this.mouthUp.clone().multiplyScalar(0.12 + Math.random() * 0.2), Math.random() < 0.3 ? '#ffd9b0' : '#ffffff', 0.03 + Math.random() * 0.035, 0.35 + Math.random() * 0.4, 0, 0, 0.8)
       }
       if ((this._spitT -= dt) < 0) {
         this._spitT = 0.5 + Math.random() * 1.6
@@ -391,7 +578,7 @@ export class LavaWorks {
         for (let i = 0; i < 3; i++) this.spray.spawn(V(Math.sin(a) * r, LAVA_Y + 0.05, Math.cos(a) * r), V((Math.random() - 0.5) * 0.9, 2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.9), i ? '#ff7a1e' : '#ffd36a', 0.05 + Math.random() * 0.05, 0.7 + Math.random() * 0.5, 9.5, 0.2, -0.3)
       }
     }
-    this.steam.update(dt, camera, height); this.spray.update(dt, camera, height)
+    this.steam.update(dt, camera, height); this.fizz.update(dt, camera, height); this.spray.update(dt, camera, height)
     return this.near >= 0 && this.near !== was ? this.near : -1
   }
 

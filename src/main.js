@@ -2427,30 +2427,32 @@ function tickMountain(dt) {
 // the columns go down the slope to the west, the newest role by the crater and the oldest by the shore.
 const LAVA_ISLAND = 'lava_island'
 const CRATER_AT = [2.9, 2.6]
-const LAVA_RIVER = [[2.8, 0.55], [2.25, -0.7], [2.75, -2.0], [2.3, -3.4], [1.5, -4.6], [0.85, -5.7], [0.5, -6.75]]
-const LAVA_MOUTH = [0.3, -7.7]
-const LAVA_BRIDGE = 0.5
+const LAVA_RIVER = [[2.8, 0.55], [2.25, -0.7], [2.75, -2.0], [2.3, -3.4], [1.5, -4.6], [0.85, -5.7], [0.5, -6.75], [0.42, -7.14]]
+const LAVA_MOUTH = [0.28, -8.25]                // the middle of the fan of rock it builds in the sea
+const LAVA_CROSSINGS = [0.17, 0.46, 0.73]        // where slabs lie across it, as parts of its way over the ground
 const BASALT_PATH = [[0.1, 3.0], [-0.5, 1.6], [-1.3, 2.0], [-2.4, 0.9], [-3.3, 1.6], [-4.4, 0.5], [-5.2, -0.7], [-5.9, -1.7]]
 const ERUPTS_EVERY = [150, 240]                // seconds between eruptions while he is there
 let lavaWorks = null, basaltPoi = null
-let _basaltWas = -1, _eruptIn = 0, _rimSeen = false, _shake = 0, _shakeT = 0
+let _basaltWas = -1, _eruptIn = 0, _rimSeen = false, _shake = 0, _shakeT = 0, _hissIn = 0
 const _lvHim = new THREE.Vector3(), _lvP = new THREE.Vector3(), _lvQ = new THREE.Vector3(), _lvC = new THREE.Vector3(), _shakeOff = new THREE.Vector3()
 function setupLava(model) {
   if (!islandDirs[LAVA_ISLAND]) return
   const crater = groundAt(LAVA_ISLAND, ...CRATER_AT)
   const river = LAVA_RIVER.map(([u, v]) => groundAt(LAVA_ISLAND, u, v)).filter(Boolean)
   if (!crater || river.length < 3) return
-  // where the river meets the sea: straight down onto the water from above the mouth
-  const sea = findInWorld(model, 'planet:sea'), off = groundDir(LAVA_ISLAND, ...LAVA_MOUTH)
-  let mouth = null
-  if (sea && off) {
-    planetGroup.updateMatrixWorld(true)
-    const w = off.clone().transformDirection(planetGroup.matrixWorld), core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
+  // the water's surface along a line from the planet's middle (the sea is not a ball: each point is looked up)
+  const sea = findInWorld(model, 'planet:sea')
+  planetGroup.updateMatrixWorld(true)
+  const core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
+  const seaAt = (dir) => {
+    if (!sea) return null
+    const w = dir.clone().transformDirection(planetGroup.matrixWorld)
     _dropRay.set(core.clone().addScaledVector(w, 60), w.clone().negate()); _dropRay.layers.enableAll()
     const hit = _dropRay.intersectObject(sea, true)[0]
-    if (hit) mouth = planetGroup.worldToLocal(hit.point.clone())
+    return hit ? planetGroup.worldToLocal(hit.point.clone()) : null
   }
-  mouth ||= river[river.length - 1].clone().multiplyScalar(0.97)
+  const off = groundDir(LAVA_ISLAND, ...LAVA_MOUTH)
+  const mouth = (off && seaAt(off)) || river[river.length - 1].clone().multiplyScalar(0.97)
   const line = new THREE.CatmullRomCurve3(BASALT_PATH.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal')
   const marks = []
   ROLES.forEach((r, i) => {
@@ -2458,15 +2460,16 @@ function setupLava(model) {
     const at = groundAt(LAVA_ISLAND, on.x - way.y * 0.7 * side, on.y + way.x * 0.7 * side), face = groundAt(LAVA_ISLAND, on.x, on.y)
     if (at && face) marks.push({ at, face, year: r.yr, tall: 0.78 + (ROLES.length - 1 - i) * 0.15, role: i })
   })
-  lavaWorks = new LavaWorks({ crater, river, mouth, bridge: LAVA_BRIDGE, marks })
+  const landAt = (dir) => surfaceAt(LAVA_ISLAND, planetGroup.localToWorld(dir.clone().multiplyScalar(12)))?.position ?? null
+  lavaWorks = new LavaWorks({ crater, river, mouth, seaAt, landAt, crossings: LAVA_CROSSINGS, marks })
   lavaWorks.roles = marks.map(m => m.role)
   planetGroup.add(lavaWorks.group)
-  for (const o of [lavaWorks.rim, lavaWorks.banks, lavaWorks.columns]) lightWithIsland(o, LAVA_ISLAND)
-  // what he cannot walk into: the crater, the columns, and the river but for its two slabs
+  for (const o of [lavaWorks.rim, lavaWorks.banks, lavaWorks.columns, lavaWorks.pillows]) lightWithIsland(o, LAVA_ISLAND)
+  // what he cannot walk into: the crater, the columns, and the river but for its three crossings
   footing.block(() => lavaWorks.frame, { r: 1.62 })
   for (const post of lavaWorks.posts) footing.block(() => post, { r: 0.42 })
-  lavaWorks.dams = lavaWorks.course.filter((m, i) => i % 2 === 0 && m.t > 0.1 && m.t < 0.9 && Math.abs(m.t - LAVA_BRIDGE) > 0.065).map(m => { const o = new THREE.Object3D(); o.position.copy(m.p); lavaWorks.group.add(o); return o })
-  for (const dam of lavaWorks.dams) footing.block(() => dam, { r: 0.3 })
+  for (const dam of lavaWorks.dams) footing.block(() => dam, { r: 0.2 })
+  footing.block(() => lavaWorks.fanPost, { r: lavaWorks.fanR * 0.9 })                 // the fan of new rock in the sea: too hot to stand on
   if (marks.length) {
     basaltPoi = addPoi({
       key: 'basalt', target: lavaWorks.posts[0], island: LAVA_ISLAND, arrow: false,
@@ -2503,6 +2506,12 @@ function tickLava(dt) {
     const far = lavaWorks.foot.distanceTo(_lvHim)
     if (!_rimSeen && far < 3.1) { _rimSeen = true; eruptLava() }
     else if ((_eruptIn -= dt) < 0) { _eruptIn = ERUPTS_EVERY[0] + Math.random() * (ERUPTS_EVERY[1] - ERUPTS_EVERY[0]); eruptLava() }
+  }
+  // where it goes into the sea it hisses, louder the nearer he stands
+  if (here && (_hissIn -= dt) < 0) {
+    _hissIn = 1.15 + Math.random() * 0.3
+    const far = lavaWorks.fanAt.distanceTo(_lvHim)
+    if (far < 6.5) sfx.hiss(Math.min(1, 1.2 - far / 6.5))
   }
   // its light, borrowed from the ship's fireworks: nobody sees both at once
   if (here || lavaWorks.lightOn) {

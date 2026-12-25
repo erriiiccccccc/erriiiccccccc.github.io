@@ -388,6 +388,13 @@ class Sfx {
 
   // ── Desert: the camp and the phone in the dunes ───────────────────────────
 
+  /** A second or so of lava going into the sea: a steady hiss, with water spitting on hot rock. */
+  hiss(level = 1) {
+    if (!this._ok()) return
+    this.noise({ a: 0.45, hold: 0.5, d: 0.8, gain: 0.02 * level, type: 'highpass', f: 3600 + Math.random() * 900, q: 0.4, verb: 0.2 })
+    this.noise({ a: 0.5, hold: 0.4, d: 0.9, gain: 0.012 * level, type: 'bandpass', f: 900 + Math.random() * 300, q: 0.5, verb: 0.15 })
+    this._crackle(2 + Math.floor(Math.random() * 4), 1.2, { lo: 4500, hi: 9000, gain: [0.004 * level, 0.016 * level], d: [0.005, 0.02], verb: 0.2 })
+  }
   /** A second or so of the fire: it breathes low, and spits. */
   campfire(level = 1) {
     if (!this._ok()) return

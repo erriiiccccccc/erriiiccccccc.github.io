@@ -95,7 +95,8 @@ export const flatPaint = (more = {}) => new THREE.MeshStandardMaterial({ vertexC
 
 /** Dust, sand and down: one pool of soft dots, in the space of whatever it is added to. `down`: the point they fall towards. */
 export class Dots {
-  constructor(n, down = V(), alpha = 1) {
+  /** `soft`: where a dot's edge begins, 0 (a puff, soft to its middle) to 1 (a hard disc). */
+  constructor(n, down = V(), alpha = 1, soft = 0.6) {
     this.n = n; this.next = 0; this.live = false; this.down = down
     this.pos = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.col = new Float32Array(n * 3)
     this.size = new Float32Array(n); this.alpha = new Float32Array(n)
@@ -106,7 +107,7 @@ export class Dots {
       const a = new THREE.BufferAttribute(list, size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a)
     }
     this.material = new THREE.ShaderMaterial({
-      name: 'dots', uniforms: { uScale: { value: 600 }, uAlpha: { value: alpha } }, transparent: true, depthWrite: false, toneMapped: false,
+      name: 'dots', uniforms: { uScale: { value: 600 }, uAlpha: { value: alpha }, uSoft: { value: soft } }, transparent: true, depthWrite: false, toneMapped: false,
       vertexShader: /* glsl */`
         attribute vec3 aColor; attribute float aSize; attribute float aAlpha;
         uniform float uScale; varying vec3 vC; varying float vA;
@@ -117,9 +118,9 @@ export class Dots {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */`
-        uniform float uAlpha; varying vec3 vC; varying float vA;
+        uniform float uAlpha, uSoft; varying vec3 vC; varying float vA;
         void main() {
-          float a = smoothstep(1.0, 0.6, length(gl_PointCoord - 0.5) * 2.0) * vA * uAlpha;
+          float a = smoothstep(1.0, uSoft, length(gl_PointCoord - 0.5) * 2.0) * vA * uAlpha;
           if (a < 0.01) discard;
           gl_FragColor = vec4(vC, a);
           #include <colorspace_fragment>
