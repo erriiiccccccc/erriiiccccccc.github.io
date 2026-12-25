@@ -2205,8 +2205,9 @@ function scopeView() {
   _scView.pos.addScaledVector(_scUp, 0.35)
   return _scView
 }
-function openStarGuide() {
-  if (!_scopeRoot || starGuide?.isOpen()) return
+/** The sky is made, and then its shaders built, in two quiet moments after he has landed: the first look then opens at once. */
+function makeStarGuide() {
+  if (!_scopeRoot) return
   starGuide ??= new StarGuide({
     islands: ISLANDS, here: MEADOW_ISLAND, sfx, calm: () => reducedMotion,
     onLeft: (warpTo) => {
@@ -2214,6 +2215,11 @@ function openStarGuide() {
       if (warpTo && warpTo !== activeIslandName) startTeleport(warpTo)
     },
   })
+}
+function warmStarGuide() { makeStarGuide(); starGuide?.warm(renderer) }
+function openStarGuide() {
+  if (!_scopeRoot || starGuide?.isOpen()) return
+  warmStarGuide()
   camSystem.setShot(scopeView, reducedMotion ? 0.01 : 0.7)
   starGuide.open()
 }
@@ -2340,6 +2346,12 @@ function setupMountainTrail() {
     footing.block(() => summit.frame, { r: 0.62 })
   }
 }
+/**
+ * The paper is out of sight until the flag is up: left alone, its shader was built on that very frame and held
+ * it a fifth of a second. Built here, after he has landed, because only then are all the world's lights in
+ * (a shader built for fewer lights is built again).
+ */
+function warmSummit() { if (summit) return renderer.compileAsync(summit.paper, camSystem.camera, scene).catch(() => {}) }
 // While the flag goes up the camera draws back until he and the top of the pole are both in the picture.
 function summitView() {
   const here = modelGroup.position
@@ -5110,6 +5122,11 @@ function animate() {
     later(() => skyDecor.enableDeferred(qualitySettings.skyTier), 300)
       .then(() => whenQuiet(prebuildIslandPanels))
       .then(() => whenQuiet(() => warmTravel(() => whenQuiet(() => {}))))
+      // and three small jobs for later moments, a breath apart so no frame carries two: the telescope's sky is made,
+      // its shaders are built, and so is the one for the paper at the summit
+      .then(() => later(() => whenQuiet(makeStarGuide), 600))
+      .then(() => later(() => whenQuiet(warmStarGuide), 600))
+      .then(() => later(() => whenQuiet(warmSummit), 600))
   }
   if (introSettled && !_introOverlayOpened) {
     _introOverlayOpened = true

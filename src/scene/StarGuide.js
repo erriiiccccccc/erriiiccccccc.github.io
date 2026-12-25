@@ -154,6 +154,17 @@ export class StarGuide {
     this._dom()
   }
 
+  /**
+   * Build the sky's six shaders ahead of the first look, in the background where the browser can. Left to the
+   * first frame they held the picture for half a second, on the black between the world and the sky.
+   */
+  warm(renderer) {
+    if (this._warm !== undefined) return
+    this._warm = false
+    const done = () => { this._warm = true }
+    try { renderer.compileAsync(this.scene, this.camera).then(done, done) } catch { done() }
+  }
+
   get active() { return this.state === 'on' || this.state === 'leaving' }
   isOpen() { return this.state !== 'closed' }
 
@@ -412,7 +423,7 @@ export class StarGuide {
   update(dt) {
     if (this.state === 'closed') return
     this._t += dt
-    if (this.state === 'dimming') { if (this._t >= FADE.dark) this._show(); return }
+    if (this.state === 'dimming') { if (this._t >= FADE.dark && (this._warm !== false || this._t > 2)) this._show(); return }   // the black waits, a little, for shaders still being built
     if (this.state === 'leaving') { if (this._t >= FADE.dark) this._hide(); return }
     const calm = this.calm()
     const u = this.uniforms
