@@ -1266,8 +1266,10 @@ html.glass-solid #world-panel[data-shell="frost"] .wp-card {
   .gh-keys { display: none; }
   .gh .gh-switch-b { min-height: 44px; padding: 0 0.75rem; }
   .gh-hub { justify-content: flex-start; padding-top: calc(var(--gh-top) + 62.5vw); }
-  .gh-mid { flex: 1; flex-direction: column-reverse; align-items: stretch; justify-content: flex-end; gap: 0.2rem; padding-top: 0.5rem; overflow-y: auto; overscroll-behavior: contain; }
-  .gh-count { align-self: flex-end; margin-top: -0.2rem; }
+  /* the number first, by order: a reversed column cannot be scrolled to what runs off its bottom, which on a short
+     phone (360 x 640) was every button */
+  .gh-mid { flex: 1; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0.2rem; padding-top: 0.5rem; overflow-y: auto; overscroll-behavior: contain; }
+  .gh-count { order: -1; align-self: flex-end; margin-top: -0.2rem; }
   .gh-n { font-size: 2.3rem; }
   .gh-info { max-width: none; margin-top: -1.6rem; }
   .gh-badges { margin-bottom: 0.55rem; padding-right: 5rem; }
