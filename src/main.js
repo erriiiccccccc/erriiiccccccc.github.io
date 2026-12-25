@@ -2387,8 +2387,8 @@ function tickMountain(dt) {
         _summitShotT = 7.2
       }
     }
-    if (summit.state === 'rising') { const n = Math.floor(summit.t / (3.4 / 7)); if (n >= _hauls) { _hauls = n + 1; sfx.haul(n) } }
-    if (summit.update(dt, reducedMotion) === 'top') {
+    if (summit.state === 'rising' && here) { const n = Math.floor(summit.t / (3.4 / 7)); if (n >= _hauls) { _hauls = n + 1; sfx.haul(n) } }
+    if (summit.update(dt, reducedMotion) === 'top' && here) {      // warped away mid-haul: it is simply up when he is back
       sfx.fanfare(); sfx.confetti(); summit.pop()
       sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up, and it stays up.', '#FFB59C')
     }
@@ -2907,6 +2907,16 @@ function updateScopeFade(dt) {
   for (const m of _scopeMats) { m.transparent = scopeFade < 1; m.opacity = scopeFade; m.depthWrite = scopeFade > 0.6 }
   _scopeRoot.visible = scopeFade > 0.02
 }
+// The signpost stands behind the Jukebox's list of records: it steps out of that picture the same way.
+let wayFade = 1, wayFadeTo = 1, _wayMats = null
+function updateWayFade(dt) {
+  if (wayFade === wayFadeTo || !waypost) return
+  if (!_wayMats) { _wayMats = new Set(); waypost.group.traverse(o => { for (const m of [].concat(o.material || [])) _wayMats.add(m) }) }
+  wayFade += (wayFadeTo - wayFade) * Math.min(1, dt * 7)
+  if (Math.abs(wayFade - wayFadeTo) < 0.01) wayFade = wayFadeTo
+  for (const m of _wayMats) { m.transparent = wayFade < 1; m.opacity = wayFade; m.depthWrite = wayFade > 0.6 }
+  waypost.group.visible = wayFade > 0.02
+}
 
 function updateCharFade(dt) {
   if (charFade === charFadeTo) return
@@ -2925,7 +2935,8 @@ function openCloseUp(which) {
   const quick = reducedMotion
   camSystem.setShot(() => closeUpShot(closeUpWhich), quick ? 0.01 : 0.9)
   charFadeTo = 0
-  if (which === 'board') scopeFadeTo = 0
+  scopeFadeTo = 0                           // the telescope stands in both pictures: behind the board, and under the Jukebox's volume
+  if (which === 'jukebox') wayFadeTo = 0
   setTimeout(() => { if (closeUpActive && closeUpWhich === which) closeUp.open(which) }, quick ? 0 : 560)
 }
 
@@ -2935,6 +2946,7 @@ function exitCloseUp() {
   camSystem.clearShot(reducedMotion ? 0.01 : 0.7)
   charFadeTo = 1
   scopeFadeTo = 1
+  wayFadeTo = 1
   setTimeout(() => {
     closeUpActive = false
     closeUpWhich = null
@@ -4824,6 +4836,7 @@ function animate() {
     }
     updateCharFade(dt)
     updateScopeFade(dt)
+    updateWayFade(dt)
     // Once you're standing on Meadow, turn the props to face the camera.
     // Done here rather than at load because the planet turns after loading.
     if (activeIslandName === MEADOW_ISLAND && !isTeleporting) {
