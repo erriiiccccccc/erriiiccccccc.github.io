@@ -129,7 +129,7 @@ const RAW = [
     id: 'keyboard',
     title: 'I Built My Own Keyboard',
     role: 'Personal',
-    year: '2026',
+    year: '2022–2025',
     outcome: 'My fourth build and the first I kept: a Zoom65 V3, every switch lubed.',
     blurb: 'Three boards for friends came first. That was the training arc. This one has Oil King V2 and Black Ink switches, Wuque Studio stabilisers, and a tape mod, a foam mod and a magnetic levitation mod. The clip is the whole build, sped up.',
     tags: ['Zoom65 V3', 'Oil King V2', 'Black Ink', 'Tape mod', 'Foam mod', 'Lubed'],

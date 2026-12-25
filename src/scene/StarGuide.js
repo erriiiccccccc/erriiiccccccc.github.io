@@ -15,6 +15,9 @@ const FOV = { start: 56, min: 30, max: 72 }
 const PITCH = { min: 3, max: 85 }
 const POINTED = 12.5                 // degrees: this close to the middle of the picture counts as pointing at one
 const KEY = 'ew-stars'
+// What he found is kept for an hour after the last find, and then the sky is fresh to find again: kept for good,
+// a visitor who had found all fourteen had nothing left to do at the telescope on that computer, ever.
+const KEPT = 60 * 60 * 1000
 const FADE = { dark: 0.34, light: 0.6 }
 // Going in: the camera comes round behind the eyepiece (aim), then into it (push) as the dark glass fills the picture; the sky
 // opens as a round window that widens (open). Coming out: the window shuts, and the glass draws back off the world.
@@ -151,7 +154,14 @@ export class StarGuide {
     this.on = new Float32Array(N + 1)
     this.foundAmt = new Float32Array(N + 1)
     this.found = new Set()
-    try { for (const k of JSON.parse(localStorage.getItem(KEY) || '[]')) if (CONSTELLATIONS.some(c => c.key === k)) this.found.add(k) } catch { /* a fresh sky */ }
+    this._foundAt = 0
+    try {
+      const kept = JSON.parse(localStorage.getItem(KEY) || 'null')       // { found, at }; an older visit's plain list has no time, so it is long ago
+      if (kept && !Array.isArray(kept) && Date.now() - kept.at < KEPT) {
+        this._foundAt = kept.at
+        for (const k of kept.found || []) if (CONSTELLATIONS.some(c => c.key === k)) this.found.add(k)
+      }
+    } catch { /* a fresh sky */ }
     CONSTELLATIONS.forEach((c, i) => { if (this.found.has(c.key)) this.foundAmt[i] = 1 })
 
     this.scene = new THREE.Scene()
@@ -367,8 +377,17 @@ export class StarGuide {
   _moved() { if (!this._hinted) { this._hinted = true; this.el.classList.add('has-looked') } }
 
   // ── in and out ─────────────────────────────────────────────────────────────────────────────────
+  /** An hour since the last find: the sky is fresh again. */
+  _forget() {
+    if (!this.found.size || Date.now() - this._foundAt < KEPT) return
+    this.found.clear(); this.foundAmt.fill(0)
+    try { localStorage.removeItem(KEY) } catch { /* fine */ }
+    this._count()
+  }
+
   open() {
     if (this.state !== 'closed') return
+    this._forget()
     this._t = 0; this._warp = null; this._back = null
     this._plain = !!this.calm()
     document.body.classList.add('stargazing')                 // the HUD steps aside as the camera goes to the eyepiece
@@ -534,7 +553,8 @@ export class StarGuide {
   _find(k) {
     const c = CONSTELLATIONS[k]
     this.found.add(c.key)
-    try { localStorage.setItem(KEY, JSON.stringify([...this.found])) } catch { /* private window: found for this visit only */ }
+    this._foundAt = Date.now()
+    try { localStorage.setItem(KEY, JSON.stringify({ found: [...this.found], at: this._foundAt })) } catch { /* private window: found for this visit only */ }
     this._count()
     this._cardFor = null                                             // the card fills in what it held back
     if (this.found.size === N) { this._all = 6; this.sfx?.found?.('meadow_island', 6, 6) } else this.sfx?.star?.(this.found.size - 1)

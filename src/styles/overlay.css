@@ -2763,8 +2763,10 @@ body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing, .moment-up) :is(#contro
 .cu-recs::-webkit-scrollbar { width: 6px; }
 .cu-recs::-webkit-scrollbar-thumb { background: linear-gradient(rgba(216, 166, 74, .65), rgba(216, 166, 74, .3)); border-radius: 99px; }
 .cu-recs::-webkit-scrollbar-track { background: rgba(255, 255, 255, .03); border-radius: 99px; margin: 4px 0 18px; }
-/* same gutter as the list above, so its round button lines up with theirs */
-.cu-pinned { border-top: 1px solid rgba(255, 226, 170, .12); padding: 8px 8px 14px 2px; margin: 0 -8px -14px 0; overflow: hidden; scrollbar-gutter: stable; scrollbar-width: thin; }
+/* "Make your own" comes first and is the one lit thing on the shelf: Eric wants visitors to make a record, not
+   only play one. Same gutter as the list under it, so its round button lines up with theirs. */
+.cu-pinned { padding: 0 8px 0 2px; margin: 0 -8px 0 0; overflow: hidden; scrollbar-gutter: stable; scrollbar-width: thin; }
+.cu-shelf { font: 400 10.5px var(--font-mono); letter-spacing: .2em; text-transform: uppercase; color: rgba(226, 232, 255, .62); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); margin: 2px 0 -4px 4px; }
 /* The volume knob, under "Make your own". Laid out like a record row (dial where the vinyl is, the level in
    a round badge where the round buttons are), so it reads as part of the shelf. --v is the level, 0 to 1. */
 .cu-vol { --v: 0.7; display: grid; grid-template-columns: 80px minmax(0, 1fr) 34px; column-gap: 16px; align-items: center; margin: 4px -8px 0 0; padding: 0 16px 0 4px;
@@ -2835,6 +2837,11 @@ body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing, .moment-up) :is(#contro
 .cu-blank .cu-lbl::before { content: "+"; font: 300 22px var(--font-body); color: #8f6c3e; line-height: 1; margin-top: -2px; }
 .cu-blank .cu-lbl::after { display: none; }
 .cu-blank .cu-info b { color: var(--cu-cream); }
+.cu-blank { background: linear-gradient(100deg, rgba(251, 191, 36, .24), rgba(251, 191, 36, .08)); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .55); }
+.cu-blank:hover, .cu-blank:focus-within { background: linear-gradient(100deg, rgba(251, 191, 36, .34), rgba(251, 191, 36, .14)); }
+.cu-blank .cu-info small { color: rgba(255, 236, 196, .82); }
+.cu-blank .cu-state { background: rgba(251, 191, 36, .95); color: #2d1a04; font-size: 17px; animation: cu-beckon 2.6s ease-in-out infinite; }
+@keyframes cu-beckon { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
 .cu-blank .cu-info small { white-space: normal; }      /* on a phone the hint wraps instead of ending in "..." */
 
 /* ── Studio: brass and wood, coloured by the mood ─────────── */
@@ -3007,14 +3014,14 @@ body.cu-drawing #canvas { touch-action: none; }   /* a finger draws instead of p
   .cu-vinyl { width: 56px; height: 56px; }
   .cu-recplay { grid-template-columns: 56px minmax(0, 1fr); gap: 12px; }
   .cu-vol { grid-template-columns: 56px minmax(0, 1fr) 34px; }
-  .cu-pinned { padding: 4px 8px 8px 2px; margin-bottom: -8px; }
+  .cu-shelf { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cu-rec, .cu-vinyl, .cu-screen, .cu-studio, .cu-wall, .cu-tile, .cu-cover, .cu-viewonly, .cu-drawonly, .cu-fold > *, .cu-viewonly .cu-press, .cu-pen, .cu-tool { transition: none !important; }
-  .cu-rec.playing .cu-disc, .cu-bigvinyl.spin .cu-disc, .cu-eq i { animation: none; }
+  .cu-rec.playing .cu-disc, .cu-bigvinyl.spin .cu-disc, .cu-eq i, .cu-blank .cu-state { animation: none; }
 }
 body.reduced-motion :is(.cu-rec, .cu-vinyl, .cu-screen, .cu-studio, .cu-wall, .cu-tile, .cu-viewonly, .cu-drawonly, .cu-fold > *, .cu-viewonly .cu-press, .cu-pen, .cu-tool) { transition: none !important; }
-body.reduced-motion :is(.cu-rec.playing .cu-disc, .cu-bigvinyl.spin .cu-disc, .cu-eq i) { animation: none; }
+body.reduced-motion :is(.cu-rec.playing .cu-disc, .cu-bigvinyl.spin .cu-disc, .cu-eq i, .cu-blank .cu-state) { animation: none; }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    REDUCED MOTION — respect user preference

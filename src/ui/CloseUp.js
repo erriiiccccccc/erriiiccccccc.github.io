@@ -85,8 +85,9 @@ export class CloseUp {
         <button class="cu-back" type="button" data-exit>← Back</button>
         <div class="cu-col">
           <div class="cu-head"><div class="cu-eyebrow">Meadow · The Jukebox</div><h2 class="cu-h">Pick a record</h2></div>
-          <div class="cu-recs" id="cu-recs" role="list" aria-label="Records"></div>
           <div class="cu-pinned" id="cu-pinned"></div>
+          <div class="cu-shelf" id="cu-shelf" aria-hidden="true">On the shelf</div>
+          <div class="cu-recs" id="cu-recs" role="list" aria-label="Records on the shelf"></div>
           <div class="cu-vol">
             <button class="cu-knob" type="button" id="cu-mute" aria-pressed="false" aria-label="Mute"><span class="cu-dial" aria-hidden="true"></span></button>
             <div class="cu-volmain">
@@ -302,7 +303,7 @@ export class CloseUp {
     $('#cu-recs').innerHTML = this._records.map((r, i) => {
       const on = this._playing === r.id
       const who = r.house ? 'the jukebox’s own' : `by ${esc(r.name || 'anonymous')}`
-      return `<div class="cu-rec${on ? ' playing' : ''}" role="listitem" style="--n:${Math.min(i, 6)}">
+      return `<div class="cu-rec${on ? ' playing' : ''}" role="listitem" style="--n:${Math.min(i + 1, 6)}">
         <button class="cu-recplay" type="button" data-rec="${esc(r.id)}" aria-label="${esc(r.title)}, ${on ? 'playing, press to stop' : 'press to play'}">
           <span class="cu-vinyl"><span class="cu-disc"><span class="cu-lbl" style="background-image:url(${coverUrl(r.cover)})"></span></span><span class="cu-sheen"></span></span>
           <span class="cu-info"><b>${esc(r.title)}</b><small>${who}</small><small class="cu-feel">${[esc(r.pattern?.mood || ''), (r.bpm || r.pattern?.bpm) ? `${r.bpm || r.pattern.bpm} bpm` : ''].filter(Boolean).join(' · ')}</small></span>
@@ -315,8 +316,10 @@ export class CloseUp {
     }).join('')
     $('#cu-pinned').innerHTML = `<div class="cu-rec cu-blank"><button class="cu-recplay" type="button" data-write aria-label="Make your own record">
       <span class="cu-vinyl"><span class="cu-disc"><span class="cu-lbl"></span></span><span class="cu-sheen"></span></span>
-      <span class="cu-info"><b>Make your own</b><small>pick a sleeve · set the pads</small></span></button>
+      <span class="cu-info"><b>Make your own</b><small>set the pads · it joins the shelf</small></span></button>
       <span class="cu-acts"></span><span class="cu-state" data-write aria-hidden="true">＋</span></div>`
+    const n = this._records.length
+    $('#cu-shelf').textContent = `On the shelf · ${n} record${n === 1 ? '' : 's'}`
   }
 
   _rec(id) { return this._records.find(r => r.id === id) }

@@ -559,7 +559,7 @@ export class LavaWorks {
     let best = -1, d = Infinity
     if (here) for (let i = 0; i < this.at.length; i++) { const q = this.at[i].distanceTo(him); if (q < d) { d = q; best = i } }
     const was = this.near
-    this.dist = d; this.near = d < reach ? best : -1
+    this.dist = d; this.near = d < reach ? best : -1; this.best = best
     if (this.near >= 0) this.last = this.near
     if (!here) this.last = -1
     for (let i = 0; i < this.at.length; i++) {

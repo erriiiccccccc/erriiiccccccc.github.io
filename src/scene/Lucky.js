@@ -183,6 +183,14 @@ export class Lucky {
     this._idle = 0
   }
 
+  /** Back to waiting at his place (he went home). */
+  setWaiting() {
+    this.friend = false
+    this._face = 0
+    this._idle = 0
+    this._watching = false; this._bracing = false
+  }
+
   /**
    * @param {number} dt
    * @param {object} o

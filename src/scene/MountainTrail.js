@@ -136,7 +136,7 @@ export class Cairns {
     u.uScale.value = height / (2 * Math.tan(camera.fov * Math.PI / 360))
     let best = -1, d = Infinity
     if (him) for (let i = 0; i < this.at.length; i++) { const q = this.at[i].distanceTo(him); if (q < d) { d = q; best = i } }
-    this.dist = d; this.near = d < reach ? best : -1
+    this.dist = d; this.near = d < reach ? best : -1; this.best = best
     const k = 1 - Math.exp(-dt * 6)
     for (let i = 0; i < this.at.length; i++) this.lit[i] += ((i === this.near ? 1 : 0) - this.lit[i]) * k
   }
@@ -224,8 +224,16 @@ export class Summit {
   raise(calm = false) {
     if (this.state !== 'bare') return
     this.hoist.visible = true; this.t = 0
-    if (calm) { this.state = 'up'; this.hoist.position.y = this.yTop; this.hoist.scale.x = 1; return }
+    if (calm) { this.state = 'up'; this.hoist.position.y = this.yTop; this.hoist.scale.x = 1; this.cloth.userData.uniforms.uAmp.value = 0.11; return }
     this.state = 'rising'; this.hoist.position.y = this.yLow
+  }
+
+  /** Bring it down again, so it can be raised again. `calm` (or nobody there to see): it is simply down. */
+  lower(calm = false) {
+    if (this.state !== 'up') return
+    this.t = 0
+    if (calm) { this.state = 'bare'; this.hoist.visible = false; return }
+    this.state = 'lowering'
   }
 
   /** Paper in the air. */
@@ -242,9 +250,18 @@ export class Summit {
     this.sim.live = true; this.paper.visible = true
   }
 
-  /** @returns {'top'|null} 'top' on the frame the flag gets there */
+  /** @returns {'top'|'down'|null} 'top' on the frame the flag gets there, 'down' on the frame it is off the pole again */
   update(dt, calm) {
     let said = null
+    if (this.state === 'lowering') {
+      this.t += dt
+      const DOWN = 3, k = clamp(this.t / DOWN, 0, 1)
+      const pulls = 6, q = k * pulls, step = (Math.floor(q) + sstep(0, 0.72, q % 1)) / pulls
+      this.hoist.position.y = lerp(this.yTop, this.yLow, Math.min(1, step))
+      this.hoist.scale.x = lerp(1, 0.12, sstep(0.8, 1, k))              // gathered in as it reaches his hands
+      this.cloth.userData.uniforms.uAmp.value = lerp(0.11, 0.05, k)
+      if (k >= 1) { this.state = 'bare'; said = 'down'; this.hoist.visible = false; this.hoist.scale.x = 1 }
+    }
     if (this.state === 'rising') {
       this.t += dt
       const HAUL = 3.4, k = clamp(this.t / HAUL, 0, 1)

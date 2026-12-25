@@ -1326,6 +1326,77 @@ function addPoi({ key, target, island, color, iconKey, title, sub, foundSub, ope
 
 const _dropRay = new THREE.Raycaster()
 
+// ── The dotted circles ───────────────────────────────────────────────────────
+// Everything he can use by walking up to it has the circle the Jukebox and the Doodle Wall have (Eric, 25 Dec
+// 2026): white dashes on the ground where F works, gold with a light running round while he stands in it. One
+// each; the cairns share one and the columns share one, which goes to whichever he is coming up to. A circle is
+// laid the first time its island wakes (so nothing of it is in the loading screen's picture), and is out of
+// sight while its thing is not on offer: the flag is up, he is sat fishing, the phone box has not loaded.
+const poiRings = []
+const RING_SEEN_FROM = 4.2                    // a shared circle shows once he is this near a cairn or a column
+const _dotP = new THREE.Vector3(), _dotW = new THREE.Vector3(), _dotDir = new THREE.Vector3(), _dotFrom = new THREE.Vector3(), _dotCore = new THREE.Vector3()
+/**
+ * @param {object} poi            what addPoi gave back
+ * @param {object} o
+ * @param {(i: number, out: THREE.Vector3) => THREE.Vector3|null} o.at  its middle: a point in planet space, or in `parent`'s if there is one
+ * @param {number} [o.radius]     how wide; the reach of F unless said
+ * @param {() => number} [o.which]  for a shared circle: which thing it is at now (-1: none)
+ * @param {() => boolean} [o.offer] whether to show it; "F would work from somewhere" unless said
+ * @param {THREE.Object3D} [o.parent]  something that moves (the ship): the circle rides in it, flat on its floor
+ */
+function ringFor(poi, { at, radius = poi?.range, which = null, offer = null, parent = null, step = 0.35, bpm = 84 } = {}) {
+  if (!poi) return null
+  const ring = new GroundRing(radius)
+  ring.hide()
+  ring.group.traverse(o => { o.raycast = () => {} })           // the ground rays walk the whole planet: never these
+  ;(parent || planetGroup).add(ring.group)
+  const r = { poi, ring, at, which, offer, parent, step, bpm, laid: -2 }
+  poiRings.push(r)
+  return r
+}
+/** One island's ground under a circle, as its dashes ask for it (GroundRing.conform). */
+function groundOn(islandName, g) {
+  const meshes = [...(islandMeshes[islandName] || []), ...(builtGround[islandName] || [])]
+  planetGroup.updateMatrixWorld(true)
+  _dotCore.setFromMatrixPosition(planetGroup.matrixWorld)
+  _dropRay.layers.enableAll()
+  return (x, z) => {
+    g.localToWorld(_dotW.set(x, 0, z))
+    _dotDir.copy(_dotW).sub(_dotCore).normalize()
+    _dropRay.set(_dotFrom.copy(_dotCore).addScaledVector(_dotDir, _dotCore.distanceTo(_dotW) + 6), _dotDir.negate())
+    const hit = _dropRay.intersectObjects(meshes, true)[0]
+    return hit ? g.worldToLocal(hit.point).y : null
+  }
+}
+function layRing(r, p) {
+  const g = r.ring.group
+  g.position.copy(p)
+  if (r.parent) {
+    g.quaternion.identity()
+    g.scale.setScalar(1 / (r.parent.getWorldScale(_dotW).x || 1))       // its size is in his paces, whatever she is scaled by
+  } else g.quaternion.setFromUnitVectors(WORLD_UP, _dotW.copy(p).normalize())
+  r.ring.conform(groundOn(r.poi.island, g), { step: r.step })
+}
+function tickRings(dt) {
+  for (const r of poiRings) {
+    const { poi, ring } = r
+    if (poi.island !== activeIslandName) { if (ring.group.visible) ring.update(dt, { show: false, reducedMotion }); continue }
+    const id = r.which ? r.which() : 0
+    const on = id >= 0 && (r.offer ? r.offer() : Number.isFinite(poi.dist))
+    if (on && id !== r.laid) {
+      // not laid yet, or laid at another one: once it is out of sight, put it here
+      if (ring.shown < 0.05) {
+        const p = r.at(id, _dotP)
+        if (p) { layRing(r, p); r.laid = id }
+      }
+      ring.update(dt, { show: false, reducedMotion })
+      continue
+    }
+    const lit = on && poi.near && activePoi === poi          // where two overlap, only the one F would use lights
+    ring.update(dt, { lit, near: lit, show: on, reducedMotion, bpm: r.bpm })
+  }
+}
+
 // ── The Pirate Ship: her cloth, her cannon, the dolphins alongside ──────────
 // The cannon stands on the main deck at her rail, muzzle out over the sea. F by it: the barrel swings
 // up, the fuse burns, and a shell goes up to burst over the water. Which show it is comes out of a
@@ -1437,13 +1508,14 @@ async function setupPirateShip(model) {
       _burstGlow = 1
     }
     try { await renderer.compileAsync(cannon.group, camSystem.camera, scene) } catch { /* it compiles when first seen */ }
-    addPoi({
+    const cannonPoi = addPoi({
       key: 'cannon', target: cannon.group, island: PIRATE_ISLAND, arrow: false,
       color: 0xF59E0B, iconKey: 'flame', title: 'The Cannon', sub: 'light the fuse', foundSub: 'once more',
       range: 1.9,
       measure: () => cannon.group.getWorldPosition(_jbPos).distanceTo(modelGroup.position),
       open: () => { cannon.fire() },
     })
+    ringFor(cannonPoi, { parent: pirateShip.rig, at: (i, out) => out.copy(cannon.group.position) })       // it rocks with her
   }
   dolphins.onSplash = (at, big) => {
     // heard only from near enough to see it
@@ -1626,8 +1698,10 @@ function tickBottle(dt) {
 
 // ── Lucky: Eric's dog, waiting on Arctic ─────────────────────────────────────
 // He sits in the snow, tail going. Walk up and he's on his feet; say hello (F
-// when you're next to him) and he comes with you. That's remembered in this
-// browser, so he's beside you from the start next time.
+// when you're next to him) and he comes with you, for a while: after LUCKY_STAYS
+// he runs home to his place, to be found again. (Kept for good, as it was at
+// first, he could only ever be found once on one computer.) A reload inside
+// that time has him beside you from the start.
 const ARCTIC_ISLAND = 'arctic_island'
 const LUCKY_KEY = 'ew-lucky-v1'
 let lucky = null, luckyPoi = null, luckySpots = [], luckySpot = 0
@@ -1635,9 +1709,16 @@ let luckyRing = null, _luckyRingSet = false, _luckyInRing = false   // his dotte
 const LUCKY_RING = 1.5 * SIZE
 // where he waits, from her, as the camera that talks to her sees it: sat at her side, between her and the snowman
 const WAIT_RIGHT = -0.83 * SIZE, WAIT_BACK = -0.13 * SIZE
-let luckyFriend = false
-try { luckyFriend = !!JSON.parse(localStorage.getItem(LUCKY_KEY) || '{}').friend } catch { /* no storage: he just waits again */ }
-const saveLucky = () => { try { localStorage.setItem(LUCKY_KEY, JSON.stringify({ friend: luckyFriend })) } catch { /* fine */ } }
+const LUCKY_STAYS = 10 * 60                   // seconds he keeps Eric company before he goes home
+let luckyFriend = false, _luckyUntil = 0, _luckyHome = -1      // _luckyHome: seconds into his run home (-1: not going)
+try {
+  const kept = JSON.parse(localStorage.getItem(LUCKY_KEY) || '{}')      // (an older visit's { friend: true } has no time: long ago)
+  _luckyUntil = kept.friend && kept.at ? kept.at + LUCKY_STAYS * 1000 : 0
+  luckyFriend = Date.now() < _luckyUntil
+} catch { /* no storage: he just waits again */ }
+const saveLucky = () => {
+  try { if (luckyFriend) localStorage.setItem(LUCKY_KEY, JSON.stringify({ friend: true, at: Date.now() })); else localStorage.removeItem(LUCKY_KEY) } catch { /* fine */ }
+}
 const _luckyV = new THREE.Vector3()
 
 /**
@@ -1870,15 +1951,13 @@ function placePhotoPost(hs) {
 
 function setupLucky() {
   const dog = new Lucky()
-  if (!luckyFriend) {
-    // he waits beside Hui Sin; failing that, on any open snow
-    const hs = huiSinSpot()
-    const beside = hs && surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(besideHuiSin(hs, WAIT_RIGHT, WAIT_BACK)))
-    luckySpots = beside ? [beside] : groundSpots(ARCTIC_ISLAND, 6)
-    if (!luckySpots.length) {
-      if (import.meta.env.DEV) console.warn('[world] no open snow found on Arctic: Lucky skipped')
-      return
-    }
+  // he waits beside Hui Sin; failing that, on any open snow. (Found even when he is with Eric already: it is where he goes home to.)
+  const hs = huiSinSpot()
+  const beside = hs && surfaceAt(ARCTIC_ISLAND, planetGroup.localToWorld(besideHuiSin(hs, WAIT_RIGHT, WAIT_BACK)))
+  luckySpots = beside ? [beside] : groundSpots(ARCTIC_ISLAND, 6)
+  if (!luckySpots.length && !luckyFriend) {
+    if (import.meta.env.DEV) console.warn('[world] no open snow found on Arctic: Lucky skipped')
+    return
   }
   lucky = dog
   lucky.onPaws = luckyPaws
@@ -1890,18 +1969,18 @@ function setupLucky() {
   })
   lightWithIsland(snowball.mesh, ARCTIC_ISLAND)
   if (luckyFriend) { lucky.setFriend(); scene.add(lucky.group) }
-  else {
-    planetGroup.add(lucky.group)
-    placeLucky(0)
-    // his circle: step in and he barks, F takes him with you
+  else { planetGroup.add(lucky.group); placeLucky(0) }
+  if (luckySpots.length) {
+    // his circle: step in and he barks, F takes him with you (out of sight, and asking nothing, while he is with Eric)
     luckyRing = new GroundRing(LUCKY_RING)
-    luckyRing.group.position.copy(lucky.group.position)
-    luckyRing.group.quaternion.copy(lucky.group.quaternion)
+    luckyRing.group.position.copy(luckySpots[0].position)
+    luckyRing.group.quaternion.setFromUnitVectors(WORLD_UP, luckySpots[0].normal)
+    luckyRing.group.visible = !luckyFriend
     planetGroup.add(luckyRing.group)
     luckyPoi = addPoi({
       key:      'lucky',
-      target:   lucky.group,
-      island:   ARCTIC_ISLAND,
+      target:   luckyRing.group,
+      island:   luckyFriend ? '__nowhere__' : ARCTIC_ISLAND,
       color:    0xE0A565,
       iconKey:  'paw',
       title:    'Lucky',
@@ -1944,6 +2023,7 @@ function helloLucky() {
 
 function befriendLucky() {
   luckyFriend = true
+  _luckyUntil = Date.now() + LUCKY_STAYS * 1000
   unlightFromIsland(lucky.group)       // he is Eric's now, not Arctic's
   saveLucky()
   // out of the planet, into the scene, without moving: he trots over to Eric's side from where he was
@@ -2005,7 +2085,64 @@ function luckyWatchHim() {
   lucky.watch(true)
 }
 
+/*
+ * Home time. He barks, turns for his place on Arctic and runs for it. If it is close he runs all the way and sits
+ * down in his circle; if not (another island, the far side of this one) he is lost to sight a few strides off,
+ * and is sat waiting there the next time Eric comes by. Only while Eric is on his feet with nothing open.
+ */
+const LUCKY_RUNS = 3.6 * SIZE
+function luckyHomeTime() {
+  return _luckyHome < 0 && Date.now() > _luckyUntil && luckySpots.length > 0 && !!lucky?.ready && lucky.group.visible
+    && isGrounded && !isTeleporting && !presentationMode && !_luckyWatching && !_fetch && _fetchIn < 0 && !lucky.patting && !isInputLocked()
+}
+function tickLuckyHome(dt) {
+  if (_luckyHome === 0) {
+    sfx.bark()
+    showDiscoverToast(`<span class="dt-row">${svgIcon('paw', 16)}<span><strong>Lucky has gone home.</strong> Find him on Arctic Island.</span></span>`, 4600)
+  }
+  _luckyHome += dt
+  const at = lucky.group.position, home = planetGroup.localToWorld(_luckyV.copy(luckySpots[0].position))
+  const left = home.distanceTo(at)
+  let dx = home.x - at.x, dz = home.z - at.z
+  const flat = Math.hypot(dx, dz)
+  if (flat < 0.2) { dx = -Math.sin(modelGroup.rotation.y); dz = -Math.cos(modelGroup.rotation.y) } else { dx /= flat; dz /= flat }
+  // a beat to turn and bark, then off
+  const run = _luckyHome > 0.4 && !reducedMotion
+  let d = Math.atan2(dx, dz) - lucky.group.rotation.y
+  d = Math.atan2(Math.sin(d), Math.cos(d))
+  lucky.group.rotation.y += d * (1 - Math.exp(-dt * 12))
+  if (run) { const go = Math.min(LUCKY_RUNS * dt, flat); at.x += dx * go; at.z += dz * go }
+  const g = luckyGround(at.x, at.z)
+  if (g.y != null && Math.abs(g.y - (_luckyY ?? g.y)) < 1.5) _luckyY = _luckyY == null ? g.y : _luckyY + (g.y - _luckyY) * (1 - Math.exp(-dt * 14))
+  if (_luckyY != null) at.y = _luckyY
+  const near = left < 4                                   // near enough to run the whole way in sight
+  const fade = near ? 1 : 1 - THREE.MathUtils.clamp((_luckyHome - 1) / 0.9, 0, 1)
+  lucky.setFade(charFade * fade)
+  lucky.group.visible = modelGroup.visible && charFade * fade > 0.02
+  lucky.update(dt, { moving: run, fast: true, calm: reducedMotion })
+  if (left < 0.35 || fade <= 0 || reducedMotion || _luckyHome > 3.2) luckyIsHome()
+}
+function luckyIsHome() {
+  _luckyHome = -1
+  luckyFriend = false
+  saveLucky()
+  const spot = luckySpots[0]
+  planetGroup.attach(lucky.group)
+  lucky.group.position.copy(spot.position)
+  lucky.group.quaternion.setFromUnitVectors(WORLD_UP, spot.normal)
+  lucky.group.scale.setScalar(SIZE)
+  ;(luckyRing?.group.parent || planetGroup).attach(lucky.group)        // with the rest of the world, as he was before he was found
+  lucky.group.traverse(o => { o.raycast = () => {} })
+  luckySpot = 0
+  lucky.setWaiting(); lucky.setFade(1); lucky.group.visible = true
+  lightWithIsland(lucky.group, ARCTIC_ISLAND)
+  if (luckyPoi) luckyPoi.island = ARCTIC_ISLAND
+  _luckyPlaced = false; _luckyY = null; _luckyWasWarping = false
+}
+
 function tickLuckyFriend(dt, moving) {
+  if (luckyHomeTime()) _luckyHome = 0
+  if (_luckyHome >= 0) { tickLuckyHome(dt); return }
   const me = modelGroup.position
   // About is over once he's back on the ground: it looks ahead again and bounces
   if (_luckyWatching && !presentationMode && !presentationTurning && isGrounded && !aboutOverlay.isOpen()) {
@@ -2187,13 +2324,14 @@ function setupWaypost() {
   const here = ISLANDS[MEADOW_ISLAND]
   waypost = new Waypost(at, ways, { title: here.section, line: 'you are here', colour: here.color }, at.clone().add(new THREE.Vector3(-1.2, 0, 5)))
   planetGroup.add(waypost.group)
-  addPoi({
+  const wayPoi = addPoi({
     key: 'waypost', target: waypost.frame, island: MEADOW_ISLAND, arrow: false,
     color: 0xE8C27A, iconKey: 'compass', title: 'The Signpost', sub: 'open the map', foundSub: 'open the map',
     range: 1.35,
     measure: () => waypost.frame.getWorldPosition(_jbPos).distanceTo(modelGroup.position),
     open: () => { if (!mapOverlay.isOpen()) mapOverlay.toggle() },
   })
+  ringFor(wayPoi, { at: (i, out) => planetGroup.worldToLocal(waypost.frame.getWorldPosition(out)) })
 }
 footing.block(() => waypost?.frame, { r: 0.2 })
 
@@ -2272,13 +2410,14 @@ function setupTelescope() {
     _scEye.copy(end(x => x < lo + 0.05)); _scLens.copy(end(x => x > hi - 0.05))
     _scTube = hi - lo > 0.5 && hi - lo < 3
   } catch (err) { console.warn('[meadow] the telescope has no tube to look down:', err) }
-  addPoi({
+  const scopePoi = addPoi({
     key: 'scope', target: _scopeRoot, island: MEADOW_ISLAND, arrow: false,
     color: 0xB9C8FF, iconKey: 'telescope', title: 'The Telescope', sub: 'look at the sky', foundSub: 'look again',
     range: 1.7,
     measure: () => planetGroup.localToWorld(_jbPos.copy(_scAt)).distanceTo(modelGroup.position),
     open: openStarGuide,
   })
+  ringFor(scopePoi, { at: (i, out) => out.copy(_scAt) })
 }
 function setupMeadowLife(model) {
   const ground = []
@@ -2411,6 +2550,11 @@ const MOUNTAIN_ISLAND = 'mountain_island'
 const PEAK_AT = [1.3, 0.9]                      // the top of the mountain, where the pole stands
 const TRAIL_FROM = [-7.5, 0.3]                  // the shore that faces Arctic, the way he walks in
 const SUMMIT_KEY = 'ew-summit'
+// Nothing he does to the world is kept for good (Eric, 25 Dec 2026: with the flag kept up for ever he could never
+// raise it twice on one laptop). The flag flies this long and is then brought down, here and on the next visit.
+const FLAG_FLIES = 3 * 60                     // seconds
+const POLE_RING = 1.2                         // its circle: the summit's flat top is smaller than the reach of F
+let _flagUntil = 0, _lowers = 0
 let cairns = null, summit = null, cairnPoi = null, peak = null
 let _cairnWas = -1, _hauls = 0, _summitShotT = -1
 const _mtHim = new THREE.Vector3(), _mtFlag = new THREE.Vector3()
@@ -2446,32 +2590,40 @@ function setupMountainTrail() {
       measure: () => (cairns.near < 0 ? Infinity : cairns.at[cairns.near].distanceTo(_mtHim)),
       open: () => { if (cairns.near >= 0) { openProjectsAt(cairns.projects[cairns.near]); openIslandPanel() } },
     })
+    // one circle for all thirteen: it is at whichever cairn he is coming up to
+    ringFor(cairnPoi, { which: () => cairns.best ?? -1, offer: () => cairns.dist < RING_SEEN_FROM, at: (i, out) => out.copy(cairns.at[i]) })
   }
   const last = shape.trail[shape.trail.length - 1]
   const top = groundAt(MOUNTAIN_ISLAND, ...PEAK_AT), from = groundAt(MOUNTAIN_ISLAND, last.u, last.v)
   if (top) {
     let was = false
-    try { was = localStorage.getItem(SUMMIT_KEY) === '1' } catch { /* private mode: it is raised again each visit */ }
+    try {
+      const at = Number(localStorage.getItem(SUMMIT_KEY))               // when it went up (an older visit's plain "1": long ago)
+      _flagUntil = at > 1 ? at + FLAG_FLIES * 1000 : 0
+      was = Date.now() < _flagUntil
+    } catch { /* private mode: it is raised again each visit */ }
     summit = new Summit(top, from || top.clone().add(new THREE.Vector3(1, 0, 0)), was)
     planetGroup.add(summit.group)
     lightWithIsland(summit.group, MOUNTAIN_ISLAND)
     footing.block(() => summit.frame, { r: 0.34 })
     // the flag goes up when he hauls it (F), not when he walks up; once it flies there is nothing left to ask
-    addPoi({
+    const polePoi = addPoi({
       key: 'flagpole', target: summit.frame, island: MOUNTAIN_ISLAND, arrow: false,
       color: 0xFFB59C, iconKey: 'flag', title: 'The Flagpole', sub: 'raise the flag', foundSub: 'raise the flag',
       range: 1.7,
       measure: () => (summit.raised ? Infinity : summit.foot.distanceTo(_mtHim)),
       open: raiseFlag,
     })
+    ringFor(polePoi, { radius: POLE_RING, at: (i, out) => out.copy(summit.foot) })
   }
 }
 function raiseFlag() {
   if (!summit || summit.raised) return
   summit.raise(reducedMotion)
-  try { localStorage.setItem(SUMMIT_KEY, '1') } catch { /* it flies for this visit all the same */ }
+  _flagUntil = Date.now() + FLAG_FLIES * 1000
+  try { localStorage.setItem(SUMMIT_KEY, String(Date.now())) } catch { /* it flies for this visit all the same */ }
   _hauls = 0
-  if (reducedMotion) { sfx.fanfare(); sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up, and it stays up.', '#FFB59C') }
+  if (reducedMotion) { sfx.fanfare(); sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up.', '#FFB59C') }
   else if (_cnShotT < 0) {
     summit.frame.updateMatrix(); summit.flagAt(_mtFlag)
     _cnSide.subVectors(camSystem.camera.position, modelGroup.position); _cnSide.y *= 0.25
@@ -2522,9 +2674,16 @@ function tickMountain(dt) {
   if (summit) {
     const free = here && !ui.isPanelOpen() && !isAnyOverlayOpen() && !presentationMode
     if (summit.state === 'rising' && free) { const n = Math.floor(summit.t / (3.4 / 7)); if (n >= _hauls) { _hauls = n + 1; sfx.haul(n) } }
+    // its time is up: it comes down the pole (seen and heard only if he is up there), and F raises it again
+    if (summit.state === 'up' && Date.now() > _flagUntil && _summitShotT < 0) {
+      const seen = free && summit.foot.distanceTo(_mtHim) < 9
+      summit.lower(reducedMotion || !seen); _lowers = 0
+      try { localStorage.removeItem(SUMMIT_KEY) } catch { /* fine */ }
+    }
+    if (summit.state === 'lowering' && free) { const n = Math.floor(summit.t / (3 / 6)); if (n >= _lowers) { _lowers = n + 1; sfx.haul(2 - n % 3) } }
     if (summit.update(dt, reducedMotion) === 'top' && free) {      // warped away or dived in mid-haul: it is simply up when he is back
       sfx.fanfare(); sfx.confetti(); summit.pop()
-      sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up, and it stays up.', '#FFB59C')
+      sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up.', '#FFB59C')
     }
     if (_summitShotT >= 0) {
       _summitShotT -= dt
@@ -2624,6 +2783,8 @@ function setupLava(model) {
       measure: () => (lavaWorks.near < 0 ? Infinity : 0),
       open: () => { if (lavaWorks.near >= 0) { openStrataAt(lavaWorks.roles[lavaWorks.near]); openIslandPanel() } },
     })
+    // one circle for all nine: it is at whichever column he is coming up to
+    ringFor(basaltPoi, { which: () => lavaWorks.best ?? -1, offer: () => lavaWorks.dist < RING_SEEN_FROM, at: (i, out) => out.copy(lavaWorks.at[i]) })
   }
   _eruptIn = ERUPTS_EVERY[0] + Math.random() * (ERUPTS_EVERY[1] - ERUPTS_EVERY[0])
 }
@@ -2724,13 +2885,15 @@ function setupFishing(model) {
       return Math.abs(off)
     },
   })
-  addPoi({
+  const chairPoi = addPoi({
     key: 'fishing', target: fishingSpot.frame, island: ARCTIC_ISLAND, arrow: false,
     color: 0x7CC4F0, iconKey: 'compass', title: 'The Fishing Chair', sub: 'sit down', foundSub: 'sit down',
     range: 1.25,
     measure: () => animCtrl.canSit && isGrounded ? fishingSpot.frame.getWorldPosition(_jbPos).distanceTo(modelGroup.position) : Infinity,
     open: () => fishing.sit(),
   })
+  // (shown while he is in the air too: a jump should not blink it, only sitting down takes it away)
+  ringFor(chairPoi, { offer: () => !fishing?.on, at: (i, out) => planetGroup.worldToLocal(fishingSpot.frame.getWorldPosition(out)) })
 }
 footing.block(() => fishingSpot?.frame, { r: 0.3, x: -0.62, z: 0.95 })               // the hole in the ice
 
@@ -2829,6 +2992,7 @@ function setupPhoneBox(model) {
     measure: () => phoneBox.ready && !phoneCalls.isOpen && !messageLeaves.isOpen() ? phoneBox.group.localToWorld(phoneBox.doorway(_jbPos)).distanceTo(modelGroup.position) : Infinity,
     open: () => phoneCalls.answer(),
   })
+  ringFor(phonePoi, { at: (i, out) => planetGroup.worldToLocal(phoneBox.group.localToWorld(phoneBox.doorway(out))) })
   const compile = async (o) => { await renderer.compileAsync(o, camSystem.camera, scene); matchPropsToIslands() }
   phoneBox.load(gltfLoader, ASSET_BASE + 'desert/phonebox.glb', compile).then(() => whenQuiet(async () => {
     // the pigeon and the dust are drawn once ahead, so that the first message costs nothing extra
@@ -2851,13 +3015,14 @@ function setupDesertLife(model, ground) {
   const { camp } = desertLife
   for (const g of desertLife.groups) if (!g.parent) planetGroup.add(g)
   let chord = Math.floor(Math.random() * 4)
-  addPoi({
+  const guitarPoi = addPoi({
     key: 'guitar', target: camp.guitar, island: DESERT_ISLAND, arrow: false,
     color: 0xDDA862, iconKey: 'music', title: 'The Guitar', sub: 'play a chord', foundSub: 'and another',
     range: 1.15,
     measure: () => camp.group.localToWorld(_jbPos.copy(camp.guitarAt)).distanceTo(modelGroup.position),
     open: () => { camp.strum(); sfx.strum(chord++) },
   })
+  ringFor(guitarPoi, { at: (i, out) => planetGroup.worldToLocal(camp.group.localToWorld(out.copy(camp.guitarAt))) })
 }
 footing.block(() => desertLife?.camp.group, { r: 0.5 })                              // the ring of stones
 footing.block(() => desertLife?.camp.group, { r: 0.3, x: -0.98, z: 0.12 })           // the stump
@@ -4156,7 +4321,14 @@ if (import.meta.env.DEV) {
       },
       hello: () => helloLucky(),
       forget() { try { localStorage.removeItem(LUCKY_KEY) } catch { /* fine */ } },
+      home() { _luckyUntil = 0 },                    // his time is up: he goes home as soon as Eric is free
     },
+    // the things that undo themselves, for testing: __ew.kept.flagDown() ends the flag's time
+    kept: {
+      get state() { return { flag: summit?.state, flagLeft: Math.round((_flagUntil - Date.now()) / 1000), lucky: luckyFriend, luckyLeft: Math.round((_luckyUntil - Date.now()) / 1000), home: _luckyHome } },
+      flagDown() { _flagUntil = 0 },
+    },
+    get rings() { return poiRings.map(r => ({ key: r.poi.key, laid: r.laid, shown: +r.ring.shown.toFixed(2), dashes: r.ring._dashes.filter(e => !e.off).length, of: r.ring._dashes.length, at: (() => { const p = r.at(Math.max(0, r.which ? r.which() : 0), new THREE.Vector3()); if (!p) return null; if (r.parent) planetGroup.worldToLocal(r.parent.localToWorld(p)); return p.toArray() })() })) },
   }
 }
 // ✕ / backdrop click inside the world panel → run the canonical close so
@@ -5010,11 +5182,13 @@ function animate() {
       const dist = (poi.anywhere || poi.island === activeIslandName)
         ? (poi.measure ? poi.measure() : poi.marker.distanceTo(modelGroup.position))
         : Infinity
+      poi.dist = dist
       poi.near = dist < poi.range
       poi.marker.update(dt, poi.near, reducedMotion)
       if (poi.near && dist < nearestDist) { nearest = poi; nearestDist = dist }
     }
     activePoi = fishing?.on ? null : nearest
+    tickRings(dt)
     // The gramophone's circle: step in and it plays a random loop from the
     // shelf, fading as you walk out. F opens the shelf (and stops it).
     if (jukeboxProp) {
