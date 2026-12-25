@@ -107,6 +107,17 @@ All of this is done by the game to what is in the file; nothing new is in the wo
 - **Lucky's tricks** (`src/scene/LuckyTricks.js`, and the poses in `Lucky.js`): once he follows and sits, F pats him anywhere. On snow he sometimes digs up a snowball and brings it back.
 - **The sky thinks with her** (`skyThinks` in `src/islands/arcticStage.js`): the aurora swells while Hui Sin is working on an answer.
 
+## Meadow, Lava and Mountain, alive (25 Dec 2026)
+
+Built by the game on top of the world file, like Arctic's. Nothing new is in the world file, but each of these stands at a spot written in `src/main.js`, so after reshaping one of these islands in Blender, walk it once.
+
+- **Meadow's grass, flowers, butterflies and fireflies** (`src/scene/MeadowLife.js`) grow on every upward face of `meadow:island`, short inside the Jukebox's and the Doodle Wall's circles and not at all under the telescope's legs. They follow the ground wherever it is.
+- **The signpost on Meadow** (`src/scene/Waypost.js`) stands at `WAYPOST_AT`, a few steps from where he lands. Its arms point along the real way to walk to each island, worked out from where the islands are, so moving an island moves its arm.
+- **The telescope** is still `meadow:telescope`. F there opens the sky (`src/scene/StarGuide.js`), which is a scene of its own: nothing in the world file is in it.
+- **Mountain's cairns and summit pole** (`src/scene/MountainTrail.js`): the trail is `TRAIL` and the pole is at `SUMMIT_AT`, both in paces east and north of the island's middle. Each cairn drops onto whatever ground is under it. If the terraces change, check that the trail still runs where he can walk.
+- **Lava's crater, river and columns** (`src/scene/LavaWorks.js`): `CRATER_AT`, `LAVA_RIVER`, `LAVA_MOUTH` and `BASALT_PATH`, in the same paces. The river is laid on the ground and runs off the island's south edge into the sea; he crosses it at the two slabs (`LAVA_BRIDGE`) and nowhere else. If the island's plate changes, check the river still reaches the sea and the slabs still lie flat.
+- **Desert's sand keeps prints** the way Arctic's snow does (`src/scene/Snowprints.js`, a second one in sand colour).
+
 ## Island ground
 
 Each island is its flat plates plus banks: every open edge of a plate eases down to the plate below it, or into the sea, in the island's own material. There are no walls. If you reshape an island's plates and want the banks made again, the code that makes them is `scripts/world/islands.py`, run by `scripts/world/build.py`.

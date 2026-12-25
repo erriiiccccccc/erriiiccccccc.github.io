@@ -6,7 +6,9 @@
  *
  * It starts its own dev server (the dev build exposes window.__ew, which lets the script warp instead
  * of walking), then at each screen size: closes the intro, dives into all six islands, plays every
- * project on Mountain, opens each Meadow close-up (Jukebox, Doodle Wall, Lucky) and the Island Map.
+ * project on Mountain, opens each Meadow close-up (Jukebox, Doodle Wall, Lucky) and the Island Map,
+ * sits him down to fish, looks through the telescope, and opens a project from its cairn and a role
+ * from its basalt column.
  *
  * A run fails on: a page error, a console error, a request that failed or came back 4xx/5xx, a step
  * that threw, a project whose clip did not play, or text inside a panel that is cut off or off screen.
@@ -33,7 +35,7 @@ if (!SIZES.length) { console.error('No such size. Known: ' + ALL_SIZES.map(s => 
 // Runs in the page: text inside any open panel that is cut off, or off screen with no way to scroll to it.
 const AUDIT = () => {
   const vw = innerWidth, vh = innerHeight, bad = []
-  const roots = [...document.querySelectorAll('#world-panel, #about-overlay, .cu, [id^="cu-"], #map-overlay')].filter(r => r.offsetParent !== null || getComputedStyle(r).position === 'fixed')
+  const roots = [...document.querySelectorAll('#world-panel, #about-overlay, .cu, [id^="cu-"], #map-overlay, #stargaze.is-open')].filter(r => r.offsetParent !== null || getComputedStyle(r).position === 'fixed')
   const scrolls = (e) => {
     for (let p = e.parentElement; p; p = p.parentElement) {
       const c = getComputedStyle(p)
@@ -156,7 +158,7 @@ try {
       await closePanel()
     }
 
-    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => k !== 'fishing'))
+    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'cairn', 'basalt'].includes(k)))
     await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
     for (const key of pois) {
       await step(`10-closeup-${key}`, async () => { await p.evaluate(k => window.__ew.openPoi(k), key); await p.waitForTimeout(4500) })
@@ -171,6 +173,39 @@ try {
       if (!['cast', 'wait', 'bite'].includes(state)) throw new Error('he is not fishing: ' + state)
     })
     await p.keyboard.press('Escape'); await p.waitForTimeout(1200)
+    // the telescope: the sky opens on The Leaf, which names itself, and Escape steps back
+    await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
+    await step('12-telescope', async () => {
+      await p.evaluate(() => { localStorage.removeItem('ew-stars'); window.__ew.openPoi('scope') })
+      await p.waitForFunction(() => window.__ew.stars?.state === 'on', null, { timeout: 15000 })
+      await p.waitForFunction(() => window.__ew.stars.found.has('leaf') && document.querySelector('.sg-card.is-up b')?.textContent === 'The Leaf', null, { timeout: 15000 })
+      await p.evaluate(() => window.__ew.stars.look(40, 53)); await p.waitForTimeout(2600)      // an island's: the Warp button is on the card
+      if (await p.evaluate(() => document.querySelector('.sg-warp').hidden)) throw new Error('no Warp on an island constellation')
+    })
+    await p.keyboard.press('Escape'); await p.waitForTimeout(1800)
+    if (await p.evaluate(() => window.__ew.stars.isOpen())) { problems++; console.log(`FAIL [${tag}] the telescope's sky did not close`) }
+    // a cairn opens the Game Hub at its own project, and a basalt column opens Strata at its own layer
+    const standBy = (at) => p.evaluate(([x, y, z]) => {
+      const T = window.__ew.THREE, a = new T.Vector3(x, y, z), side = new T.Vector3().crossVectors(a, new T.Vector3(0.3, 1, 0.2)).normalize()
+      window.__ew.put(a.addScaledVector(side, 0.8).toArray())
+    }, at)
+    await step('13-cairn', async () => {
+      await standBy(await p.evaluate(() => window.__ew.cairns.posts[4].position.toArray()))
+      await p.waitForFunction(() => window.__ew.cairns.near >= 0 && window.__ew.near === 'cairn', null, { timeout: 15000 })
+      const want = await p.evaluate(() => document.querySelector('#sub-popup .tc-word, #sub-popup .tc-ti')?.textContent.trim())
+      await p.evaluate(() => window.__ew.openPoi('cairn'))
+      await p.waitForSelector('#world-panel.is-open', { timeout: 15000 }); await p.waitForTimeout(2500)
+      const got = await p.evaluate(() => document.querySelector('.gh-title')?.textContent.trim() || '')
+      if (!want || got !== want) throw new Error(`the cairn said "${want}" and the Game Hub opened on "${got}"`)
+    })
+    await closePanel()
+    await step('14-basalt', async () => {
+      await p.evaluate(() => { const l = window.__ew.lava, a = l.at[5], f = l.faces[5].clone().sub(a).normalize(); window.__ew.put(a.clone().addScaledVector(f, 0.95).toArray()) })
+      await p.waitForFunction(() => window.__ew.lava.near === 5 && window.__ew.near === 'basalt', null, { timeout: 15000 })
+      await p.evaluate(() => window.__ew.openPoi('basalt'))
+      await p.waitForSelector('#world-panel.is-open', { timeout: 15000 }); await p.waitForTimeout(2500)
+    })
+    await closePanel()
     if (!phone) {
       await step('20-map', async () => { await p.keyboard.press('m'); await p.waitForTimeout(1800) })
       await p.keyboard.press('Escape')

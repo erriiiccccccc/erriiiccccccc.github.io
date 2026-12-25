@@ -494,9 +494,13 @@ export class StarGuide {
   _names(fwd, best) {
     const w = window.innerWidth, h = window.innerHeight
     this.frames.forEach((f, k) => {
-      const el = this.$.names[k], seen = this.found.has(CONSTELLATIONS[k].key) && fwd.dot(f.label) > 0.25 && k !== best
+      const el = this.$.names[k]
+      let seen = this.found.has(CONSTELLATIONS[k].key) && fwd.dot(f.label) > 0.25 && k !== best
       if (seen) {
         _p.copy(f.label).multiplyScalar(R).project(this.camera)
+        seen = Math.abs(_p.x) < 0.94 && Math.abs(_p.y) < 0.96           // a name is shown whole or not at all
+      }
+      if (seen) {
         el.style.transform = `translate(${((_p.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((0.5 - _p.y * 0.5) * h).toFixed(1)}px) translate(-50%, 0)`
       }
       if (el._seen !== seen) { el._seen = seen; el.classList.toggle('is-up', seen) }
