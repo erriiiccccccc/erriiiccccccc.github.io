@@ -320,6 +320,14 @@ export class StarGuide {
       if (this.state !== 'on') return
       const k = e.key.toLowerCase(), down = e.type === 'keydown'
       if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].includes(k)) { down ? this._keys.add(k) : this._keys.delete(k); if (down) this._moved(); e.preventDefault(); return }
+      if (k === 'tab') {                                              // Tab stays on the sky's own buttons: the HUD behind it is only hidden, not gone
+        if (!down) return
+        const stops = [this.$.x, this.$.warp, this.$.motion].filter(b => !b.hidden && (b !== this.$.warp || this.$.card.classList.contains('is-up')))
+        const i = stops.indexOf(document.activeElement), n = stops.length
+        e.preventDefault(); e.stopPropagation()
+        stops[i < 0 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? n - 1 : 1)) % n].focus({ preventScroll: true })
+        return
+      }
       if (!down || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       if (k === 'f' && this._t > 0.35) { e.preventDefault(); e.stopPropagation(); this.close() }
       else if (k === 'e') { e.preventDefault(); e.stopPropagation(); this._warpNow() }
