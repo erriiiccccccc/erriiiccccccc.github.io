@@ -290,8 +290,8 @@ class Sfx {
   /** One pull on the halyard: the block squeaks and the cloth snaps. */
   haul(n = 0) {
     if (!this._ok()) return
-    this.tone(1250 + (n % 3) * 90, { type: 'triangle', a: 0.01, d: 0.07, gain: 0.012, to: 1500, verb: 0.2 })
-    this.noise({ at: 0.05, d: 0.09, gain: 0.03, type: 'bandpass', f: 900, q: 0.8, verb: 0.2 })
+    this.tone(1250 + (n % 3) * 90, { type: 'triangle', a: 0.01, d: 0.07, gain: 0.03, to: 1500, verb: 0.2 })
+    this.noise({ at: 0.05, d: 0.09, gain: 0.07, type: 'bandpass', f: 900, q: 0.8, verb: 0.2 })
   }
 
   /** Confetti: two soft pops, then paper in the air. */
