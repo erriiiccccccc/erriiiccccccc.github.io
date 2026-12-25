@@ -2756,7 +2756,7 @@ body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing, .moment-up) :is(#contro
 /* ── Records: no box, readable anywhere ─────────────────── */
 .cu-col { position: absolute; right: 5%; top: 50%; transform: translateY(-50%); width: min(40%, 440px); display: grid; gap: 12px; }
 .cu-col::before { content: ""; position: absolute; inset: -18% -16%; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(8, 6, 20, .74) 0%, rgba(8, 6, 20, .52) 45%, rgba(8, 6, 20, .2) 68%, rgba(8, 6, 20, 0) 84%); }
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(8, 6, 20, .74) 0%, rgba(8, 6, 20, .58) 48%, rgba(8, 6, 20, .38) 70%, rgba(8, 6, 20, 0) 94%); }   /* holds out to the heading: the sun is sometimes right behind it */
 .cu-recs { display: grid; gap: 6px; align-content: start; max-height: min(46vh, 360px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 8px 16px 2px; margin-right: -8px;
   -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
   scrollbar-width: thin; scrollbar-color: rgba(216, 166, 74, .5) transparent; scrollbar-gutter: stable; }

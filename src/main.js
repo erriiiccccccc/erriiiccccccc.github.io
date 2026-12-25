@@ -2908,16 +2908,50 @@ function updateScopeFade(dt) {
   _scopeRoot.visible = scopeFade > 0.02
 }
 // The signpost stands behind the Jukebox's list of records: it steps out of that picture the same way.
-let wayFade = 1, wayFadeTo = 1, _wayMats = null
+// So does the Doodle Wall, on screens where it would stand under that list (a tablet, a small laptop): white
+// lettering over a white board cannot be read.
+class PropFade {
+  constructor(root) { this.root = root; this.v = 1; this.mats = null }
+  update(dt, to) {
+    const root = this.root()
+    if (!root || this.v === to) return
+    if (!this.mats) {                                    // as each was made: some are see-through already
+      this.mats = new Map()
+      root.traverse(o => { for (const m of [].concat(o.material || [])) this.mats.set(m, { see: m.transparent, opacity: m.opacity, writes: m.depthWrite }) })
+    }
+    this.v += (to - this.v) * Math.min(1, dt * 7)
+    if (Math.abs(this.v - to) < 0.01) this.v = to
+    for (const [m, was] of this.mats) { m.transparent = was.see || this.v < 1; m.opacity = was.opacity * this.v; m.depthWrite = was.writes && this.v > 0.6 }
+    root.visible = this.v > 0.02
+  }
+}
+const wayFader = new PropFade(() => waypost?.group), boardFader = new PropFade(() => doodleBoard?.group)
+let wayFadeTo = 1, boardFadeTo = 1
 function updateWayFade(dt) {
-  // ...and out from behind his legs on the About Me screen
-  const to = presentationMode || aboutOverlay.isOpen() ? 0 : wayFadeTo
-  if (wayFade === to || !waypost) return
-  if (!_wayMats) { _wayMats = new Set(); waypost.group.traverse(o => { for (const m of [].concat(o.material || [])) _wayMats.add(m) }) }
-  wayFade += (to - wayFade) * Math.min(1, dt * 7)
-  if (Math.abs(wayFade - to) < 0.01) wayFade = to
-  for (const m of _wayMats) { m.transparent = wayFade < 1; m.opacity = wayFade; m.depthWrite = wayFade > 0.6 }
-  waypost.group.visible = wayFade > 0.02
+  // ...and the signpost steps out from behind his legs on the About Me screen
+  wayFader.update(dt, presentationMode || aboutOverlay.isOpen() ? 0 : wayFadeTo)
+  boardFader.update(dt, boardFadeTo)
+}
+// Would any of the Doodle Wall stand under the Jukebox's list, in the picture that close-up is about to take?
+let _cuCam = null
+const _cuBox = new THREE.Box3(), _cuV = new THREE.Vector3()
+function boardUnderList() {
+  if (!doodleBoard) return false
+  const f = closeUp.frameFor('jukebox')
+  if (f.below) return false                              // a phone: the list runs along the bottom, the board is above it
+  const shot = closeUpShot('jukebox'), cam = (_cuCam ??= new THREE.PerspectiveCamera())
+  cam.fov = shot.fov; cam.aspect = camSystem.camera.aspect; cam.near = 0.05; cam.far = 200
+  cam.position.copy(shot.pos); cam.up.copy(shot.up || camSystem.camera.up); cam.lookAt(shot.look)
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld()
+  _cuBox.setFromObject(doodleBoard.group)
+  let lo = Infinity, hi = -Infinity
+  for (let i = 0; i < 8; i++) {
+    _cuV.set(i & 1 ? _cuBox.max.x : _cuBox.min.x, i & 2 ? _cuBox.max.y : _cuBox.min.y, i & 4 ? _cuBox.max.z : _cuBox.min.z).project(cam)
+    if (_cuV.z > 1) continue                             // behind the camera
+    lo = Math.min(lo, _cuV.x * 0.5 + 0.5); hi = Math.max(hi, _cuV.x * 0.5 + 0.5)
+  }
+  if (hi < 0 || lo > 1) return false                     // not in the picture at all
+  return hi > f.cx + f.w / 2 + 0.01 || lo < f.cx - f.w / 2 - 0.01
 }
 
 function updateCharFade(dt) {
@@ -2938,7 +2972,7 @@ function openCloseUp(which) {
   camSystem.setShot(() => closeUpShot(closeUpWhich), quick ? 0.01 : 0.9)
   charFadeTo = 0
   scopeFadeTo = 0                           // the telescope stands in both pictures: behind the board, and under the Jukebox's volume
-  if (which === 'jukebox') wayFadeTo = 0
+  if (which === 'jukebox') { wayFadeTo = 0; if (boardUnderList()) boardFadeTo = 0 }
   setTimeout(() => { if (closeUpActive && closeUpWhich === which) closeUp.open(which) }, quick ? 0 : 560)
 }
 
@@ -2949,6 +2983,7 @@ function exitCloseUp() {
   charFadeTo = 1
   scopeFadeTo = 1
   wayFadeTo = 1
+  boardFadeTo = 1
   setTimeout(() => {
     closeUpActive = false
     closeUpWhich = null
