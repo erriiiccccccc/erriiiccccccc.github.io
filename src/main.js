@@ -64,6 +64,7 @@ import { MeadowLife } from './scene/MeadowLife.js'
 import { GardenPath } from './scene/GardenPath.js'
 import { Waypost } from './scene/Waypost.js'
 import { Cairns, Summit } from './scene/MountainTrail.js'
+import { buildTerrain, mountainShape, volcanoShape } from './scene/Terrain.js'
 import { PROJECTS } from './islands/projectsData.js'
 import { openProjectsAt } from './islands/projects.js'
 import { LavaWorks } from './scene/LavaWorks.js'
@@ -1097,6 +1098,7 @@ perfMark('world_download_start')
       if (fishingSpot) { lightWithIsland(fishingSpot.group, ARCTIC_ISLAND); adopt(fishingSpot.group) }
       // (these light themselves with their island where they are built. Anything left loose in planetGroup is drawn
       //  over the loading screen's picture of the planet, which already shows it: `npm run test:handover` catches that)
+      for (const list of Object.values(builtGround)) for (const g of list) model.attach(g)     // (ground: rays must still find it)
       if (gardenPath) adopt(gardenPath.group)
       if (cairns) adopt(cairns.group)
       if (summit) adopt(summit.group)
@@ -2335,25 +2337,63 @@ function groundDir(name, u, v) {
 }
 const _isRef = new THREE.Vector3(), _isE = new THREE.Vector3(), _isN = new THREE.Vector3(), _isT = new THREE.Vector3()
 
+/**
+ * Tall ground raised on an island in code (scene/Terrain.js): Mountain's peak, Lava's volcano. From then on it is
+ * that island's ground: he walks on it (its steep faces are walls), groundAt finds it, and it wakes and sleeps
+ * with the island.
+ */
+const builtGround = {}
+function raiseGround(islandName, shape, name) {
+  const mesh = buildTerrain({
+    shape, name,
+    dirAt: (u, v) => groundDir(islandName, u, v),
+    baseAt: (u, v) => groundAt(islandName, u, v)?.length() ?? null,
+  })
+  const own = islandMeshes[islandName]?.[0]?.material
+  if (own) mesh.material.roughness = own.roughness
+  planetGroup.add(mesh)
+  lightWithIsland(mesh, islandName)
+  ;(builtGround[islandName] ||= []).push(mesh)
+  meshToIsland.set(mesh, islandName)
+  footing.ground(mesh)
+  camSystem.blockers.push(mesh)                 // the camera looks over it when it comes between
+  return mesh
+}
+/** An island's own colour at a spot, as the world file paints it (before the game dims it for sleep). */
+function groundColour(islandName, u, v, or) {
+  const dir = groundDir(islandName, u, v)
+  const m = dir && surfaceAt(islandName, planetGroup.localToWorld(dir.multiplyScalar(12)))?.object?.material
+  return m && !m.map ? '#' + (m._origColor ?? m.color).getHexString() : or
+}
+
 // ── Mountain: a cairn for each project along the trail, and the flag at the top (scene/MountainTrail.js) ──
 // The trail and the pole, in paces east and north of the island's middle (groundAt). The trail comes up from
 // the shore that faces Arctic, the way he walks in, and winds to the pole on the highest ground. The first
 // project's cairn is the last one before the top.
 const MOUNTAIN_ISLAND = 'mountain_island'
-const SUMMIT_AT = [3.45, 2.5]
-const TRAIL = [[-7.5, 0.3], [-6.0, -0.9], [-4.4, 0.3], [-3.0, 1.5], [-1.6, 0.8], [-0.6, -0.7], [0.9, -1.4], [2.3, -0.5], [1.4, 0.9], [1.1, 2.3], [1.35, 3.6]]
+const PEAK_AT = [1.3, 0.9]                      // the top of the mountain, where the pole stands
+const TRAIL_FROM = [-7.5, 0.3]                  // the shore that faces Arctic, the way he walks in
 const SUMMIT_KEY = 'ew-summit'
-let cairns = null, summit = null, cairnPoi = null
+let cairns = null, summit = null, cairnPoi = null, peak = null
 let _cairnWas = -1, _hauls = 0, _summitShotT = -1
 const _mtHim = new THREE.Vector3(), _mtFlag = new THREE.Vector3()
 function setupMountainTrail() {
   if (!islandDirs[MOUNTAIN_ISLAND]) return
-  // the cairns stand a step off the line he walks, on alternate sides, their tags toward it
-  const line = new THREE.CatmullRomCurve3(TRAIL.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal')
-  const spots = []
+  // the mountain itself: the island in the world file is a low plate, the peak is raised on it here
+  const shape = mountainShape({ peak: PEAK_AT, from: TRAIL_FROM, ground: groundColour(MOUNTAIN_ISLAND, ...PEAK_AT, '#8d6e63') })
+  peak = { shape, mesh: raiseGround(MOUNTAIN_ISLAND, shape, 'mountain:peak'), line: [...shape.lead, ...shape.trail] }
+  // the trail, as one line from the shore to the top; how far along it each point is
+  const line = peak.line, far = [0]
+  for (let i = 1; i < line.length; i++) far.push(far[i - 1] + Math.hypot(line[i].u - line[i - 1].u, line[i].v - line[i - 1].v))
+  const along = (d) => { let i = 1; while (i < line.length - 1 && far[i] < d) i++; return i }
+  // a cairn for each project, evenly up it: on the level they stand to alternate sides, on the ledge at its outer edge
+  const spots = [], total = far[far.length - 1], N = PROJECTS.length
   PROJECTS.forEach((p, i) => {
-    const t = PROJECTS.length > 1 ? 1 - i / (PROJECTS.length - 1) : 1, on = line.getPointAt(t), way = line.getTangentAt(t), side = i % 2 ? 1 : -1
-    const at = groundAt(MOUNTAIN_ISLAND, on.x - way.y * 0.62 * side, on.y + way.x * 0.62 * side), face = groundAt(MOUNTAIN_ISLAND, on.x, on.y)
+    const d = total * (0.06 + 0.86 * (N > 1 ? 1 - i / (N - 1) : 1)), k = along(d), on = line[k], was = line[Math.max(0, k - 3)]
+    let wx = on.u - was.u, wy = on.v - was.v; const l = Math.hypot(wx, wy) || 1; wx /= l; wy /= l
+    let ox = -wy, oy = wx                                                    // to one side of the way he walks
+    if (on.h > 0.05) { if (ox * (on.u - PEAK_AT[0]) + oy * (on.v - PEAK_AT[1]) < 0) { ox = -ox; oy = -oy } } else if (i % 2) { ox = -ox; oy = -oy }
+    const at = groundAt(MOUNTAIN_ISLAND, on.u + ox * 0.52, on.v + oy * 0.52), face = groundAt(MOUNTAIN_ISLAND, on.u, on.v)
     if (at) spots.push({ at, face: face || undefined, colour: p.accent, project: i })
   })
   if (spots.length) {
@@ -2370,19 +2410,20 @@ function setupMountainTrail() {
       open: () => { if (cairns.near >= 0) { openProjectsAt(cairns.projects[cairns.near]); openIslandPanel() } },
     })
   }
-  const top = groundAt(MOUNTAIN_ISLAND, ...SUMMIT_AT), from = groundAt(MOUNTAIN_ISLAND, ...TRAIL[TRAIL.length - 2])
+  const last = shape.trail[shape.trail.length - 1]
+  const top = groundAt(MOUNTAIN_ISLAND, ...PEAK_AT), from = groundAt(MOUNTAIN_ISLAND, last.u, last.v)
   if (top) {
     let was = false
     try { was = localStorage.getItem(SUMMIT_KEY) === '1' } catch { /* private mode: it is raised again each visit */ }
     summit = new Summit(top, from || top.clone().add(new THREE.Vector3(1, 0, 0)), was)
     planetGroup.add(summit.group)
     lightWithIsland(summit.group, MOUNTAIN_ISLAND)
-    footing.block(() => summit.frame, { r: 0.62 })
+    footing.block(() => summit.frame, { r: 0.34 })
     // the flag goes up when he hauls it (F), not when he walks up; once it flies there is nothing left to ask
     addPoi({
       key: 'flagpole', target: summit.frame, island: MOUNTAIN_ISLAND, arrow: false,
       color: 0xFFB59C, iconKey: 'flag', title: 'The Flagpole', sub: 'raise the flag', foundSub: 'raise the flag',
-      range: 2.1,
+      range: 1.7,
       measure: () => (summit.raised ? Infinity : summit.foot.distanceTo(_mtHim)),
       open: raiseFlag,
     })
@@ -2461,20 +2502,32 @@ function tickMountain(dt) {
 // first from Meadow; the river leaves it southward, the way the ground falls, and goes over the island's edge;
 // the columns go down the slope to the west, the newest role by the crater and the oldest by the shore.
 const LAVA_ISLAND = 'lava_island'
-const CRATER_AT = [2.9, 2.6]
-const LAVA_RIVER = [[2.8, 0.55], [2.25, -0.7], [2.75, -2.0], [2.3, -3.4], [1.5, -4.6], [0.85, -5.7], [0.5, -6.75], [0.42, -7.14]]
+const CRATER_AT = [2.6, 3.1]                    // the volcano's middle
+const LAVA_RIVER = [[2.6, 0.4], [2.5, -0.3], [2.3, -1.0], [2.75, -2.0], [2.3, -3.4], [1.5, -4.6], [0.85, -5.7], [0.5, -6.75], [0.42, -7.14]]
 const LAVA_MOUTH = [0.28, -8.25]                // the middle of the fan of rock it builds in the sea
 const LAVA_CROSSINGS = [0.17, 0.46, 0.73]        // where slabs lie across it, as parts of its way over the ground
-const BASALT_PATH = [[0.1, 3.0], [-0.5, 1.6], [-1.3, 2.0], [-2.4, 0.9], [-3.3, 1.6], [-4.4, 0.5], [-5.2, -0.7], [-5.9, -1.7]]
+const BASALT_PATH = [[-1.6, 3.6], [-1.7, 2.3], [-2.4, 0.9], [-3.3, 1.6], [-4.4, 0.5], [-5.2, -0.7], [-5.9, -1.7]]
 const ERUPTS_EVERY = [150, 240]                // seconds between eruptions while he is there
-let lavaWorks = null, basaltPoi = null
+let lavaWorks = null, basaltPoi = null, volcano = null
 let _basaltWas = -1, _eruptIn = 0, _rimSeen = false, _shake = 0, _shakeT = 0, _hissIn = 0
 const _lvHim = new THREE.Vector3(), _lvP = new THREE.Vector3(), _lvQ = new THREE.Vector3(), _lvC = new THREE.Vector3(), _shakeOff = new THREE.Vector3()
 function setupLava(model) {
   if (!islandDirs[LAVA_ISLAND]) return
   const crater = groundAt(LAVA_ISLAND, ...CRATER_AT)
+  if (!crater) return
+  // the volcano itself: the island in the world file is a low plate, the cone is raised on it here, its breach toward the river
+  const cone = volcanoShape({ at: CRATER_AT, toward: LAVA_RIVER[0], ground: groundColour(LAVA_ISLAND, ...CRATER_AT, '#b23a2c') })
+  volcano = { shape: cone, mesh: raiseGround(LAVA_ISLAND, cone, 'lava:volcano') }
   const river = LAVA_RIVER.map(([u, v]) => groundAt(LAVA_ISLAND, u, v)).filter(Boolean)
-  if (!crater || river.length < 3) return
+  if (river.length < 3) return
+  // the way the rock runs from the pool, out through the breach and down the channel in the flank
+  const fall = [], up = crater.clone().normalize()
+  for (let d = cone.pool - 0.12; d < cone.radius - 0.05; d += 0.28) {
+    const g = groundAt(LAVA_ISLAND, CRATER_AT[0] + Math.cos(cone.facing) * d, CRATER_AT[1] + Math.sin(cone.facing) * d)
+    if (!g) continue
+    const tall = g.length() - crater.length()
+    fall.push(d < cone.mouth ? g.clone().multiplyScalar((crater.length() + cone.level) / g.length()) : g.addScaledVector(up, tall > 0.3 ? 0.13 : 0.06))
+  }
   // the water's surface along a line from the planet's middle (the sea is not a ball: each point is looked up)
   const sea = findInWorld(model, 'planet:sea')
   planetGroup.updateMatrixWorld(true)
@@ -2496,12 +2549,11 @@ function setupLava(model) {
     if (at && face) marks.push({ at, face, year: r.yr, tall: 0.78 + (ROLES.length - 1 - i) * 0.15, role: i })
   })
   const landAt = (dir) => surfaceAt(LAVA_ISLAND, planetGroup.localToWorld(dir.clone().multiplyScalar(12)))?.position ?? null
-  lavaWorks = new LavaWorks({ crater, river, mouth, seaAt, landAt, crossings: LAVA_CROSSINGS, marks })
+  lavaWorks = new LavaWorks({ crater, river, mouth, seaAt, landAt, crossings: LAVA_CROSSINGS, marks, volcano: { rise: cone.level, pool: cone.pool, fall } })
   lavaWorks.roles = marks.map(m => m.role)
   planetGroup.add(lavaWorks.group)
-  for (const o of [lavaWorks.rim, lavaWorks.banks, lavaWorks.columns, lavaWorks.pillows]) lightWithIsland(o, LAVA_ISLAND)
-  // what he cannot walk into: the crater, the columns, and the river but for its three crossings
-  footing.block(() => lavaWorks.frame, { r: 1.62 })
+  for (const o of [lavaWorks.rim, lavaWorks.banks, lavaWorks.columns, lavaWorks.pillows]) if (o) lightWithIsland(o, LAVA_ISLAND)
+  // what he cannot walk into: the columns, and the river but for its three crossings (the volcano is ground too steep to climb)
   for (const post of lavaWorks.posts) footing.block(() => post, { r: 0.42 })
   for (const dam of lavaWorks.dams) footing.block(() => dam, { r: 0.2 })
   footing.block(() => lavaWorks.fanPost, { r: lavaWorks.fanR * 0.9 })                 // the fan of new rock in the sea: too hot to stand on
@@ -2539,7 +2591,7 @@ function tickLava(dt) {
   const free = here && !ui.isPanelOpen() && !isAnyOverlayOpen() && !presentationMode
   if (free) {
     const far = lavaWorks.foot.distanceTo(_lvHim)
-    if (!_rimSeen && far < 3.1) { _rimSeen = true; eruptLava() }
+    if (!_rimSeen && far < (volcano ? volcano.shape.radius + 1.4 : 3.1)) { _rimSeen = true; eruptLava() }
     else if ((_eruptIn -= dt) < 0) { _eruptIn = ERUPTS_EVERY[0] + Math.random() * (ERUPTS_EVERY[1] - ERUPTS_EVERY[0]); eruptLava() }
   }
   // where it goes into the sea it hisses, louder the nearer he stands
@@ -2873,6 +2925,7 @@ function dropOntoIsland(islandName, awayFrom = null, fracs = [0.55, 0.42, 0.30, 
 function surfaceAt(islandName, worldPoint, skip = null) {
   const meshes = (islandMeshes[islandName] || []).filter(m => !skip?.has(m))
   if (!meshes.length) return null
+  if (builtGround[islandName]) meshes.push(...builtGround[islandName])       // a peak the game raised on it is its ground too
   planetGroup.updateMatrixWorld(true)
   const core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
   const dir  = worldPoint.clone().sub(core).normalize()
@@ -2881,7 +2934,7 @@ function surfaceAt(islandName, worldPoint, skip = null) {
   const hit = _dropRay.intersectObjects(meshes, true)[0]
   if (!hit) return null
   const local = planetGroup.worldToLocal(hit.point.clone())
-  return { position: local, normal: local.clone().normalize() }
+  return { position: local, normal: local.clone().normalize(), object: hit.object }
 }
 
 const _bp = new THREE.Vector3(), _bn = new THREE.Vector3(), _bf = new THREE.Vector3(), _bw = new THREE.Vector3(), _bq = new THREE.Quaternion()
@@ -4014,6 +4067,9 @@ if (import.meta.env.DEV) {
     get meadow() { return meadowLife },
     get waypost() { return waypost },
     get cairns() { return cairns },
+    get peak() { return peak },
+    get volcano() { return volcano },
+    get builtGround() { return builtGround },
     get summit() { return summit },
     get lava() { return lavaWorks },
     get stars() { return starGuide },

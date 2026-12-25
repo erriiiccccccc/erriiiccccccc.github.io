@@ -17,6 +17,8 @@ const PITCH_TALL  = 0.7    // and on a tall one (a phone held upright, ~40°): i
 const restPitch = (aspect) => THREE.MathUtils.lerp(PITCH_TALL, PITCH_DEF, THREE.MathUtils.smoothstep(aspect, 0.6, 1.3))
 const PITCH_MIN   = 0.05   // max looking up   (~3°)
 const PITCH_MAX   = 1.1    // max looking down  (~63°)
+const PITCH_OVER  = 1.16   // where it goes by itself when a mountain is between it and him: up high (~66°)...
+const DIST_OVER   = 9.5    // ...and in closer, so it looks down on him from this side of the peak, not over the top of it
 
 // Exponential lerp: each frame move (1 - exp(-k * dt)) toward target — lower k = slower.
 const LERP_ORBIT_INTRO   = 3.5   // loading shot → gameplay orbit (position + look pivot)
@@ -75,6 +77,13 @@ export class Camera {
 
     this._yawTarget   = 0
     this._pitchTarget = this._pitchRest
+    // Tall ground that can come between the camera and him (Mountain's peak, Lava's volcano), and how far the
+    // camera has risen to see over it
+    this.blockers = []
+    this._over = 0
+    this._clearFor = 1
+    this._sight = new THREE.Raycaster()
+    this._sight.firstHitOnly = true
 
     // Zoom
     this._dist       = DIST
@@ -136,6 +145,17 @@ export class Camera {
     this._pitchRest = rest
     this.camera.aspect = aspect
     this.camera.updateProjectionMatrix()
+  }
+
+  /** With the camera this far (0 to 1) toward its high, close place, is he still hidden from it by tall ground? */
+  _hidden(over, lower = 0) {
+    const k = over * over * (3 - 2 * over)
+    const pitch = this._pitch + Math.max(0, PITCH_OVER - this._pitch) * k - lower, dist = this._dist - Math.max(0, this._dist - DIST_OVER) * k
+    const r = this._sight, h = Math.cos(pitch), d = r.ray.direction.set(-Math.sin(this._yaw) * h, Math.sin(pitch), Math.cos(this._yaw) * h)
+    r.ray.origin.copy(this._pivot).addScaledVector(d, 0.5)          // (from a little way off him: a wall he is leaning on is not in the way)
+    r.far = dist - 0.5
+    for (const m of this.blockers) if (m.visible && r.intersectObject(m, false).length) return true
+    return false
   }
 
   /** Enable/disable mouse + wheel input. Use to suspend input while modals are open. */
@@ -225,8 +245,17 @@ export class Camera {
     // ── Spherical → Cartesian ────────────────────────────────────────────────
     // pitch = angle above the horizon
     // yaw   = rotation around world-Y through the pivot
-    const hDist = Math.cos(this._pitch) * this._dist   // horizontal reach
-    const vDist = Math.sin(this._pitch) * this._dist   // vertical rise
+    // Something tall between the usual view and him: the camera goes up and comes in, to look down on him from
+    // this side of it, and goes back once the usual view has been clear for a moment (so it does not hunt at a ridge)
+    if (this.blockers.length && !this._shot) {
+      this._clearFor = this._hidden(0) || this._hidden(0, 0.24) ? 0 : this._clearFor + dt      // (hidden, or only just seen over its top)
+      if (this._clearFor === 0) this._over = Math.min(1, this._over + dt * 1.5)
+      else if (this._clearFor > 0.35) this._over = Math.max(0, this._over - dt * 0.9)
+    } else if (this._over > 0) this._over = Math.max(0, this._over - dt * 0.9)
+    const over = this._over * this._over * (3 - 2 * this._over)
+    const pitch = this._pitch + Math.max(0, PITCH_OVER - this._pitch) * over, dist = this._dist - Math.max(0, this._dist - DIST_OVER) * over
+    const hDist = Math.cos(pitch) * dist   // horizontal reach
+    const vDist = Math.sin(pitch) * dist   // vertical rise
 
     this._camPos.set(
       this._pivot.x - Math.sin(this._yaw) * hDist,

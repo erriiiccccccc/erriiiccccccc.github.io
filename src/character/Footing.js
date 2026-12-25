@@ -131,6 +131,16 @@ export class Footing {
     return this.ready
   }
 
+  /** Ground the game builds itself (Mountain's peak, Lava's volcano): stood on and walked like the world's own, its steep faces walls. */
+  ground(mesh) {
+    this.kind.set(mesh, GROUND)
+    mesh.layers.enable(WALL_LAYER); mesh.layers.enable(FLOOR_LAYER)
+    if (!this.walls.includes(mesh)) this.walls.push(mesh)
+    if (!this.floors.includes(mesh)) this.floors.push(mesh)
+    if (!mesh.geometry.boundsTree) { try { mesh.geometry.computeBoundsTree() } catch { /* a plain raycast still works */ } }
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
+  }
+
   /**
    * One of the game's own props: a shape on the ground he cannot walk into.
    * @param {() => THREE.Object3D | null | undefined} get   the prop, once it exists; its origin is its foot, +Y up

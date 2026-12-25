@@ -191,7 +191,13 @@ try {
       window.__ew.put(a.addScaledVector(side, 0.8).toArray())
     }, at)
     await step('13-cairn', async () => {
-      await standBy(await p.evaluate(() => window.__ew.cairns.posts[4].position.toArray()))
+      // (the cairns stand on the outer edge of a ledge round the peak: he stands on the trail beside one, not off its edge)
+      await p.evaluate(() => {
+        const ew = window.__ew, c = ew.cairns.posts[4].position
+        let best = null, d = Infinity
+        for (const q of ew.peak.line) { const g = ew.groundAt('mountain_island', q.u, q.v); if (g && g.distanceTo(c) < d) { d = g.distanceTo(c); best = g } }
+        ew.put(best.toArray())
+      })
       await p.waitForFunction(() => window.__ew.cairns.near >= 0 && window.__ew.near === 'cairn', null, { timeout: 15000 })
       const want = await p.evaluate(() => document.querySelector('#sub-popup .tc-word, #sub-popup .tc-ti')?.textContent.trim())
       await p.evaluate(() => window.__ew.openPoi('cairn'))
@@ -210,10 +216,13 @@ try {
     // the clear ways: hold W from where each island is walked onto, up to its crater and its flag, and he must never stop
     // (points in paces east and north of the island's middle; the last number is how near the end counts as there)
     if (!phone) {
+      // (Mountain's way is the trail itself, read from the game: a ledge round the peak, from the shore to the top)
+      const trail = await p.evaluate(() => { const L = window.__ew.peak?.line; if (!L) return null; const out = [[L[0].u, L[0].v]]; let d = 0, last = 0; for (let i = 1; i < L.length; i++) { d += Math.hypot(L[i].u - L[i - 1].u, L[i].v - L[i - 1].v); if (d - last > 1.1 || i === L.length - 1) { out.push([L[i].u, L[i].v]); last = d } } return out })
+      if (!trail) throw new Error('Mountain has no peak')
       const WAYS = [
-        ['lava_island', 'the columns to the crater', [[-7.6, -1.9], [-6.5, -2.0], [-5.3, -1.6], [-4.6, 0.0], [-3.3, 0.0], [-2.3, 1.0], [-1.5, 1.5], [-1.0, 2.0], [0.2, 2.3], [1.0, 2.5]], 0.5],
-        ['lava_island', 'the north shore to the crater', [[2.25, 6.8], [3, 2.5]], 2.4],
-        ['mountain_island', 'the cairns to the flag', [[-8, -0.9], [-8, -0.25], [-6, -0.25], [-4.75, -1], [-4.5, 1], [-3, 1], [-1.5, 1.5], [-1.5, -0.5], [0.25, -0.5], [1.5, -1.75], [1.75, -0.5], [2, 1], [0.5, 2.25], [2, 3.5], [3.5, 2.5]], 1.0],
+        ['lava_island', 'the columns to the volcano', [[-7.6, -1.9], [-6.5, -2.0], [-5.9, -1.7], [-5.2, -0.7], [-4.4, 0.5], [-3.3, 1.6], [-2.4, 0.9], [-1.7, 2.3], [-1.6, 3.6], [2.6, 3.1]], 3.4],
+        ['lava_island', 'the north shore to the volcano', [[2.25, 6.8], [2.6, 3.1]], 3.4],
+        ['mountain_island', 'the trail to the flag', trail, 0.9],
       ]
       await step('15-clear-ways', async () => {
         for (const [isl, name, pts, near] of WAYS) {
@@ -224,7 +233,7 @@ try {
           for (let k = 1; k < pts.length; k++) {
             const goal = await at(pts[k])
             if (!goal) throw new Error(`${name}: point ${k} is off the island`)
-            const want = k === pts.length - 1 ? near : 0.45
+            const want = k === pts.length - 1 ? near : 0.4
             let best = Infinity, stuck = 0, there = false
             await p.keyboard.down('w')
             try {

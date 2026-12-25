@@ -189,8 +189,11 @@ export class LavaWorks {
    * @param {(dir: THREE.Vector3) => THREE.Vector3 | null} [o.landAt]  the island's ground along such a line
    * @param {number[]} [o.crossings]                how far along its course over the ground (0 to 1) slabs lie across it
    * @param {{at: THREE.Vector3, face: THREE.Vector3, year: string, tall: number}[]} o.marks   the columns, newest first
+   * @param {{ rise: number, pool: number, fall: THREE.Vector3[] }} [o.volcano]   the crater is the mouth of a volcano (scene/Terrain.js
+   *   builds the cone): how high above `crater` its pool stands, the pool's radius, and the way the rock runs down its side to the river
    */
-  constructor({ crater, river, mouth, seaAt = null, landAt = null, crossings = [], marks }) {
+  constructor({ crater, river, mouth, seaAt = null, landAt = null, crossings = [], marks, volcano = null }) {
+    this.volcano = volcano
     this.group = new THREE.Group(); this.group.name = 'lava:works'
     this.uniforms = { uTime: { value: 0 }, uCalm: { value: 1 }, uLight: { value: 1 }, uScale: { value: 600 }, uLit: { value: new Float32Array(16) }, uOn: { value: 0 } }       // (the embers come up once the game is running: none in the loading screen's picture)
     this.lit = this.uniforms.uLit.value
@@ -215,10 +218,12 @@ export class LavaWorks {
 
   // The crater: a ring of rock thrown up round the pool, broken down on the side the river leaves by.
   _crater(foot, toward) {
-    const frame = this.frame = new THREE.Group()
+    const frame = this.frame = new THREE.Group(), vol = this.volcano
     standing(foot, toward).decompose(frame.position, frame.quaternion, frame.scale)
+    if (vol) frame.position.addScaledVector(this.up, vol.rise - LAVA_Y)          // the pool is up in the mouth of the cone
+    this.poolK = vol ? vol.pool / R_IN : 1
     this.group.add(frame)
-    const k = new Kit(), SEG = 22, col = new THREE.Color()
+    const k = new Kit(), SEG = vol ? 0 : 22, col = new THREE.Color()
     const ring = []
     for (let s = 0; s < SEG; s++) {
       const a = s / SEG * Math.PI * 2, off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))    // how far round from the river's side
@@ -245,25 +250,26 @@ export class LavaWorks {
       }
     }
     // loose rock on the rim and round its foot
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < (vol ? 0 : 16); i++) {
       const a = (i + hash(i * 2.1) * 0.6) / 16 * Math.PI * 2, off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
       if (off < 0.55) continue
       const s = 0.13 + hash(i * 4.3) * 0.13, r = R_CREST + (hash(i * 5.9) - 0.4) * 0.16
       k.add(stone(900 + i * 7, s * 1.2, s * 0.9, s, 0.22), M(Math.sin(a) * r, 0.6 + hash(i * 3.3) * 0.2, Math.cos(a) * r, 1, 1, 1, hash(i) * 0.6, a, hash(i * 9) * 0.6), ROCK[i % ROCK.length], speckle(i))
     }
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < (vol ? 0 : 14); i++) {
       const a = hash(i * 6.1) * Math.PI * 2, s = 0.08 + hash(i * 8.3) * 0.14, r = R_OUT + 0.05 + hash(i * 2.7) * 0.42
       if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.5) continue
       k.add(stone(1200 + i * 5, s * 1.25, s * 0.8, s, 0.2), M(Math.sin(a) * r, s * 0.3 - 0.06, Math.cos(a) * r, 1, 1, 1, 0, a * 3, 0), ROCK[(i + 2) % ROCK.length], speckle(i * 3))
     }
-    this.rim = k.mesh(flatPaint({ roughness: 0.92, side: THREE.DoubleSide }))
-    frame.add(this.rim)
+    this.rim = vol ? null : k.mesh(flatPaint({ roughness: 0.92, side: THREE.DoubleSide }))
+    if (this.rim) frame.add(this.rim)
     // the pool
     const pool = new THREE.CircleGeometry(R_IN + 0.05, 28).rotateX(-Math.PI / 2).translate(0, LAVA_Y, 0), pos = pool.attributes.position, flow = [], uv = pool.attributes.uv
     for (let i = 0; i < pos.count; i++) { flow.push(pos.getX(i), -pos.getZ(i)); uv.setXY(i, i ? 0.07 : 0.5, 0) }   // it creeps toward the side the river leaves by; its skin is thickest at the rim
     pool.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2)); pool.setAttribute('aCool', new THREE.Float32BufferAttribute(new Float32Array(pos.count), 1))
     this.poolLava = this._lava(0.07, 1.25, 2.6, 0.2, true)
     this.pool = new THREE.Mesh(pool, this.poolLava)
+    this.pool.scale.set(this.poolK, 1, this.poolK)
     frame.add(this.pool)
     // embers, rising off it
     const N = 90, seed = new Float32Array(N * 4)
@@ -272,6 +278,7 @@ export class LavaWorks {
     eg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(N * 3), 3)); eg.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 4))
     this.embers = new THREE.Points(eg, new THREE.ShaderMaterial({ name: 'embers', uniforms: this.uniforms, vertexShader: EMBER_VERT, fragmentShader: EMBER_FRAG, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }))
     this.embers.frustumCulled = false; this.embers.raycast = () => {}
+    this.embers.scale.set(this.poolK, 1, this.poolK)
     frame.add(this.embers)
     // what an eruption throws: in the crater's own space, falling back toward the middle of the planet
     this.spray = new Dots(260, V(0, -foot.length(), 0))
@@ -286,14 +293,14 @@ export class LavaWorks {
     frame.updateMatrix()
     const start = V(0, LAVA_Y, R_CREST - 0.12).applyMatrix4(frame.matrix), lip = V(0, LAVA_Y - 0.02, R_OUT * 0.9).applyMatrix4(frame.matrix)
     // from the lip of the crater, down its side, along the ground, and out over the fan to its middle
-    const pts = [start, lip]
+    const pts = this.volcano ? this.volcano.fall.map(p => p.clone()) : [start, lip], pre = pts.length
     for (const p of course) pts.push(p.clone().addScaledVector(p.clone().normalize(), 0.045))
     const shore = pts[pts.length - 1], up = mouth.clone().normalize()
     pts.push(mouth.clone().lerp(shore, 0.62).addScaledVector(up, 0.03), mouth.clone().lerp(shore, 0.2).addScaledVector(up, 0.14 * FAN))
     const line = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), total = line.getLength(), N = Math.max(24, Math.round(total / 0.18))
     // how far along it the ground part runs: from the crater's foot to the shore
     const sLand = [0, 0]
-    { const cut = new THREE.CatmullRomCurve3(pts.slice(0, 2), false, 'centripetal').getLength(); sLand[0] = cut + 0.25; sLand[1] = total - new THREE.CatmullRomCurve3(pts.slice(-3), false, 'centripetal').getLength() }
+    { const cut = new THREE.CatmullRomCurve3(pts.slice(0, pre), false, 'centripetal').getLength(); sLand[0] = cut + 0.25; sLand[1] = total - new THREE.CatmullRomCurve3(pts.slice(-3), false, 'centripetal').getLength() }
     const mids = []
     for (let i = 0; i <= N; i++) {
       const t = i / N, p = line.getPointAt(t), tan = line.getTangentAt(t), u = p.clone().normalize(), side = V().crossVectors(tan, u).normalize(), s = t * total
@@ -529,7 +536,7 @@ export class LavaWorks {
     this.blast = 1
     const s = this.spray
     for (let i = 0; i < 230; i++) {
-      const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * R_IN * 0.7, out = 0.5 + Math.random() * 2.6, big = Math.random() < 0.22
+      const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * R_IN * 0.7 * this.poolK, out = 0.5 + Math.random() * 2.6, big = Math.random() < 0.22
       s.spawn(V(Math.sin(a) * r, LAVA_Y + 0.1, Math.cos(a) * r), V(Math.sin(a) * out, 5 + Math.random() * 6.5, Math.cos(a) * out),
         ['#ffd36a', '#ff9a2e', '#ff5a14', '#ffe9a8'][i % 4], big ? 0.2 + Math.random() * 0.14 : 0.06 + Math.random() * 0.08, 1.6 + Math.random() * 1.5, 9.5, 0.25, big ? -0.5 : -0.2)
     }
@@ -575,7 +582,7 @@ export class LavaWorks {
       }
       if ((this._spitT -= dt) < 0) {
         this._spitT = 0.5 + Math.random() * 1.6
-        const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * R_IN * 0.8
+        const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * R_IN * 0.8 * this.poolK
         for (let i = 0; i < 3; i++) this.spray.spawn(V(Math.sin(a) * r, LAVA_Y + 0.05, Math.cos(a) * r), V((Math.random() - 0.5) * 0.9, 2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.9), i ? '#ff7a1e' : '#ffd36a', 0.05 + Math.random() * 0.05, 0.7 + Math.random() * 0.5, 9.5, 0.2, -0.3)
       }
     }
