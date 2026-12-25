@@ -142,25 +142,6 @@ function parsePoints(kmlText) {
   return points
 }
 
-// ── The signpost on Desert ────────────────────────────────────────────────────
-// Two of its arms come off the map: the pin farthest from where he is based, and the newest one. The map keeps no
-// dates, but its first layer is the trips in the order he pinned them, so the newest is the last one in it.
-export const BASED = { name: 'London', at: [-0.1278, 51.5074] }
-function signsFrom(kmlText) {
-  const trips = kmlText.split('<Folder>')[1] || kmlText, pins = []
-  for (const [, mark] of trips.matchAll(/<Placemark>([\s\S]*?)<\/Placemark>/g)) {
-    const c = /<coordinates>\s*([-\d.]+),([-\d.]+)/.exec(mark), n = /<name>([\s\S]*?)<\/name>/.exec(mark)
-    if (!c || !n) continue
-    const name = n[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').trim(), at = [+c[1], +c[2]]
-    // (a board has room for about twenty letters: a longer name gives way to its country's)
-    pins.push({ name: name && name.length <= 20 ? name : null, at })
-  }
-  if (!pins.length) return null
-  const sign = ({ name, at }) => ({ name: name || findCountry(at[1], at[0]) || 'Somewhere', at: at.map(v => +v.toFixed(3)) })
-  const far = pins.reduce((a, p) => (geoDistance(p.at, BASED.at) > geoDistance(a.at, BASED.at) ? p : a))
-  return { far: sign(far), newest: sign(pins[pins.length - 1]) }
-}
-
 // ── Main export ───────────────────────────────────────────────────────────────
 // Pure data scrape — no filesystem writes, so it runs identically at build time,
 // in the dev middleware, and on Vercel's read-only serverless filesystem.
@@ -201,7 +182,6 @@ export async function fetchTravelStats() {
     countryData,
     landmarks:     points.length || null,
     pinDots,
-    signs:         signsFrom(kmlText),
     worldPct:      countriesList.length ? Math.round(countriesList.length / 195 * 100) : null,
     updatedAt:     new Date().toISOString(),
     logs,

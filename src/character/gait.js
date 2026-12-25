@@ -6,7 +6,7 @@
 //         better (scripts/eric/soften.mjs), a little slower, each clip played as fast as he is really going.
 //
 // WALK is the one that is used. Add ?walk=new or ?walk=old to the address to try the other.
-const WALK = 'old'
+const WALK = 'new'
 
 const GAITS = {
   // speed: units a second over the ground (walking, with Shift)

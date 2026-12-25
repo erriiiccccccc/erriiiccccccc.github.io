@@ -1,9 +1,9 @@
-// Prints in the snow.
+// Prints in the snow, and in the sand.
 //
 // On Arctic every step Eric takes presses a boot print into the snow, and Lucky's paws press theirs
 // beside it. A print is a small dent: it only ever darkens the snow under it (a cool shadow, deeper
 // on the side away from the light), so it sits right on lit and unlit snow alike. Half a minute
-// later the snow has filled it in.
+// later the snow has filled it in. Desert's sand takes the same prints, in a warmer shadow (`shade`).
 //
 // One mesh draws every print: each is a flat card lying on the ground with its shape drawn in it,
 // and when it was made and what made it ride along as one small attribute. Lives in the planet's
@@ -21,7 +21,8 @@ const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3
 const _none = new THREE.Matrix4().makeScale(0, 0, 0)
 
 export class Snowprints {
-  constructor() {
+  /** @param {{shade?: number[]}} [o]  the colour of a print's shadow: what the ground under it is multiplied by */
+  constructor({ shade = [0.50, 0.63, 0.86] } = {}) {
     const geo = new THREE.PlaneGeometry(2, 2)
     geo.rotateX(-Math.PI / 2)                                  // lying flat: +X across the print, -Z its toe
     this._print = new Float32Array(MAX * 3)                    // each print: when it was made, what made it, how deep
@@ -32,7 +33,7 @@ export class Snowprints {
       transparent: true, depthWrite: false, toneMapped: false,
       blending: THREE.MultiplyBlending,                        // a dent only ever darkens what is under it
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      uniforms: { uTime: { value: 0 }, uLife: { value: PRINT_LIFE }, uShade: { value: new THREE.Color(0.50, 0.63, 0.86) } },
+      uniforms: { uTime: { value: 0 }, uLife: { value: PRINT_LIFE }, uShade: { value: new THREE.Color(...shade) } },
       vertexShader: /* glsl */`
         attribute vec3 aPrint;
         varying vec2 vUv;

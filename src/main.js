@@ -60,7 +60,6 @@ import { Fireworks, SHOWS } from './scene/Fireworks.js'
 import { Dolphins } from './scene/Dolphins.js'
 import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
 import { DesertLife } from './scene/DesertLife.js'
-import { Signpost } from './scene/Signpost.js'
 import { FishingSpot } from './scene/FishingSpot.js'
 import { Fishing } from './islands/fishing.js'
 import { PhoneCalls } from './islands/phoneCalls.js'
@@ -197,6 +196,8 @@ const ripples = new Ripples()
 planetGroup.add(ripples.mesh)
 const snowprints = new Snowprints()          // what his boots and Lucky's paws leave on Arctic
 planetGroup.add(snowprints.mesh)
+const sandprints = new Snowprints({ shade: [0.74, 0.60, 0.47] })   // and on Desert's sand
+planetGroup.add(sandprints.mesh)
 const hearth = new Hearth()                  // the igloo's doorway, lit from inside
 planetGroup.add(hearth.light)                // (in the scene from the first frame, so no material is rebuilt when it lights)
 const afloat = new Afloat(ripples)
@@ -1069,7 +1070,6 @@ perfMark('world_download_start')
       if (photoPost) adopt(photoPost.group)
       if (phoneBox) adopt(phoneBox.group)
       if (desertLife) desertLife.groups.forEach(adopt)
-      if (signpost) { lightWithIsland(signpost.group, DESERT_ISLAND); adopt(signpost.group) }
       if (fishingSpot) { lightWithIsland(fishingSpot.group, ARCTIC_ISLAND); adopt(fishingSpot.group) }
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
@@ -2229,7 +2229,6 @@ function setupPhoneBox(model) {
     const hit = hits.sort((a, b) => a.distance - b.distance)[0]
     return hit ? planetGroup.worldToLocal(hit.point.clone()) : null
   }
-  try { setupSignpost(model) } catch (err) { console.warn('[desert] the signpost stays blank:', err) }
   try { setupDesertLife(model, ground) } catch (err) { console.warn('[desert] nobody has lit the fire:', err) }
   const at = ground(new THREE.Vector3().fromArray(PHONE_AT))
   if (!at) return
@@ -2294,49 +2293,6 @@ function setupPhoneBox(model) {
     })
   })).catch((e) => { console.warn('[desert] the phone box did not load:', e) })
 }
-// The signpost (scene/Signpost.js). From where the walking camera is its arms are too small to read, so F leans in
-// to them; F again, a step, a tap or Escape and the camera comes back.
-let signpost = null, _signT = -1
-const _sgView = { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), fov: 40 }, _sgP = new THREE.Vector3()
-function signView() {
-  const tall = camSystem.camera.aspect < 0.8, s = signpost, c = s.at(2.04)
-  planetGroup.localToWorld(_sgView.look.copy(c))
-  planetGroup.localToWorld(_sgView.pos.copy(c).addScaledVector(s.toward(s.from), tall ? 5.3 : 2.7).addScaledVector(s.up, -0.18))
-  _sgView.up.copy(s.up).transformDirection(planetGroup.matrixWorld)
-  _sgView.fov = tall ? 42 : 40
-  return _sgView
-}
-function readSigns(on) {
-  if (on === _signT >= 0) return
-  _signT = on ? 0 : -1
-  document.body.classList.toggle('at-signpost', on)
-  if (on) camSystem.setShot(signView, reducedMotion ? 0.01 : 1.1)
-  else if (camSystem._shot?.getShot === signView) camSystem.clearShot(reducedMotion ? 0.01 : 0.9)
-  // he steps out of the picture if he is in the way of it
-  const way = signpost.toward(signpost.from), me = planetGroup.worldToLocal(_sgP.copy(modelGroup.position)).sub(signpost.foot), out = me.dot(way)
-  charFadeTo = on && out > 0.1 && out < 5 && me.addScaledVector(way, -out).addScaledVector(signpost.up, -me.dot(signpost.up)).length() < 1.1 ? 0 : 1
-}
-function setupSignpost(model) {
-  const post = findInWorld(model, 'desert:signpost')
-  if (!post) return
-  signpost = new Signpost(post, planetGroup)
-  planetGroup.add(signpost.group)
-  document.addEventListener('travel-signs', (e) => signpost.read(e.detail))
-  window.addEventListener('pointerdown', () => { if (_signT > 0.5) readSigns(false) })
-  addPoi({
-    key: 'signpost', target: post, island: DESERT_ISLAND, arrow: false,
-    color: 0xDDA862, iconKey: 'compass', title: 'The Signpost', sub: 'read it', foundSub: 'read it',
-    range: 1.3,
-    measure: () => planetGroup.localToWorld(_jbPos.copy(signpost.foot)).distanceTo(modelGroup.position),
-    open: () => readSigns(true),
-  })
-}
-function tickSigns(dt) {
-  if (_signT < 0) return
-  _signT += dt
-  if ((_signT > 0.3 && _sinceMoving === 0) || activeIslandName !== DESERT_ISLAND || isTeleporting || isAnyOverlayOpen() || ui.isPanelOpen() || camSystem._shot?.getShot !== signView) readSigns(false)
-}
-
 // The camp by the tent, the tumbleweeds and the lizard (scene/DesertLife.js), awake while he is on the island.
 let desertLife = null, phoneCalls = null
 function setupDesertLife(model, ground) {
@@ -2403,7 +2359,7 @@ function tickDesert(dt) {
 const PAW_AHEAD = 0.21, PAW_BEHIND = -0.19, PAW_OUT = 0.075
 const _pawV = new THREE.Vector3()
 function luckyPaws(frontLeft) {
-  if (activeIslandName !== ARCTIC_ISLAND || !lucky.group.visible) return
+  if ((activeIslandName !== ARCTIC_ISLAND && activeIslandName !== DESERT_ISLAND) || !lucky.group.visible) return
   const g = lucky.group, k = g.scale.x, ry = g.rotation.y, sin = Math.sin(ry), cos = Math.cos(ry)
   // front-left with hind-right, then the other two
   let first = true
@@ -3036,13 +2992,14 @@ function ringAt(world, size, life, strength) {
 
 /**
  * A print in the snow under a point near him (a foot, one of Lucky's paws), given where it is in the
- * world. Only Arctic's snow takes one (scene/Snowprints.js), and it is gone in half a minute.
+ * world. Arctic's snow and Desert's sand take one (scene/Snowprints.js), and it is gone in half a minute.
  */
 const BOOT_LENGTH = 0.36 * SIZE, PAW_LENGTH = 0.15 * SIZE
 const _printTo = new THREE.Vector3()
 const _printLast = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]   // per foot, and Lucky's two pairs
 function printAt(world, kind, length, depth, turn = modelGroup.rotation.y, last = kind) {
-  if (activeIslandName !== ARCTIC_ISLAND || onWater || floorY === null || !Number.isFinite(floorY)) return
+  const prints = activeIslandName === ARCTIC_ISLAND ? snowprints : activeIslandName === DESERT_ISLAND ? sandprints : null
+  if (!prints || onWater || floorY === null || !Number.isFinite(floorY)) return
   const ny = Math.max(0.3, _floorN.y)
   _ringP.set(world.x, floorY - (_floorN.x * world.x + _floorN.z * world.z) / ny, world.z)
   planetGroup.worldToLocal(_ringP)
@@ -3051,7 +3008,7 @@ function printAt(world, kind, length, depth, turn = modelGroup.rotation.y, last 
   _ringQ.copy(planetGroup.quaternion).invert()
   _ringN.copy(_floorN).applyQuaternion(_ringQ)
   _printTo.set(Math.sin(turn), 0, Math.cos(turn)).applyQuaternion(_ringQ)
-  snowprints.spawn(_ringP, _ringN, _printTo, kind, length, depth)
+  prints.spawn(_ringP, _ringN, _printTo, kind, length, depth)
 }
 
 /** He has come down from a jump or a climb. */
@@ -3456,6 +3413,7 @@ if (import.meta.env.DEV) {
     get afloat() { return afloat },
     get ship() { return pirateShip },
     get prints() { return snowprints },
+    get sandprints() { return sandprints },
     get hearth() { return hearth },
     get critters() { return critters },
     get tricks() { return { canPat: canPat(), pat: patLucky, fetch: _fetch && { phase: _fetch.phase, t: _fetch.t }, fetchIn: _fetchIn, stay: _luckyStay, ball: { carried: snowball.carried, lying: snowball.lying, shown: snowball.mesh.visible }, sitting: !!lucky?.sitting } },
@@ -3535,6 +3493,9 @@ if (import.meta.env.DEV) {
     get order() { return HOP_ORDER.slice() },
     // for taking pictures of the world: the scene, the camera, his model
     get scene() { return scene },
+    get planet() { return planetGroup },
+    get model() { return planetModel },
+    get islands() { return islandObjects },
     get camera() { return camSystem.camera },
     get char() { return _charRoot },
     get cam() { return camSystem },
@@ -3559,7 +3520,6 @@ if (import.meta.env.DEV) {
     get calls() { return phoneCalls },
     get desert() { return desertLife },
     get fishing() { return fishing },
-    get signpost() { return signpost },
     get message() { return messageLeaves },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
     // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
@@ -3602,7 +3562,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (closeAnyOpenOverlay()) { e.preventDefault(); return }
     if (fishing?.on) { fishing.stand(); e.preventDefault(); return }
-    if (_signT >= 0) { readSigns(false); e.preventDefault(); return }
     if (islandUIState === 'detail') { closeIslandPanel(); e.preventDefault(); return }
   }
 
@@ -3641,7 +3600,6 @@ document.addEventListener('keydown', e => {
     else { ui.pressPopup(); openIslandPanel() }
   }
   // F opens whatever point of interest you're standing next to
-  if (key === 'f' && _signT >= 0) { if (!e.repeat) readSigns(false); return }
   if (key === 'f' && fishing?.on) { if (!e.repeat) fishing.press(); return }
   if (key === 'f') { ui.pressSubPopup(); openPoi() }
   // While a detail panel is open, only Esc / E / X act — ignore the map key
@@ -4084,9 +4042,8 @@ function animate() {
   tickArctic(dt)
   tickDesert(dt)
   tickDesertLife(dt)
-  tickSigns(dt)
   ripples.update(dt)
-  snowprints.update(dt)
+  snowprints.update(dt); sandprints.update(dt)
   snowball.update(dt)
   puffs.update(dt)
   tickBottle(dt)
@@ -4430,7 +4387,7 @@ function animate() {
       poi.marker.update(dt, poi.near, reducedMotion)
       if (poi.near && dist < nearestDist) { nearest = poi; nearestDist = dist }
     }
-    activePoi = fishing?.on || _signT >= 0 ? null : nearest
+    activePoi = fishing?.on ? null : nearest
     // The gramophone's circle: step in and it plays a random loop from the
     // shelf, fading as you walk out. F opens the shelf (and stops it).
     if (jukeboxProp) {
