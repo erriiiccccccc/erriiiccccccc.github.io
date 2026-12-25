@@ -496,6 +496,8 @@ body.reduced-motion .tc-spawn *, body.reduced-motion .tc-spawn .tc-word::after {
 @media (max-width: 640px) {
   #island-popup { bottom: 96px; }
   #sub-popup { bottom: calc(96px + 104px); }
+  /* on a phone the three round buttons stand up the right-hand side: a long prompt goes over the top of them, not through the map button */
+  body:has(#touch-controls.active) #sub-popup { bottom: calc(clamp(24px, 5vh, 48px) + 198px); }
   .tc-eb { font-size: 10px; letter-spacing: .16em; }
 }
 
