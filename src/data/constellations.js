@@ -77,7 +77,7 @@ export const CONSTELLATIONS = [
   },
   {
     key: 'guitar', name: 'The Guitar', color: '#F0C987', at: [342, 60], size: 0.8,
-    line: 'It leans by the campfire on Desert Island. F plays it.',
+    line: 'It leans by the campfire on Desert Island. Walk up and play it.',
     stars: turned([[0, 12.2, 2], [0, 9.4, 1], [0, 2.8, 2], [-2.7, 1.8, 1], [-1.9, -0.9, 1], [-4.8, -4.2, 2], [-3.1, -7.8, 1], [0, -8.9, 3], [3.1, -7.8, 1], [4.8, -4.2, 2], [1.9, -0.9, 1], [2.7, 1.8, 1], [0, -2.4, 2]], -32),
     lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 2], [2, 12], [12, 7]],
     fill: [[2, 3, 4, 5, 6, 7, 8, 9, 10, 11]],
