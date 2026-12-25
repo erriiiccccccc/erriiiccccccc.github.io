@@ -10,7 +10,11 @@ import { SIZE } from '../character/size.js'
 //
 // Tweak these three numbers:
 const DIST        = 14.5   // orbit radius (world units from character)
-const PITCH_DEF   = 0.38   // default pitch in radians (~22° above horizon)
+const PITCH_DEF   = 0.5    // default pitch in radians (~29° above horizon) on a wide screen
+const PITCH_TALL  = 0.7    // and on a tall one (a phone held upright, ~40°): it sees so little to either side that the
+                           // ground ahead of him is worth more than the sky, and its lower half is under the controls
+/** How far above the horizon the camera rests, for a screen of this shape. */
+const restPitch = (aspect) => THREE.MathUtils.lerp(PITCH_TALL, PITCH_DEF, THREE.MathUtils.smoothstep(aspect, 0.6, 1.3))
 const PITCH_MIN   = 0.05   // max looking up   (~3°)
 const PITCH_MAX   = 1.1    // max looking down  (~63°)
 
@@ -66,10 +70,11 @@ export class Camera {
 
     // Spherical angles
     this._yaw   = 0          // driven by heading
-    this._pitch = PITCH_DEF  // driven by RMB drag
+    this._pitchRest = restPitch(aspect)
+    this._pitch = this._pitchRest  // driven by RMB drag
 
     this._yawTarget   = 0
-    this._pitchTarget = PITCH_DEF
+    this._pitchTarget = this._pitchRest
 
     // Zoom
     this._dist       = DIST
@@ -125,6 +130,10 @@ export class Camera {
   }
 
   resize(aspect) {
+    // (a phone turned on its side: the resting angle follows, unless he has it somewhere of his own)
+    const rest = restPitch(aspect)
+    if (Math.abs(this._pitchTarget - this._pitchRest) < 0.01) this._pitchTarget = rest
+    this._pitchRest = rest
     this.camera.aspect = aspect
     this.camera.updateProjectionMatrix()
   }
@@ -196,7 +205,7 @@ export class Camera {
       this._snapTimer += dt
       if (this._snapTimer > 0.3) {
         this._yawTarget   += turnTo(this._yawTarget, heading) * (1 - Math.exp(-4 * dt))
-        this._pitchTarget += (PITCH_DEF - this._pitchTarget) * (1 - Math.exp(-3 * dt))
+        this._pitchTarget += (this._pitchRest - this._pitchTarget) * (1 - Math.exp(-3 * dt))
       }
     } else if (!moving) {
       this._snapTimer = 0

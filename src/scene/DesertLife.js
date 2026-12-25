@@ -8,13 +8,14 @@ import { Campfire } from './Campfire.js'
 import { Tumbleweeds, onMap } from './Tumbleweeds.js'
 import { Lizard } from './Lizard.js'
 
-const CAMP = { x: -2.95, y: -0.12, seat: [0.06, -1] }          // the fire, and which way from it the stump is: on the level shelf beside the tent
+const CAMP = { x: -2.95, y: -0.12, seat: [-0.45, 0.9] }        // the fire, and which way from it the stump is: on the level shelf beside the tent.
+                                                                // (The stump is on the side away from the signpost: between the two he could wedge himself, 25 Dec 2026)
 const WIND = [0.94, -0.34]                                      // the way the sand blows (Weather.js, desert_island)
 const SETTLE = 10                                               // seconds it goes on after he has left
 const SOLID = [
   { x: -0.09, y: -0.16, r: 1.25 }, { x: -3.8, y: -1.18, r: 0.16 }, { x: 0.25, y: 2.12, r: 0.24 }, { x: 2.38, y: 3.33, r: 0.32 }, { x: -3.0, y: 2.85, r: 0.22 },       // tent, signpost, cacti
   { x: -1.1, y: -3.58, r: 1.6 }, { x: 2.68, y: -2.26, r: 0.66 }, { x: 3.46, y: 2.03, r: 0.62 }, { x: -5.75, y: -0.1, r: 1.05 },                                          // the big rocks, the phone box
-  { x: CAMP.x, y: CAMP.y, r: 0.6 }, { x: CAMP.x + 0.1, y: CAMP.y - 1, r: 0.42 },
+  { x: CAMP.x, y: CAMP.y, r: 0.6 }, { x: CAMP.x + CAMP.seat[0], y: CAMP.y + CAMP.seat[1], r: 0.42 },
 ]
 const SMALL = [{ x: 2, y: 2.36, r: 0.26 }, { x: 1.58, y: -0.67, r: 0.16 }, { x: -1.69, y: 1.21, r: 0.2 }, { x: -1.01, y: 1.99, r: 0.44 }]      // the small rocks and the skull: a tumbleweed minds them, the lizard lies on them
 const BASK = [[-1.69, 1.21], [2.0, 2.36], [1.58, -0.67], [-2.05, 2.3], [-0.15, 2.62], [-2.35, 0.75], [1.75, 0.9]]
