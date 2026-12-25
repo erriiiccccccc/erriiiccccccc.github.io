@@ -326,9 +326,10 @@ export class MeadowLife {
    * @param {THREE.Object3D} o.planet
    * @param {{at: THREE.Vector3, r: number, low?: number}[]} o.clear   what stands on the grass (planet space): nothing
    *        grows within `r` of it, or with `low`, the grass is kept short there (0 to 1) and no flowers grow
+   * @param {{p: THREE.Vector3, kind: number, tint: string, tall?: number}[]} [o.beds]   flowers planted by hand (the garden path's beds): which of FLOWERS, and its colour
    * @param {number} [o.much]              how thick the grass is, 0 to 1
    */
-  constructor({ ground, planet, clear = [], much = 1 }) {
+  constructor({ ground, planet, clear = [], beds = [], much = 1 }) {
     const rand = dice(20261225), tops = topsOf(ground, planet), spot = { p: V(), n: V() }
     const colour = ground[0].material._origColor || ground[0].material.color
     this.uniforms = { uTime: { value: 0 }, uHim: { value: V(0, 999, 0) }, uDog: { value: V(0, 999, 0) }, uWind: { value: WIND.clone() }, uCalm: { value: 0 } }
@@ -337,14 +338,14 @@ export class MeadowLife {
     const room = (p) => { let k = 1; for (const c of clear) { const d = p.distanceTo(c.at); if (d < c.r) k = Math.min(k, c.low ?? 0); else if (d < c.r + 0.35) k = Math.min(k, lerp(c.low ?? 0, 1, (d - c.r) / 0.35)) } return k }
 
     // ── grass ──
-    const want = Math.round(tops.area * 32), tuft = tuftGeometry(rand, colour)
+    const want = Math.round(tops.area * 19), tuft = tuftGeometry(rand, colour)
     const grass = this.grass = new THREE.InstancedMesh(tuft, swaying(this.uniforms, true), want)
     const lit = new Float32Array(want * 3), tint = new THREE.Color(), q = new THREE.Quaternion(), yUp = V(0, 1, 0), turn = new THREE.Quaternion(), size = V()
     let n = 0
     for (let i = 0; i < want; i++) {
       tops.pick(rand(), rand(), rand(), spot)
       const k = room(spot.p), long = patch(spot.p), r = rand(), r2 = rand(), r3 = rand()
-      if (k <= 0.02 || long < 0.07 + r * 0.1) continue                     // bare ground shows through in a few places
+      if (k <= 0.02 || long < 0.2 + r * 0.16) continue                     // lawn shows through between the longer patches
       const tall = (0.11 + 0.17 * long * long + r2 * 0.05) * (0.3 + 0.7 * k), wide = 0.8 + r3 * 0.4
       _up.copy(spot.p).normalize()
       q.setFromUnitVectors(yUp, _up).multiply(turn.setFromAxisAngle(yUp, r * 6.283))
@@ -362,12 +363,12 @@ export class MeadowLife {
 
     // ── flowers: they come in drifts, a kind and a colour to each ──
     const drifts = []
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 24; i++) {
       tops.pick(rand(), rand(), rand(), spot)
       if (room(spot.p) < 1) continue
       let kind = 0, r = rand(); while (kind < FLOWERS.length - 1 && r > FLOWERS[kind].share) r -= FLOWERS[kind++].share
       const f = FLOWERS[kind]
-      drifts.push({ at: spot.p.clone(), r: 0.55 + rand() * 0.75, kind, tint: f.tints[Math.floor(rand() * f.tints.length)], many: 5 + Math.floor(rand() * 11) })
+      drifts.push({ at: spot.p.clone(), r: 0.55 + rand() * 0.75, kind, tint: f.tints[Math.floor(rand() * f.tints.length)], many: 4 + Math.floor(rand() * 7) })
     }
     const made = FLOWERS.map(() => [])
     this.heads = []
@@ -379,6 +380,13 @@ export class MeadowLife {
       const f = FLOWERS[d.kind], tall = lerp(f.tall[0], f.tall[1], rand())
       made[d.kind].push({ p: spot.p.clone(), n: spot.n.clone(), tall, turn: rand() * 6.283, tint: rand() < 0.14 ? f.tints[Math.floor(rand() * f.tints.length)] : d.tint })
       this.heads.push(spot.p.clone().addScaledVector(_up.copy(spot.p).normalize(), tall * 1.06))
+    }
+    // and the ones planted in beds
+    for (const b of beds) {
+      const f = FLOWERS[b.kind], tall = lerp(f.tall[0], f.tall[1], rand()) * (b.tall ?? 1)
+      _up.copy(b.p).normalize()
+      made[b.kind].push({ p: b.p.clone(), n: _up.clone(), tall, turn: rand() * 6.283, tint: b.tint })
+      this.heads.push(b.p.clone().addScaledVector(_up, tall * 1.06))
     }
     this.flowers = FLOWERS.map((f, kind) => {
       const list = made[kind], g = f.make(), mesh = new THREE.InstancedMesh(g, swaying(this.uniforms, false), Math.max(1, list.length))

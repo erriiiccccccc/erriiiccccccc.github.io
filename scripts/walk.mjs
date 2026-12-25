@@ -7,8 +7,8 @@
  * It starts its own dev server (the dev build exposes window.__ew, which lets the script warp instead
  * of walking), then at each screen size: closes the intro, dives into all six islands, plays every
  * project on Mountain, opens each Meadow close-up (Jukebox, Doodle Wall, Lucky) and the Island Map,
- * sits him down to fish, looks through the telescope, and opens a project from its cairn and a role
- * from its basalt column.
+ * sits him down to fish, looks through the telescope, opens a project from its cairn and a role
+ * from its basalt column, and (with a keyboard) walks the clear ways to the crater and the flag, which F raises.
  *
  * A run fails on: a page error, a console error, a request that failed or came back 4xx/5xx, a step
  * that threw, a project whose clip did not play, or text inside a panel that is cut off or off screen.
@@ -159,7 +159,7 @@ try {
       await closePanel()
     }
 
-    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'cairn', 'basalt'].includes(k)))
+    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'cairn', 'basalt', 'flagpole'].includes(k)))
     await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
     for (const key of pois) {
       await step(`10-closeup-${key}`, async () => { await p.evaluate(k => window.__ew.openPoi(k), key); await p.waitForTimeout(4500) })
@@ -207,6 +207,46 @@ try {
       await p.waitForSelector('#world-panel.is-open', { timeout: 15000 }); await p.waitForTimeout(2500)
     })
     await closePanel()
+    // the clear ways: hold W from where each island is walked onto, up to its crater and its flag, and he must never stop
+    // (points in paces east and north of the island's middle; the last number is how near the end counts as there)
+    if (!phone) {
+      const WAYS = [
+        ['lava_island', 'the columns to the crater', [[-7.6, -1.9], [-6.5, -2.0], [-5.3, -1.6], [-4.6, 0.0], [-3.3, 0.0], [-2.3, 1.0], [-1.5, 1.5], [-1.0, 2.0], [0.2, 2.3], [1.0, 2.5]], 0.5],
+        ['lava_island', 'the north shore to the crater', [[2.25, 6.8], [3, 2.5]], 2.4],
+        ['mountain_island', 'the cairns to the flag', [[-8, -0.9], [-8, -0.25], [-6, -0.25], [-4.75, -1], [-4.5, 1], [-3, 1], [-1.5, 1.5], [-1.5, -0.5], [0.25, -0.5], [1.5, -1.75], [1.75, -0.5], [2, 1], [0.5, 2.25], [2, 3.5], [3.5, 2.5]], 1.0],
+      ]
+      await step('15-clear-ways', async () => {
+        for (const [isl, name, pts, near] of WAYS) {
+          const at = ([u, v]) => p.evaluate(([isl, u, v]) => window.__ew.groundAt(isl, u, v)?.toArray(), [isl, u, v])
+          const first = await at(pts[0])
+          if (!first) throw new Error(`${name}: its first point is off the island`)
+          await p.evaluate(a => window.__ew.put(a, 0), first); await p.waitForTimeout(900)
+          for (let k = 1; k < pts.length; k++) {
+            const goal = await at(pts[k])
+            if (!goal) throw new Error(`${name}: point ${k} is off the island`)
+            const want = k === pts.length - 1 ? near : 0.45
+            let best = Infinity, stuck = 0, there = false
+            await p.keyboard.down('w')
+            try {
+              for (let n = 0; n < 150 && !there; n++) {
+                const d = await p.evaluate(g => window.__ew.faceTo(g), goal)
+                if (d < want) there = true
+                else { stuck = d > best - 0.02 ? stuck + 1 : 0; best = Math.min(best, d); if (stuck > 6) break; await p.waitForTimeout(160) }
+              }
+            } finally { await p.keyboard.up('w') }
+            if (!there) throw new Error(`${name}: he stopped ${best.toFixed(1)} short of point ${k} of ${pts.length - 1}`)
+          }
+        }
+      })
+      // he is at the pole now: walking up to it does nothing, F hauls the flag up
+      await step('16-flag', async () => {
+        await p.waitForFunction(() => window.__ew.near === 'flagpole', null, { timeout: 15000 })
+        if (await p.evaluate(() => window.__ew.summit.raised)) throw new Error('the flag went up before F')
+        await p.keyboard.press('f'); await p.waitForTimeout(1500)
+        if (!(await p.evaluate(() => window.__ew.summit.raised))) throw new Error('F at the pole did not raise the flag')
+        await p.waitForTimeout(8500)
+      })
+    }
     if (!phone) {
       await step('20-map', async () => { await p.keyboard.press('m'); await p.waitForTimeout(1800) })
       await p.keyboard.press('Escape')

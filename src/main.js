@@ -61,6 +61,7 @@ import { Dolphins } from './scene/Dolphins.js'
 import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
 import { DesertLife } from './scene/DesertLife.js'
 import { MeadowLife } from './scene/MeadowLife.js'
+import { GardenPath } from './scene/GardenPath.js'
 import { Waypost } from './scene/Waypost.js'
 import { Cairns, Summit } from './scene/MountainTrail.js'
 import { PROJECTS } from './islands/projectsData.js'
@@ -2247,9 +2248,36 @@ function setupMeadowLife(model) {
     const at = planetGroup.worldToLocal(new THREE.Box3().setFromObject(_scopeRoot).getCenter(new THREE.Vector3()))
     clear.push({ at: surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(at.clone()), new Set(_scopeRoot.children.concat(_scopeRoot)))?.position ?? at, r: 0.5 })
   }
-  meadowLife = new MeadowLife({ ground, planet: planetGroup, clear, much: 0.4 + 0.6 * qualitySettings.particleScale })
+  // the garden path: stones from where he lands to each thing and down to the dock, beds along it, shrubs at its bends
+  const G = ([u, v]) => groundAt(MEADOW_ISLAND, u, v)
+  const ways = GARDEN_WAYS.map(w => w.map(G)).filter(w => w.every(Boolean)), hub = G(GARDEN_WAYS[0][0])
+  if (hub && ways.length === GARDEN_WAYS.length) {
+    const landAt = (dir) => surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(dir.clone().multiplyScalar(12)))?.position ?? null
+    gardenPath = new GardenPath({ ways, hub, landAt, beds: GARDEN_BEDS, shrubs: GARDEN_SHRUBS.map(([u, v, size]) => ({ at: G([u, v]), size })).filter(s => s.at) })
+    planetGroup.add(gardenPath.group)
+    lightWithIsland(gardenPath.group, MEADOW_ISLAND)
+    for (const s of gardenPath.stones) clear.push({ at: s.at, r: s.r })
+    for (const s of gardenPath.shrubsAt) clear.push({ at: s.at, r: s.r })
+  }
+  meadowLife = new MeadowLife({ ground, planet: planetGroup, clear, beds: gardenPath?.plants, much: 0.4 + 0.6 * qualitySettings.particleScale })
   planetGroup.add(meadowLife.group)
 }
+// The garden path, in paces east and north of the island's middle (groundAt). Every way starts where he lands.
+const GARDEN_WAYS = [
+  [[0.3, -0.75], [-0.8, -1.7], [-2.1, -2.5], [-3.3, -3.6], [-4.35, -4.45]],        // down to the dock
+  [[0.3, -0.75], [-0.5, -0.55], [-1.15, -0.4]],                                    // to the Jukebox's circle
+  [[0.3, -0.75], [0.25, 0.2], [0.4, 1.1]],                                         // to the Doodle Wall's
+  [[0.3, -0.75], [1.0, -0.5], [1.45, 0.32], [2.05, 0.75], [2.45, 0.98]],           // past the signpost to the telescope
+]
+const GARDEN_BEDS = [                                                              // kind: 0 daisies, 1 tulips, 2 lavender
+  { way: 0, from: 0.2, to: 0.45, kind: 1, tints: ['#f2514a', '#ffd23e'] },
+  { way: 0, from: 0.58, to: 0.88, kind: 2, tints: ['#8f7af2', '#c080ee'] },
+  { way: 2, from: 0.5, to: 0.92, kind: 1, tints: ['#ff8a3c', '#e964a4'] },
+  { way: 3, from: 0.42, to: 0.74, kind: 0, tints: ['#ffffff', '#ffd6e8'] },
+]
+const GARDEN_SHRUBS = [[1.15, -1.5, 0.5], [-1.3, -1.2, 0.42], [-2.95, -2.55, 0.5], [-3.5, -4.4, 0.46], [-4.75, -3.85, 0.4], [0.95, 0.8, 0.42], [-0.5, 0.4, 0.36]]
+let gardenPath = null
+for (let i = 0; i < GARDEN_SHRUBS.length; i++) footing.block(() => gardenPath?.shrubPosts?.[i], { r: GARDEN_SHRUBS[i][2] * 0.4 })
 function tickMeadow(dt) {
   if (!meadowLife) return
   const here = activeIslandName === MEADOW_ISLAND
@@ -3890,6 +3918,8 @@ if (import.meta.env.DEV) {
       planetGroup.updateMatrixWorld(true)
       heading = h; walkVel = 0; jumpOffset = 0; jumpVelocity = 0; isGrounded = true; floorY = null
     },
+    // Turn him to face a point of the planet (planet space) without stopping him: a scripted walk steers with it
+    faceTo: (at) => { const w = planetGroup.localToWorld(new THREE.Vector3().fromArray(at)); heading = Math.atan2(w.x, -w.z); return Math.hypot(w.x, w.z) },
     // Where Hui Sin would stand for a given turn and distance (in the world file's own space), for tuning
     spotFor: (turn, out) => { const sp = huiSinSpot(turn, out); return sp && planetModel.worldToLocal(planetGroup.localToWorld(sp.position.clone())).toArray() },
     // Where the world and the props built onto it ended up (to compare before and after a new world file)
