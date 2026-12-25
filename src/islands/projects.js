@@ -22,6 +22,9 @@ import { esc, pad2 as pad, calm, lineIcon as svg } from '../ui/util.js'
 
 const N = PROJECTS.length
 const FINE = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? true
+// The phone layout (the demo on top, the words scrolling under it) needs a tall screen. A phone held sideways is
+// short and wide: it gets the laptop layout, which steps things out until it fits (fit(), below). Same test as overlay.css.
+const PHONE = window.matchMedia('(max-width: 760px) and (orientation: portrait)')
 
 const ICON = {
   hub: svg('<rect x="3" y="4" width="18" height="11" rx="2"/><path d="M4 19h3M10.5 19h3M17 19h3"/>'),
@@ -143,11 +146,12 @@ export function initProjects(root) {
   ro.observe(gh)
 
   // Short screens: nothing is cut mid-sentence. When the words don't fit under the top bar, the tags
-  // step out first, then the story line. The title and the outcome line always stay whole.
+  // step out first, then the story line, and last the badges move down beside the role and year (a phone
+  // held sideways: they were sliding up under the panel's title). The title and the outcome line always stay whole.
   function fit() {
-    gh.classList.remove('fit-1', 'fit-2')
-    if (window.matchMedia('(max-width: 760px)').matches) return        // phones scroll the words instead
-    for (const c of ['fit-1', 'fit-2']) { if (info.offsetHeight <= mid.clientHeight) break; gh.classList.add(c) }
+    gh.classList.remove('fit-1', 'fit-2', 'fit-3')
+    if (PHONE.matches) return        // phones scroll the words instead
+    for (const c of ['fit-1', 'fit-2', 'fit-3']) { if (info.offsetHeight <= mid.clientHeight) break; gh.classList.add(c) }
   }
 
   const video = () => layers[front].querySelector('video')
@@ -192,7 +196,7 @@ export function initProjects(root) {
   // simply fills the stage as every other one does.
   function placeWin() {
     let best = null
-    if (PROJECTS[cur]?.windowed && !window.matchMedia('(max-width: 760px)').matches) {
+    if (PROJECTS[cur]?.windowed && !PHONE.matches) {
       const g = gh.getBoundingClientRect(), r = (s) => $(s).getBoundingClientRect(), c = r('.gh-count')
       // the words' right edge from the layout, not their box, which is still sliding in
       const x0 = r('.gh-mid').left - g.left + parseFloat(getComputedStyle(mid).paddingLeft) + info.offsetWidth + 48

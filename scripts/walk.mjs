@@ -29,8 +29,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = join(root, '.walk')
 const ALL_SIZES = [[1536, 703], [1280, 585], [390, 844], [844, 390]]      // two laptops, a phone upright, a phone on its side
 const want = process.argv[2] ? process.argv[2].split(',') : null
-const SIZES = ALL_SIZES.filter(([w, h]) => !want || want.includes(`${w}x${h}`))
-if (!SIZES.length) { console.error('No such size. Known: ' + ALL_SIZES.map(s => s.join('x')).join(', ')); process.exit(1) }
+// Any size can be asked for by name, not only the usual four: `node scripts/walk.mjs 667x375` walks a small phone on its side.
+const SIZES = want ? want.map(s => s.split('x').map(Number)) : ALL_SIZES
+if (SIZES.some(([w, h]) => !(w >= 280 && h >= 280))) { console.error('Sizes are given as WIDTHxHEIGHT, with commas between them. The usual ones: ' + ALL_SIZES.map(s => s.join('x')).join(', ')); process.exit(1) }
 
 // Runs in the page: text inside any open panel that is cut off, or off screen with no way to scroll to it.
 const AUDIT = () => {

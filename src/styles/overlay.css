@@ -1234,6 +1234,17 @@ html.glass-solid #world-panel[data-shell="frost"] .wp-card {
    (projects.js measures and sets fit-1 / fit-2; nothing is ever cut mid-sentence) ── */
 .gh.fit-1 .gh-tags { display: none; }
 .gh.fit-2 .gh-blurb { display: none; }
+/* fit-3, a phone held sideways: the badges leave their own row and sit beside the role and year */
+.gh.fit-3 .gh-info { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.7rem; }
+.gh.fit-3 .gh-info > * { flex: 0 0 100%; order: 6; }
+.gh.fit-3 .gh-title { order: 1; }
+.gh.fit-3 .gh-meta { order: 2; flex: 0 0 auto; }
+.gh.fit-3 .gh-badges { order: 3; flex: 0 1 auto; min-height: 0; margin: 0; }
+.gh.fit-3 .gh-info::after { content: ''; flex: 0 0 100%; order: 4; }          /* ends that row: the outcome line starts below it */
+.gh.fit-3 .gh-outcome { order: 5; max-width: 52ch; margin-bottom: 0.3rem; font-size: 1rem; }
+.gh.fit-3 .gh-title { font-size: clamp(1.9rem, 4vw, 2.4rem); }
+.gh.fit-3 .gh-meta { margin: 0.35rem 0 0.4rem; }
+.gh.fit-3 .gh-cta { margin-top: 0.6rem; }
 @media (max-height: 760px) and (min-width: 761px) {
   .gh-title { font-size: clamp(2.2rem, 4.5vw, 3.8rem); }
   .gh-badges { margin-bottom: 0.55rem; }
@@ -1241,8 +1252,9 @@ html.glass-solid #world-panel[data-shell="frost"] .wp-card {
 }
 @media (hover: none) { .gh-keys { display: none; } .gh-float { display: none; } .gh .gh-switch-b { min-height: 44px; } }
 
-/* ── Phones: the demo sits on top at its own shape, the words scroll under it ── */
-@media (max-width: 760px) {
+/* ── Phones, upright: the demo sits on top at its own shape, the words scroll under it.
+   (Held sideways, a small phone is under 760 wide too, but far too short for this: it keeps the laptop layout.) ── */
+@media (max-width: 760px) and (orientation: portrait) {
   .gh { --gx: 1.1rem; }
   .gh-stage { inset: var(--gh-top) 0 auto 0; aspect-ratio: 16 / 10; }
   .gh-bg { inset: 0; transform: none; }
@@ -2969,12 +2981,14 @@ body.cu-drawing #canvas { touch-action: none; }   /* a finger draws instead of p
 .cu-wall .cu-field { color: var(--cu-ink); border-color: rgba(226, 232, 255, .25); }
 
 /* tablets and small laptops: the records and the studio get more of the width */
-@media (min-width: 761px) and (max-width: 1000px) {
+@media (min-width: 761px) and (max-width: 1000px), (max-width: 760px) and (orientation: landscape) {
   .cu-col { width: min(52%, 440px); }
   .cu-studio { width: min(80%, 720px); }
 }
 
-@media (max-width: 760px) {
+/* a phone held upright: the panel runs along the bottom. (A small phone on its side is under 760 wide too, but
+   has no height for that: it takes the rule after this one.) */
+@media (max-width: 760px) and (orientation: portrait) {
   .cu-col { left: 5%; right: 5%; width: auto; top: auto; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: none; }
   .cu-recs { height: min(40vh, 340px); }   /* a set height, so the gramophone's space above doesn't shift as records load */
   .cu-studio { left: 3%; right: 3%; width: auto; top: auto; height: 74%; grid-template-columns: 1fr; overflow-y: auto; }
@@ -2983,7 +2997,7 @@ body.cu-drawing #canvas { touch-action: none; }   /* a finger draws instead of p
   .cu-wall { left: 3%; right: 3%; width: auto; top: auto; height: 50%; }
 }
 /* a phone on its side: the shelf is the full height of the screen, so everything on it is a size smaller */
-@media (max-height: 480px) and (min-width: 761px) {
+@media (max-height: 480px) and (orientation: landscape) {
   .cu-col { gap: 6px; width: min(50%, 460px); }
   .cu-col .cu-eyebrow { display: none; }
   .cu-col .cu-h { font-size: 24px; }
