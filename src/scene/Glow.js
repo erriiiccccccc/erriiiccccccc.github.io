@@ -77,6 +77,25 @@ void main() {
 }
 `
 
+// Hot air over the crater on Lava: the part of the frame round one point is drawn again, each row of it
+// pushed a little to one side and back, in waves that climb.
+const HAZE_VERT = /* glsl */`
+uniform vec4 box;
+varying vec2 vUv; varying vec2 vIn;
+void main() { vIn = position.xy; vec2 p = box.xy + position.xy * box.zw; vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }
+`
+const HAZE = /* glsl */`
+precision highp float;
+uniform sampler2D map; uniform float time; uniform float amount;
+varying vec2 vUv; varying vec2 vIn;
+void main() {
+  float m = smoothstep(1.0, 0.2, length(vIn)) * amount;
+  float rise = vUv.y * 70.0 - time * 4.2;
+  vec2 off = vec2(sin(rise + vUv.x * 40.0) + 0.5 * sin(rise * 1.9 + vUv.x * 71.0 + 1.3), 0.4 * sin(rise * 1.3 + vUv.x * 23.0)) * m;
+  gl_FragColor = vec4(texture2D(map, vUv + off).rgb, 1.0);
+}
+`
+
 const LEVELS = 4          // quarter, eighth, sixteenth, thirty-second of the frame
 
 export class Glow {
@@ -101,6 +120,10 @@ export class Glow {
     this._prefilter = mat(PREFILTER, { map: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: threshold }, knee: { value: knee } })
     this._downMat = mat(DOWN, { map: { value: null }, texel: { value: new THREE.Vector2() } })
     this._upMat = mat(UP, { map: { value: null }, base: { value: null }, texel: { value: new THREE.Vector2() }, spread: { value: spread } })
+    /** Hot air to draw this frame: `{ x, y }` its middle and `{ w, h }` its half size, all in clip space (-1 to 1); `amount`, how far it bends (about 0.002); or null. */
+    this.haze = null
+    this._time = 0
+    this._haze = new THREE.ShaderMaterial({ vertexShader: HAZE_VERT, fragmentShader: HAZE, uniforms: { map: { value: null }, box: { value: new THREE.Vector4() }, time: { value: 0 }, amount: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false })
     this._final = mat(FINAL, { map: { value: null }, strength: { value: strength } }, {
       // Screen, not add: light spills onto the dark around a bright thing, and a surface that is already
       // bright (snow, sand, the sun's disc) keeps its detail instead of washing out to white.
@@ -113,7 +136,7 @@ export class Glow {
     if (!this.enabled) return
     const r = this.renderer, was = r.getRenderTarget()
     const rt = new THREE.WebGLRenderTarget(2, 2)
-    for (const m of [this._prefilter, this._downMat, this._upMat, this._final]) { this._quad.material = m; r.setRenderTarget(rt); r.render(this._scene, this._cam) }
+    for (const m of [this._prefilter, this._downMat, this._upMat, this._final, this._haze]) { this._quad.material = m; r.setRenderTarget(rt); r.render(this._scene, this._cam) }
     r.setRenderTarget(was)
     rt.dispose()
   }
@@ -174,6 +197,11 @@ export class Glow {
     }
 
     r.autoClear = false
+    if (this.haze && this.haze.amount > 0) {
+      const z = this.haze, u = this._haze.uniforms
+      u.map.value = this._frame; u.box.value.set(z.x, z.y, z.w, z.h); u.amount.value = z.amount; u.time.value = (this._time += 1 / 60)
+      this._pass(this._haze, null)
+    }
     this._final.uniforms.map.value = small.texture
     this._final.uniforms.strength.value = this.strength
     this._pass(this._final, null)

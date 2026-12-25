@@ -65,6 +65,8 @@ import { Waypost } from './scene/Waypost.js'
 import { Cairns, Summit } from './scene/MountainTrail.js'
 import { PROJECTS } from './islands/projectsData.js'
 import { openProjectsAt } from './islands/projects.js'
+import { LavaWorks } from './scene/LavaWorks.js'
+import { ROLES, openStrataAt } from './islands/experience.js'
 import { FishingSpot } from './scene/FishingSpot.js'
 import { Fishing } from './islands/fishing.js'
 import { PhoneCalls } from './islands/phoneCalls.js'
@@ -1044,6 +1046,8 @@ perfMark('world_download_start')
       try { setupMeadowLife(model) } catch (err) { console.warn('[meadow] the grass stays bare:', err) }
       await yieldToMain()
       try { setupMountainTrail() } catch (err) { console.warn('[mountain] no trail:', err) }
+      await yieldToMain()
+      try { setupLava(model) } catch (err) { console.warn('[lava] the island stays cold:', err) }
       await yieldToMain()
 
       // Lucky, Eric's dog, waiting on Arctic (a surprise: no arrow, no marker)
@@ -2236,6 +2240,15 @@ function groundAt(name, u, v) {
   const dir = a < 1e-6 ? d.clone() : d.clone().multiplyScalar(Math.cos(a)).addScaledVector(t.normalize(), Math.sin(a))
   return surfaceAt(name, planetGroup.localToWorld(dir.multiplyScalar(12)))?.position ?? null
 }
+/** The same spot as a direction from the planet's middle, whether or not the island reaches that far. */
+function groundDir(name, u, v) {
+  const d = islandDirs[name]
+  if (!d) return null
+  const ref = Math.abs(d.y) > 0.9 ? _isRef.set(0, 0, -1) : _isRef.set(0, 1, 0)
+  const e = _isE.crossVectors(ref, d).normalize(), n = _isN.crossVectors(d, e)
+  const a = Math.hypot(u, v) / 12, t = _isT.set(0, 0, 0).addScaledVector(e, u).addScaledVector(n, v)
+  return a < 1e-6 ? d.clone() : d.clone().multiplyScalar(Math.cos(a)).addScaledVector(t.normalize(), Math.sin(a))
+}
 const _isRef = new THREE.Vector3(), _isE = new THREE.Vector3(), _isN = new THREE.Vector3(), _isT = new THREE.Vector3()
 
 // ── Mountain: a cairn for each project along the trail, and the flag at the top (scene/MountainTrail.js) ──
@@ -2341,6 +2354,121 @@ function tickMountain(dt) {
       if (_summitShotT < 0 || !ours || !here) { _summitShotT = -1; if (ours) camSystem.clearShot(reducedMotion ? 0.01 : 1.4) }
     }
   }
+}
+
+// ── Lava, alive: the crater, its river, and a basalt column for each role (scene/LavaWorks.js) ──────────
+// In paces east and north of the island's middle (groundAt). The crater stands on the high ground he comes to
+// first from Meadow; the river leaves it southward, the way the ground falls, and goes over the island's edge;
+// the columns go down the slope to the west, the newest role by the crater and the oldest by the shore.
+const LAVA_ISLAND = 'lava_island'
+const CRATER_AT = [2.9, 2.6]
+const LAVA_RIVER = [[2.8, 0.55], [2.25, -0.7], [2.75, -2.0], [2.3, -3.4], [1.5, -4.6], [0.85, -5.7], [0.5, -6.75]]
+const LAVA_MOUTH = [0.3, -7.7]
+const LAVA_BRIDGE = 0.5
+const BASALT_PATH = [[0.1, 3.0], [-0.5, 1.6], [-1.3, 2.0], [-2.4, 0.9], [-3.3, 1.6], [-4.4, 0.5], [-5.2, -0.7], [-5.9, -1.7]]
+const ERUPTS_EVERY = [150, 240]                // seconds between eruptions while he is there
+let lavaWorks = null, basaltPoi = null
+let _basaltWas = -1, _eruptIn = 0, _rimSeen = false, _shake = 0, _shakeT = 0
+const _lvHim = new THREE.Vector3(), _lvP = new THREE.Vector3(), _lvQ = new THREE.Vector3(), _lvC = new THREE.Vector3(), _shakeOff = new THREE.Vector3()
+function setupLava(model) {
+  if (!islandDirs[LAVA_ISLAND]) return
+  const crater = groundAt(LAVA_ISLAND, ...CRATER_AT)
+  const river = LAVA_RIVER.map(([u, v]) => groundAt(LAVA_ISLAND, u, v)).filter(Boolean)
+  if (!crater || river.length < 3) return
+  // where the river meets the sea: straight down onto the water from above the mouth
+  const sea = findInWorld(model, 'planet:sea'), off = groundDir(LAVA_ISLAND, ...LAVA_MOUTH)
+  let mouth = null
+  if (sea && off) {
+    planetGroup.updateMatrixWorld(true)
+    const w = off.clone().transformDirection(planetGroup.matrixWorld), core = new THREE.Vector3().setFromMatrixPosition(planetGroup.matrixWorld)
+    _dropRay.set(core.clone().addScaledVector(w, 60), w.clone().negate()); _dropRay.layers.enableAll()
+    const hit = _dropRay.intersectObject(sea, true)[0]
+    if (hit) mouth = planetGroup.worldToLocal(hit.point.clone())
+  }
+  mouth ||= river[river.length - 1].clone().multiplyScalar(0.97)
+  const line = new THREE.CatmullRomCurve3(BASALT_PATH.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal')
+  const marks = []
+  ROLES.forEach((r, i) => {
+    const t = ROLES.length > 1 ? i / (ROLES.length - 1) : 0, on = line.getPointAt(t), way = line.getTangentAt(t), side = i % 2 ? 1 : -1
+    const at = groundAt(LAVA_ISLAND, on.x - way.y * 0.7 * side, on.y + way.x * 0.7 * side), face = groundAt(LAVA_ISLAND, on.x, on.y)
+    if (at && face) marks.push({ at, face, year: r.yr, tall: 0.78 + (ROLES.length - 1 - i) * 0.15, role: i })
+  })
+  lavaWorks = new LavaWorks({ crater, river, mouth, bridge: LAVA_BRIDGE, marks })
+  lavaWorks.roles = marks.map(m => m.role)
+  planetGroup.add(lavaWorks.group)
+  for (const o of [lavaWorks.rim, lavaWorks.banks, lavaWorks.columns]) lightWithIsland(o, LAVA_ISLAND)
+  // what he cannot walk into: the crater, the columns, and the river but for its two slabs
+  footing.block(() => lavaWorks.frame, { r: 1.7 })
+  for (const post of lavaWorks.posts) footing.block(() => post, { r: 0.5 })
+  lavaWorks.dams = lavaWorks.course.filter((m, i) => i % 2 === 0 && m.t > 0.1 && m.t < 0.9 && Math.abs(m.t - LAVA_BRIDGE) > 0.065).map(m => { const o = new THREE.Object3D(); o.position.copy(m.p); lavaWorks.group.add(o); return o })
+  for (const dam of lavaWorks.dams) footing.block(() => dam, { r: 0.3 })
+  if (marks.length) {
+    basaltPoi = addPoi({
+      key: 'basalt', target: lavaWorks.posts[0], island: LAVA_ISLAND, arrow: false,
+      color: 0xFF7043, iconKey: 'flame', title: ROLES[0].role, sub: 'open this layer', foundSub: 'open this layer',
+      range: 1,
+      measure: () => (lavaWorks.near < 0 ? Infinity : 0),
+      open: () => { if (lavaWorks.near >= 0) { openStrataAt(lavaWorks.roles[lavaWorks.near]); openIslandPanel() } },
+    })
+  }
+  _eruptIn = ERUPTS_EVERY[0] + Math.random() * (ERUPTS_EVERY[1] - ERUPTS_EVERY[0])
+}
+function eruptLava() {
+  if (!lavaWorks || reducedMotion) return
+  lavaWorks.erupt(); sfx.rumble()
+  _shake = 1
+}
+function tickLava(dt) {
+  if (!lavaWorks) return
+  const here = activeIslandName === LAVA_ISLAND && !isTeleporting && sceneStarted
+  planetGroup.worldToLocal(_lvHim.copy(modelGroup.position))
+  const lit = lavaWorks.update(dt, { here, him: _lvHim, calm: reducedMotion, light: THREE.MathUtils.clamp(islandLevel(LAVA_ISLAND), 0, 1), camera: camSystem.camera, height: renderer.domElement.height })
+  if (lit >= 0) sfx.basalt(lit)
+  if (lavaWorks.near !== _basaltWas) {
+    _basaltWas = lavaWorks.near
+    if (lavaWorks.near >= 0) {
+      const r = ROLES[lavaWorks.roles[lavaWorks.near]]
+      basaltPoi.title = r.role; basaltPoi.sub = basaltPoi.foundSub = `${r.org}, ${r.yr.toLowerCase()}: open this layer`
+      if (_subPromptPoi === basaltPoi) _subPromptPoi = null
+    }
+  }
+  // it erupts the first time he comes up to the rim, and then every few minutes while he is on the island
+  const free = here && !ui.isPanelOpen() && !isAnyOverlayOpen() && !presentationMode
+  if (free) {
+    const far = lavaWorks.foot.distanceTo(_lvHim)
+    if (!_rimSeen && far < 3.1) { _rimSeen = true; eruptLava() }
+    else if ((_eruptIn -= dt) < 0) { _eruptIn = ERUPTS_EVERY[0] + Math.random() * (ERUPTS_EVERY[1] - ERUPTS_EVERY[0]); eruptLava() }
+  }
+  // its light, borrowed from the ship's fireworks: nobody sees both at once
+  if (here || lavaWorks.lightOn) {
+    lavaWorks.lightOn = here
+    if (here) {
+      shipSky.worldToLocal(lavaWorks.frame.localToWorld(burstLight.position.copy(lavaWorks.glowAt)))
+      burstLight.color.set(0xff6a22); burstLight.distance = 9; burstLight.intensity = 9 * lavaWorks.glow
+    } else { burstLight.distance = 60; burstLight.intensity = 0 }
+  }
+  // hot air over the pool, when it is in view and on this side of the world
+  let haze = null
+  if (here && !reducedMotion && qualitySettings.glow) {
+    const cam = camSystem.camera
+    lavaWorks.frame.localToWorld(_lvP.set(0, 1.25, 0)); lavaWorks.frame.localToWorld(_lvQ.set(0, 0.3, 0))
+    const toCam = _lvC.copy(cam.position).sub(_lvQ), up = _lvP.clone().sub(_lvQ).normalize()
+    const far = toCam.length()
+    if (toCam.dot(up) / far > -0.2 && far < 30) {
+      _lvP.project(cam)
+      const half = 1.7 / (far * Math.tan(cam.fov * Math.PI / 360))
+      if (_lvP.z < 1 && Math.abs(_lvP.x) < 1.3 && Math.abs(_lvP.y) < 1.3) haze = { x: _lvP.x, y: _lvP.y, w: half / cam.aspect, h: half * 1.25, amount: 0.0016 * (1 + lavaWorks.blast) }
+    }
+  }
+  glow.haze = haze
+}
+/** The eruption shakes the picture a little: put on after the camera has settled, taken off before it moves again. */
+function shakeCamera(dt) {
+  if (_shake <= 0.001) return
+  _shake *= Math.exp(-dt * 1.5); _shakeT += dt
+  const a = 0.07 * _shake
+  _shakeOff.set(Math.sin(_shakeT * 47) * a, Math.sin(_shakeT * 61 + 1.3) * a, Math.sin(_shakeT * 53 + 2.1) * a * 0.6)
+  camSystem.camera.position.add(_shakeOff)
 }
 
 // ── Arctic, alive: the doorway's firelight, and the foxes and the bear ───────────────────────
@@ -3265,6 +3393,7 @@ function shortTurn(from, to) {
 // ─── Shared "open island panel" logic ────────────────────────────────────────
 function openIslandPanel() {
   if (islandUIState !== 'near' || !activeIslandName) return
+  if (activeIslandName === LAVA_ISLAND && lavaWorks && lavaWorks.last >= 0) openStrataAt(lavaWorks.roles[lavaWorks.last])   // Strata opens at the layer whose column he last passed
   islandUIState = 'detail'
   ui.hidePopup()
 
@@ -3724,6 +3853,8 @@ if (import.meta.env.DEV) {
     get waypost() { return waypost },
     get cairns() { return cairns },
     get summit() { return summit },
+    get lava() { return lavaWorks },
+    eruptLava,
     groundAt,
     get fishing() { return fishing },
     get message() { return messageLeaves },
@@ -4251,6 +4382,7 @@ function animate() {
   tickArctic(dt)
   tickDesert(dt)
   tickDesertLife(dt)
+  tickLava(dt)
   ripples.update(dt)
   snowprints.update(dt); sandprints.update(dt)
   snowball.update(dt)
@@ -4824,7 +4956,9 @@ function animate() {
     skyDecor.update(dt, time, reducedMotion)
     tickWeather(dt)
   }
+  if (_shake > 0.001) camSystem.camera.position.sub(_shakeOff)
   camSystem.update(dt, charWorldY, heading, moving)
+  shakeCamera(dt)
 
   // He appears with the loader crossfade (Ready already required a meaningful frame), with a little
   // teleport-in pop, while the camera may still be gliding in.

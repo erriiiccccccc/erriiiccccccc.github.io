@@ -23,7 +23,7 @@ import { BASE, calm } from '../ui/util.js'
 const LINKEDIN = 'https://www.linkedin.com/in/erriiiccccccc/'
 
 // `out` = the outcome line (what I did, what happened). `desc` = the detail under it.
-const ROLES = [
+export const ROLES = [
   { role: 'AI Audit Technology Analyst', org: 'Barclays', when: 'Since Aug 2026', yr: 'Now', mono: 'B', logo: 'barclays.svg',
     out: 'AI can go wrong in ways that hit real people. I audit how the bank uses it, so it moves forward safely.',
     desc: 'Technology Analyst in Internal Audit, covering cyber and AI. Joined full-time in London after graduating.' },
@@ -102,6 +102,10 @@ export const EXPERIENCE_HTML = `
   </div>
 `
 
+let _first = 0
+/** The next time Strata opens, it opens at this layer (a column on the slope was passed). */
+export function openStrataAt(i) { _first = Math.max(0, Math.min(N - 1, i | 0)) }
+
 export function initExperience(root) {
   const st = root.querySelector('.st')
   if (!st) return
@@ -169,5 +173,6 @@ export function initExperience(root) {
   root._disposeIsland = () => { dead = true; ac.abort(); ro.disconnect() }
 
   st.classList.add('is-in')            // the layers settle from the oldest up
-  open(0, { quiet: true })
+  open(_first, { quiet: true })
+  _first = 0
 }

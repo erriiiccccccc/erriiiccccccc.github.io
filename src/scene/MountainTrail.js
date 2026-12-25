@@ -3,33 +3,10 @@
 //
 // Built here, stones and all. Everything is in the planet's own space.
 import * as THREE from 'three'
-import { V, Kit, M, flatPaint, hash, clamp, lerp, sstep } from './lowpoly.js'
+import { V, Kit, M, flatPaint, hash, clamp, lerp, sstep, stone, speckle, standing } from './lowpoly.js'
 import { clothMaterial, malaysiaFlagTexture } from './Cloth.js'
 
 const STONE = ['#8f9096', '#a9a6a1', '#84858b', '#bab5ac', '#96928c', '#7e7b80']
-
-/** A stone: a ball knocked out of true, flat enough above and below to be stacked. */
-function stone(seed, rx, ry, rz, rough = 0.13) {
-  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
-    const k = 1 + (hash(seed + Math.round(x * 40) * 1.3 + Math.round(y * 40) * 7.1 + Math.round(z * 40) * 13.7) - 0.5) * rough * 2
-    p.setXYZ(i, x * k * rx, clamp(y * k, -0.5, 0.52) * ry, z * k * rz)
-  }
-  return g
-}
-const speckle = (n, by = 0.07) => (c, x, y, z, f) => c.offsetHSL(0, 0, (hash(f * 1.7 + n * 31) - 0.5) * by)
-
-/** The space of something standing at `foot`: y up from the ground, z toward `face` (or turned by `yaw`). */
-function standing(foot, face = null, yaw = 0) {
-  const up = foot.clone().normalize()
-  let z = face ? face.clone().sub(foot) : V(Math.cos(yaw), 0.31, Math.sin(yaw))
-  z.addScaledVector(up, -z.dot(up))
-  if (z.lengthSq() < 1e-8) z = V(1, 0, 0).addScaledVector(up, -up.x)
-  z.normalize()
-  const x = V().crossVectors(up, z).normalize()
-  return new THREE.Matrix4().makeBasis(x, up, z).setPosition(foot)
-}
 
 // ── The cairns ────────────────────────────────────────────────────────────────────────────────────────────
 const TAG_VERT = /* glsl */`

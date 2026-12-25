@@ -67,12 +67,35 @@ export class Kit {
   }
 }
 
+/** A stone: a ball knocked out of true, flat enough above and below to be stacked. */
+export function stone(seed, rx, ry, rz, rough = 0.13) {
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    const k = 1 + (hash(seed + Math.round(x * 40) * 1.3 + Math.round(y * 40) * 7.1 + Math.round(z * 40) * 13.7) - 0.5) * rough * 2
+    p.setXYZ(i, x * k * rx, clamp(y * k, -0.5, 0.52) * ry, z * k * rz)
+  }
+  return g
+}
+export const speckle = (n, by = 0.07) => (c, x, y, z, f) => c.offsetHSL(0, 0, (hash(f * 1.7 + n * 31) - 0.5) * by)
+
+/** The space of something standing at `foot`: y up from the ground, z toward `face` (or turned by `yaw`). */
+export function standing(foot, face = null, yaw = 0) {
+  const up = foot.clone().normalize()
+  let z = face ? face.clone().sub(foot) : V(Math.cos(yaw), 0.31, Math.sin(yaw))
+  z.addScaledVector(up, -z.dot(up))
+  if (z.lengthSq() < 1e-8) z = V(1, 0, 0).addScaledVector(up, -up.x)
+  z.normalize()
+  const x = V().crossVectors(up, z).normalize()
+  return new THREE.Matrix4().makeBasis(x, up, z).setPosition(foot)
+}
+
 /** The flat, matte material a Kit is painted for. */
 export const flatPaint = (more = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.88, metalness: 0, ...more })
 
 /** Dust, sand and down: one pool of soft dots, in the space of whatever it is added to. `down`: the point they fall towards. */
 export class Dots {
-  constructor(n, down = V()) {
+  constructor(n, down = V(), alpha = 1) {
     this.n = n; this.next = 0; this.live = false; this.down = down
     this.pos = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.col = new Float32Array(n * 3)
     this.size = new Float32Array(n); this.alpha = new Float32Array(n)
@@ -83,7 +106,7 @@ export class Dots {
       const a = new THREE.BufferAttribute(list, size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a)
     }
     this.material = new THREE.ShaderMaterial({
-      name: 'dots', uniforms: { uScale: { value: 600 } }, transparent: true, depthWrite: false, toneMapped: false,
+      name: 'dots', uniforms: { uScale: { value: 600 }, uAlpha: { value: alpha } }, transparent: true, depthWrite: false, toneMapped: false,
       vertexShader: /* glsl */`
         attribute vec3 aColor; attribute float aSize; attribute float aAlpha;
         uniform float uScale; varying vec3 vC; varying float vA;
@@ -94,9 +117,9 @@ export class Dots {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */`
-        varying vec3 vC; varying float vA;
+        uniform float uAlpha; varying vec3 vC; varying float vA;
         void main() {
-          float a = smoothstep(1.0, 0.6, length(gl_PointCoord - 0.5) * 2.0) * vA;
+          float a = smoothstep(1.0, 0.6, length(gl_PointCoord - 0.5) * 2.0) * vA * uAlpha;
           if (a < 0.01) discard;
           gl_FragColor = vec4(vC, a);
           #include <colorspace_fragment>

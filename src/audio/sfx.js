@@ -269,6 +269,24 @@ class Sfx {
     ;[4, 5, 6, 8].forEach((m, i) => this._bell(D * m, { at: 0.62 + i * 0.07, gain: 0.02, d: 1.4, verb: 0.6 }))
   }
 
+  /** Lava erupts: the ground growls, the pool roars, rock rattles back down. */
+  rumble() {
+    if (!this._ok() || this._throttle('rumble', 3000)) return
+    this.noise({ a: 0.5, hold: 0.9, d: 2.2, gain: 0.2, type: 'lowpass', f: 95, fTo: 60, q: 1.1, verb: 0.5 })
+    this.tone(46, { a: 0.4, d: 2.6, gain: 0.11, to: 34, verb: 0.3 })
+    this.noise({ at: 0.55, a: 0.05, hold: 0.3, d: 1.4, gain: 0.09, type: 'bandpass', f: 520, fTo: 180, q: 0.6, verb: 0.5 })
+    this._crackle(16, 1.6, { at: 0.9, lo: 500, hi: 1800, gain: [0.015, 0.04], d: [0.02, 0.06], verb: 0.4 })
+  }
+
+  /** A basalt column lights as he passes: a low stone note, lower the older the layer. */
+  basalt(n = 0) {
+    if (!this._ok() || this._throttle('basalt', 250)) return
+    const f = 220 * Math.pow(2, -[0, 2, 3, 5, 7, 8, 10, 12, 14][Math.max(0, Math.min(8, n))] / 12)
+    this._bell(f, { gain: 0.05, d: 1.5, verb: 0.55 })
+    this.tone(f / 2, { a: 0.03, d: 0.9, gain: 0.03, verb: 0.4 })
+    this.noise({ d: 0.18, gain: 0.02, type: 'bandpass', f: 2400, q: 1.5, verb: 0.3 })
+  }
+
   /** One pull on the halyard: the block squeaks and the cloth snaps. */
   haul(n = 0) {
     if (!this._ok()) return
