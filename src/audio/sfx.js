@@ -574,11 +574,11 @@ class Sfx {
 
   // ── Fishing on Arctic ─────────────────────────────────────────────────────
 
-  /** The rod comes over, `at` seconds from now, and the line runs out. */
-  fishCast(at = 0) {
+  /** The line is let down into the hole, over `span` seconds. */
+  fishLower(span = 2.4) {
     if (!this._ok()) return
-    this.noise({ at, a: 0.09, d: 0.2, gain: 0.03, type: 'bandpass', f: 700, fTo: 2100, q: 1.1, verb: 0.2 })
-    this.noise({ at: at + 0.16, a: 0.02, hold: 0.3, d: 0.3, gain: 0.011, type: 'bandpass', f: 4200, fTo: 2600, q: 3, verb: 0.15 })
+    // the reel paying out: slow, soft clicks that come a little faster as the line runs
+    for (let t = 0.15, i = 0; t < span; t += 0.2 - 0.07 * Math.min(1, t / span) + 0.02 * Math.sin(i * 0.9), i++) this.noise({ at: t, a: 0.001, d: 0.014, gain: 0.011 + 0.003 * (i % 2), type: 'bandpass', f: 2300 + 250 * (i % 2), q: 5, verb: 0.08 })
   }
   /** Something small (or not) goes into the water. */
   fishPlop(big = false) {

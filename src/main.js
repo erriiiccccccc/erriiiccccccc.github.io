@@ -64,7 +64,7 @@ import { MeadowLife } from './scene/MeadowLife.js'
 import { GardenPath } from './scene/GardenPath.js'
 import { Waypost } from './scene/Waypost.js'
 import { Cairns, Summit } from './scene/MountainTrail.js'
-import { buildTerrain, mountainShape, volcanoShape } from './scene/Terrain.js'
+import { buildTerrain, mountainShape, volcanoShape, fieldShape } from './scene/Terrain.js'
 import { PROJECTS } from './islands/projectsData.js'
 import { openProjectsAt } from './islands/projects.js'
 import { LavaWorks } from './scene/LavaWorks.js'
@@ -2204,10 +2204,21 @@ footing.block(() => waypost?.frame, { r: 0.2 })
 let starGuide = null
 const _scView = { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), fov: 34 }
 const _scAt = new THREE.Vector3(), _scUp = new THREE.Vector3()      // its middle, on the planet
+const _scEye = new THREE.Vector3(), _scLens = new THREE.Vector3(), _scA = new THREE.Vector3(), _scB = new THREE.Vector3()
+let _scTube = false                                                 // its eyepiece and its big lens were found
 function scopeView() {
   planetGroup.localToWorld(_scView.pos.copy(_scAt))
   _scUp.copy(_scView.pos).sub(planetGroup.getWorldPosition(_scView.look)).normalize()
   const cam = camSystem.camera
+  if (_scTube) {
+    // round behind the eyepiece, looking up the tube; then into it, until the eyepiece is all there is (StarGuide's `push`)
+    const push = starGuide?.push ?? 0, eye = planetGroup.localToWorld(_scA.copy(_scEye)), along = planetGroup.localToWorld(_scB.copy(_scLens)).sub(eye).normalize()
+    _scView.pos.copy(eye).addScaledVector(along, -THREE.MathUtils.lerp(1.3, 0.07, push)).addScaledVector(_scUp, 0.12 * (1 - push))
+    _scView.look.copy(eye).addScaledVector(along, 0.5)
+    _scView.up.copy(_scUp); _scView.fov = THREE.MathUtils.lerp(34, 22, push)
+    return _scView
+  }
+  _scView.fov = 34
   _scView.up.copy(cam.up)
   // from the eyepiece, up the tube: the way the camera was already looking, tipped to the sky
   _scView.look.copy(_scView.pos).addScaledVector(_scUp, 6).addScaledVector(cam.getWorldDirection(_jbPos), 4)
@@ -2219,6 +2230,11 @@ function makeStarGuide() {
   if (!_scopeRoot) return
   starGuide ??= new StarGuide({
     islands: ISLANDS, here: MEADOW_ISLAND, sfx, calm: () => reducedMotion,
+    eyeAt: () => {
+      if (!_scTube) return null
+      planetGroup.localToWorld(_scA.copy(_scEye)).project(camSystem.camera)
+      return _scA.z < 1 ? [0.5 + _scA.x / 2, 0.5 - _scA.y / 2] : null
+    },
     onLeft: (warpTo) => {
       camSystem.clearShot(reducedMotion || warpTo ? 0.01 : 1.1)
       if (warpTo && warpTo !== activeIslandName) startTeleport(warpTo)
@@ -2229,12 +2245,33 @@ function warmStarGuide() { makeStarGuide(); starGuide?.warm(renderer) }
 function openStarGuide() {
   if (!_scopeRoot || starGuide?.isOpen()) return
   warmStarGuide()
-  camSystem.setShot(scopeView, reducedMotion ? 0.01 : 0.7)
+  camSystem.setShot(scopeView, reducedMotion ? 0.01 : 0.62)
   starGuide.open()
 }
 function setupTelescope() {
   if (!_scopeRoot) return
   planetGroup.worldToLocal(new THREE.Box3().setFromObject(_scopeRoot).getCenter(_scAt))
+  // its tube is the long thing at the top: the way it runs is the way its points are spread widest, the big lens is its
+  // higher end and the eyepiece its lower one
+  try {
+    const up = _scAt.clone().normalize(), all = [], v = new THREE.Vector3()
+    _scopeRoot.updateWorldMatrix(true, true)
+    _scopeRoot.traverse(o => {
+      if (!o.isMesh) return
+      const p = o.geometry.attributes.position
+      for (let i = 0; i < p.count; i++) all.push(planetGroup.worldToLocal(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld)).clone())
+    })
+    const top = Math.max(...all.map(q => q.dot(up))), tube = all.filter(q => q.dot(up) > top - 0.32), mid = new THREE.Vector3()
+    for (const q of tube) mid.add(q)
+    mid.multiplyScalar(1 / tube.length)
+    let along = new THREE.Vector3(0.61, 0.12, 0.6).normalize()
+    for (let k = 0; k < 30; k++) { const n = new THREE.Vector3(); for (const q of tube) { v.copy(q).sub(mid); n.addScaledVector(v, v.dot(along)) } along = n.normalize() }
+    if (along.dot(up) < 0) along.negate()
+    const t = tube.map(q => v.copy(q).sub(mid).dot(along)), lo = Math.min(...t), hi = Math.max(...t)
+    const end = (pick) => { const e = new THREE.Vector3(); let n = 0; tube.forEach((q, i) => { if (pick(t[i])) { e.add(q); n++ } }); return e.multiplyScalar(1 / n) }
+    _scEye.copy(end(x => x < lo + 0.05)); _scLens.copy(end(x => x > hi - 0.05))
+    _scTube = hi - lo > 0.5 && hi - lo < 3
+  } catch (err) { console.warn('[meadow] the telescope has no tube to look down:', err) }
   addPoi({
     key: 'scope', target: _scopeRoot, island: MEADOW_ISLAND, arrow: false,
     color: 0xB9C8FF, iconKey: 'telescope', title: 'The Telescope', sub: 'look at the sky', foundSub: 'look again',
@@ -2343,9 +2380,9 @@ const _isRef = new THREE.Vector3(), _isE = new THREE.Vector3(), _isN = new THREE
  * with the island.
  */
 const builtGround = {}
-function raiseGround(islandName, shape, name) {
+function raiseGround(islandName, shape, name, { low = false } = {}) {
   const mesh = buildTerrain({
-    shape, name,
+    shape, name, ...(low ? { sink: 0.06, sinkOver: 0.05 } : null),
     dirAt: (u, v) => groundDir(islandName, u, v),
     baseAt: (u, v) => groundAt(islandName, u, v)?.length() ?? null,
   })
@@ -2356,7 +2393,7 @@ function raiseGround(islandName, shape, name) {
   ;(builtGround[islandName] ||= []).push(mesh)
   meshToIsland.set(mesh, islandName)
   footing.ground(mesh)
-  camSystem.blockers.push(mesh)                 // the camera looks over it when it comes between
+  if (!low) camSystem.blockers.push(mesh)       // the camera looks over it when it comes between
   return mesh
 }
 /** An island's own colour at a spot, as the world file paints it (before the game dims it for sleep). */
@@ -2511,12 +2548,34 @@ const ERUPTS_EVERY = [150, 240]                // seconds between eruptions whil
 let lavaWorks = null, basaltPoi = null, volcano = null
 let _basaltWas = -1, _eruptIn = 0, _rimSeen = false, _shake = 0, _shakeT = 0, _hissIn = 0
 const _lvHim = new THREE.Vector3(), _lvP = new THREE.Vector3(), _lvQ = new THREE.Vector3(), _lvC = new THREE.Vector3(), _shakeOff = new THREE.Vector3()
+/** Lava's field of cooled rock: laid wherever the island's top is, ending short of its edge and its steep banks. */
+function lavaField() {
+  const REACH = 9.6, STEP = 0.3, n = Math.ceil(REACH * 2 / STEP)
+  // how far out the ground is, on a net over the island: a knot is in if it and all round it are ground, with no bank between
+  const r = new Float32Array((n + 1) * (n + 1)), ok = new Uint8Array((n + 1) * (n + 1)), K = (i, j) => j * (n + 1) + i
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) r[K(i, j)] = groundAt(LAVA_ISLAND, -REACH + i * STEP, -REACH + j * STEP)?.length() ?? 0
+  for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) {
+    const here = r[K(i, j)]
+    let good = here > 0
+    for (let b = -1; b <= 1 && good; b++) for (let a = -1; a <= 1 && good; a++) { const q = r[K(i + a, j + b)]; if (!q || Math.abs(q - here) > 0.6) good = false }
+    ok[K(i, j)] = good ? 1 : 0
+  }
+  const inside = (u, v) => {
+    const x = THREE.MathUtils.clamp((u + REACH) / STEP, 0, n - 1.001), y = THREE.MathUtils.clamp((v + REACH) / STEP, 0, n - 1.001), i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j
+    return (ok[K(i, j)] * (1 - fx) + ok[K(i + 1, j)] * fx) * (1 - fy) + (ok[K(i, j + 1)] * (1 - fx) + ok[K(i + 1, j + 1)] * fx) * fy
+  }
+  const shape = fieldShape({ reach: REACH, inside, hot: [CRATER_AT, ...LAVA_RIVER], ground: groundColour(LAVA_ISLAND, 0, 0, '#37474f') })
+  raiseGround(LAVA_ISLAND, shape, 'lava:field', { low: true })
+  return shape
+}
 function setupLava(model) {
   if (!islandDirs[LAVA_ISLAND]) return
+  if (!groundAt(LAVA_ISLAND, ...CRATER_AT)) return
+  // its ground: the island in the world file is a bare plate, so a field of cooled rock is laid over its top (not its banks)
+  const field = lavaField()
+  // the volcano itself, raised on that, its breach toward the river
   const crater = groundAt(LAVA_ISLAND, ...CRATER_AT)
-  if (!crater) return
-  // the volcano itself: the island in the world file is a low plate, the cone is raised on it here, its breach toward the river
-  const cone = volcanoShape({ at: CRATER_AT, toward: LAVA_RIVER[0], ground: groundColour(LAVA_ISLAND, ...CRATER_AT, '#b23a2c') })
+  const cone = volcanoShape({ at: CRATER_AT, toward: LAVA_RIVER[0], ground: field.colour })
   volcano = { shape: cone, mesh: raiseGround(LAVA_ISLAND, cone, 'lava:volcano') }
   const river = LAVA_RIVER.map(([u, v]) => groundAt(LAVA_ISLAND, u, v)).filter(Boolean)
   if (river.length < 3) return
@@ -4068,6 +4127,7 @@ if (import.meta.env.DEV) {
     get waypost() { return waypost },
     get cairns() { return cairns },
     get peak() { return peak },
+    get scope() { return { eye: _scEye, lens: _scLens, tube: _scTube } },
     get volcano() { return volcano },
     get builtGround() { return builtGround },
     get summit() { return summit },
@@ -5057,7 +5117,7 @@ function animate() {
       const meshes = islandMeshes[name]
       if (!meshes || !meshes.length) continue
       const isActive       = name === activeIslandName
-      const targetEmissive = (isActive && !ISLANDS[name].noGlow) ? 0.45 : 0
+      const targetEmissive = (isActive && !ISLANDS[name].noGlow) ? (ISLANDS[name].glow ?? 0.45) : 0
       const targetBright   = isActive ? 1.0 : 0.50
       dimIslandProps(name, targetBright, lerpF)
       for (let j = 0; j < meshes.length; j++) {

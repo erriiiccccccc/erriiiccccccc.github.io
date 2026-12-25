@@ -187,8 +187,8 @@ export class FishingSpot {
   // ── What the game asks for ──
   /** He takes the rod up, or stands it back in the snow. */
   take(on) { this.handTo = on ? 1 : 0; if (on && this.mode === 'away') { this.mode = 'hang'; this.rope = 0.26; this.p.copy(this.tip).y -= 0.26; this.v.set(0, 0, 0) } }
-  /** The float leaves the tip for the hole; `landed` when it is there. */
-  throwOut(landed) { this.mode = 'fly'; this.t = 0; this.from = this.p.clone(); this.landed = landed }
+  /** The float is let down from the tip into the hole, slowly; `landed` when it is on the water. (He does not throw it: the hole is at his feet.) */
+  lowerIn(landed, takes = 2.6) { this.mode = 'lower'; this.t = 0; this.takes = takes; this.from = this.p.clone().sub(this.tip); this.landed = landed }
   /** Up out of the water, with this on the hook (or nothing). */
   bringUp(kind) {
     this.mode = 'hang'; this.dipTo = this.dip = 0
@@ -236,16 +236,18 @@ export class FishingSpot {
 
   _float(dt, calm) {
     const { p, v, tip } = this
-    if (this.mode === 'fly') {
-      const k = Math.min(1, this.t / 0.72)
-      _a.copy(this.mouth); _a.y += 0.01
-      p.lerpVectors(this.from, _a, k); p.y += Math.sin(k * Math.PI) * 0.55
-      this.float.rotation.set(k * 7, 0, k * 4)
-      if (k >= 1) { this.mode = 'float'; this.t = 0; this.splash(false); this.landed?.() }
+    if (this.mode === 'lower') {
+      // straight down under the tip at first, and across to the middle of the hole as it nears the water
+      const k = Math.min(1, this.t / this.takes), e = k * k * (3 - 2 * k), over = sstep(0.2, 1, k), s = calm ? 0 : 0.012 * (1 - k)
+      _a.copy(tip).add(this.from)
+      p.set(lerp(_a.x, HOLE.x, over) + s * Math.sin(this.t * 2.3), lerp(_a.y, this.water + 0.018, e), lerp(_a.z, HOLE.z, over) + s * Math.cos(this.t * 1.9))
+      _b.subVectors(tip, p).normalize()
+      this.float.quaternion.slerp(_q.setFromUnitVectors(UP, _b), Math.min(1, dt * 8))
+      if (k >= 1) { this.mode = 'float'; this.t = 0; this.ring(); this.landed?.() }
     } else if (this.mode === 'float') {
       this.dip += (this.dipTo - this.dip) * Math.min(1, dt * (this.dipTo ? 16 : 5))
       const s = calm ? 0 : 1, w = this.t
-      const near = Math.exp(-w * 2.2) * 0.05 * Math.cos(w * 9)
+      const near = Math.exp(-w * 2.2) * 0.012 * Math.cos(w * 9)                  // it was set down, not thrown: it barely bobs
       p.set(HOLE.x + s * 0.014 * Math.sin(w * 0.55) + (this.dipTo > 0.1 ? s * 0.035 * Math.sin(w * 7) : 0), this.water + 0.006 + near + s * 0.0075 * Math.sin(w * 1.7) - this.dip, HOLE.z + s * 0.012 * Math.cos(w * 0.43) + (this.dipTo > 0.1 ? s * 0.03 * Math.cos(w * 5.3) : 0))
       this.float.rotation.set(0.09 * Math.sin(w * 1.3) * s + near * 4, 0, 0.1 * Math.cos(w * 1.05) * s)
     } else if (this.mode === 'hang') {
@@ -295,7 +297,7 @@ export class FishingSpot {
 
   /** Lay the line from the tip to the float: straight with a weight on it, slack over the water. */
   _lay() {
-    const a = this.line.geometry.attributes.position, n = this.N, sag = this.mode === 'float' ? (this.dipTo > 0.1 ? 0 : 0.14) : this.mode === 'fly' ? 0.1 : 0
+    const a = this.line.geometry.attributes.position, n = this.N, sag = this.mode === 'float' ? (this.dipTo > 0.1 ? 0 : 0.14) : 0
     this._sag = lerp(this._sag ?? 0, sag, 0.12)
     _e.set(0, 0.105, 0).applyQuaternion(this.float.quaternion).add(this.p)
     for (let i = 0; i <= n; i++) {

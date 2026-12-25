@@ -1,4 +1,4 @@
-// Fishing on Arctic: a rest, not a game to win. F at the chair: he walks round to it, sits, casts into the hole and
+// Fishing on Arctic: a rest, not a game to win. F at the chair: he walks round to it, sits, lets the line down into the hole and
 // waits, looking about. The float dips, F reels it in, and it is a fish or now and then a boot. Miss it and another
 // comes. No timer, no score. Any step, a jump or Escape and he gets up.
 //
@@ -8,7 +8,9 @@ import { sfx } from '../audio/sfx.js'
 import { CATCHES, BAG } from '../data/catches.js'
 
 const PACE = 1.7                                       // how fast he walks round to the chair
-const CAST = { from: 0.15, to: 4.3, speed: 1.3, lets: 1.98 }          // moments of his cast clip: he lets go of the line at `lets`
+// He does not throw the line: the hole is at his feet, and a swing looked wrong for so short a way (Eric, 25 Dec 2026). He lets it
+// down slowly, with the first of his own reeling clip played at half speed (the part before he lifts the rod).
+const LOWER = { from: 4.75, speed: 0.55, takes: 2.7 }
 const REEL = { from: 4.75, to: 8.6, speed: 1.25 }
 const FIGHT = 1.25, SHOWN = 3.6                        // how long it pulls before it comes up; how long it hangs there
 const BITES = 3.4                                      // how long the float stays under
@@ -110,9 +112,10 @@ export class Fishing {
   _go(state) { this.state = state; this.t = 0 }
 
   _cast() {
-    this._go('cast'); this._out = false; this._said = false
-    this.anim.seat('cast', { from: CAST.from, speed: CAST.speed, once: true, fade: 0.35 })
-    sfx.fishCast(CAST.lets / CAST.speed - 0.2)
+    this._go('cast'); this._in = false; this._said = false
+    this.anim.seat('cast', { from: LOWER.from, speed: LOWER.speed, once: true, fade: 0.45 })
+    this.spot.lowerIn(() => { this._in = true; sfx.fishPlop() }, LOWER.takes)
+    sfx.fishLower(LOWER.takes - 0.25)
   }
   _wait(first) {
     this._go('wait'); this._idle = rnd(1.5, 4); this._tug = 0; this._nib = false
@@ -151,12 +154,9 @@ export class Fishing {
         this.turnTo(_f.set(0, 0, 1).transformDirection(spot.frame.matrixWorld), dt, 8)
         if (this.t > 1.35) { this._cast(); if (!this.caught && !this.missed) this._say('Fishing', 'Reel it in when the float goes under.') }
         return
-      case 'cast': {
-        const at = anim.seatTime('cast')
-        if (!this._out && at >= CAST.lets) { this._out = true; spot.throwOut(() => sfx.fishPlop()) }
-        if (at >= CAST.to) { anim.seat('wait', { fade: 0.7 }); this._wait(!this.caught && !this.missed) }
+      case 'cast':                                                    // (the line going down: the name is from when he threw it)
+        if (this._in) { anim.seat('wait', { fade: 0.7 }); this._wait(!this.caught && !this.missed) }
         return
-      }
       case 'wait': {
         if (this.t > 3) this._say(null)
         if ((this._idle -= dt) < 0) { this._about = !this._about; this._idle = this._about ? rnd(3.5, 5.5) : rnd(3, 7); anim.seat(this._about ? 'look' : 'wait', { fade: 0.9, from: this._about ? rnd(0, 3) : 0 }) }

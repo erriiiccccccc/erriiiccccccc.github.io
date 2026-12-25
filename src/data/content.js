@@ -45,6 +45,7 @@ export const ISLANDS = {
     section: 'Experience',
     shell: 'eruption',
     color: '#E53935',
+    glow: 0.12,          // its ground is dark rock (scene/Terrain.js): the red comes from the lava, not from the floor
     variant: 'exp',
     html: EXPERIENCE_HTML,
     init: initExperience,

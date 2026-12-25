@@ -1,4 +1,4 @@
-// Tall ground the game builds itself: Mountain's peak and Lava's volcano. The world file's islands are low
+// Ground the game builds itself: Mountain's peak, Lava's volcano and the field of cooled rock it stands on. The world file's islands are low
 // plates; these stand on them. Each is one faceted skin laid over the island's own ground: a height for every
 // point (in paces east and north of the island's middle, as main.js's groundAt counts them), cut into flat
 // faces and painted face by face. He walks on it like any ground: what is too steep is a wall (Footing.js).
@@ -26,7 +26,7 @@ export const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 5.2, y * 2.1 +
  * @param {number} [o.step]   the size of a face
  * @returns {THREE.Mesh}  in the planet's own space
  */
-export function buildTerrain({ shape, dirAt, baseAt, step = 0.3, sink = 0.14, name = 'terrain' }) {
+export function buildTerrain({ shape, dirAt, baseAt, step = 0.3, sink = 0.14, sinkOver = 0.3, name = 'terrain' }) {
   const [u0, v0] = shape.centre, n = Math.ceil(shape.reach * 2 / step), from = -n * step / 2
   // the corners: a square net, each knot nudged off its place so no two faces match
   const at = [], low = { r: Infinity }
@@ -46,7 +46,7 @@ export function buildTerrain({ shape, dirAt, baseAt, step = 0.3, sink = 0.14, na
   for (const k of used) { k.base = baseAt(k.u, k.v); if (k.base !== null) low.r = Math.min(low.r, k.base) }
   for (const k of used) {
     const base = k.base ?? low.r - 0.4                                     // over the island's edge: down its bank
-    k.p = dirAt(k.u, k.v).clone().multiplyScalar(base + k.h - sink * (1 - sstep(0, 0.3, k.h)))
+    k.p = dirAt(k.u, k.v).clone().multiplyScalar(base + k.h - sink * (1 - sstep(0, sinkOver, k.h)))
   }
   const pos = [], col = [], a = V(), b = V(), nrm = V(), mid = V()
   let f = 0
@@ -192,4 +192,49 @@ export function volcanoShape({ at, toward, ground, radius = 2.8, mouth = 0.96, p
     return out.offsetHSL(0, 0, (j - 0.5) * 0.04)
   }
   return { centre: at, reach: radius + 0.6, height, paint, tall, level, radius, mouth, pool, facing: a0 }
+}
+
+// ── Lava's ground: a field of cooled rock, dark plates with rust in them, cracks still alight near the river ──
+const PLATES = ['#3d3338', '#463a3c', '#362d33', '#4d3f3e', '#41363a', '#2f282e']
+const RUSTS = ['#6b3a2c', '#5a3229', '#7a4330'], CINDER = '#57504f', SCORCH = '#5e2416', EMBER = '#e0611c', EMBER_LOW = '#8f3414'
+
+/**
+ * @param {object} o
+ * @param {number} o.reach                         how far from the island's middle it is laid
+ * @param {(u: number, v: number) => number} o.inside   0 at the island's edge and on its banks, 1 well inside
+ * @param {number[][]} o.hot                       the river's course and the volcano's foot: the rock is baked and cracked near them
+ * @param {string} o.ground                        the island's own colour, which it fades into at its edge
+ */
+export function fieldShape({ reach, inside, hot, ground }) {
+  const toHot = (u, v) => {
+    let best = Infinity
+    for (let i = 0; i < hot.length - 1; i++) {
+      const [ax, ay] = hot[i], [bx, by] = hot[i + 1], dx = bx - ax, dy = by - ay
+      const t = clamp(((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+      best = Math.min(best, Math.hypot(u - ax - dx * t, v - ay - dy * t))
+    }
+    return best
+  }
+  const height = (u, v) => {
+    const e = sstep(0.1, 0.9, inside(u, v))
+    if (e <= 0) return { h: 0, e: 0, d: 9 }
+    // low swells, and here and there a ridge where the crust buckled as it cooled
+    const ridge = Math.pow(1 - Math.abs(noise(u * 0.7 + 3.1, v * 0.7 + 8.4) * 2 - 1), 6)
+    const h = e * (0.05 + 0.1 * fbm(u * 0.8 + 1.7, v * 0.8 + 4.2) + 0.07 * ridge)
+    return { h, e, d: toHot(u, v) }
+  }
+  const G = hex(ground)
+  const paint = (q, out) => {
+    const j = hash(q.f * 1.73 + 0.3), n = fbm(q.u * 1.6 + 2.2, q.v * 1.6 + 6.1), big = fbm(q.u * 0.5 + 3.3, q.v * 0.5 + 8.8)
+    const e = (q.a.e + q.b.e + q.c.e) / 3, d = (q.a.d + q.b.d + q.c.d) / 3
+    out.set(PLATES[Math.floor(n * 4 + j * 1.6) % PLATES.length])
+    out.lerp(_d.set(RUSTS[Math.floor(j * 2.99)]), sstep(0.5, 0.68, big) * 0.75)                        // patches gone to rust
+    out.lerp(_d.set(CINDER), sstep(0.52, 0.72, fbm(q.u * 0.42 + 20.5, q.v * 0.42 + 5.5)) * 0.4)      // and drifts of cinder
+    out.lerp(_d.set(SCORCH), sstep(1.5, 0.45, d) * 0.6)                                              // baked beside the river
+    // cracks still alight: a few anywhere, many near the molten rock
+    if (hash(q.f * 3.31 + 1.9) > 1 - (0.005 + 0.075 * sstep(2.2, 0.6, d)) && e > 0.6) out.set(d < 1.3 ? EMBER : EMBER_LOW)
+    else out.offsetHSL(0, 0, (j - 0.5) * 0.035)
+    return out.lerp(G, sstep(0.45, 0.05, e))
+  }
+  return { centre: [0, 0], reach, height, paint, colour: PLATES[0] }
 }

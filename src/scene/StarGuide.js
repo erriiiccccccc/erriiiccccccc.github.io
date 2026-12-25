@@ -16,6 +16,10 @@ const PITCH = { min: 3, max: 85 }
 const POINTED = 12.5                 // degrees: this close to the middle of the picture counts as pointing at one
 const KEY = 'ew-stars'
 const FADE = { dark: 0.34, light: 0.6 }
+// Going in: the camera comes round behind the eyepiece (aim), then into it (push) as the dark glass fills the picture; the sky
+// opens as a round window that widens (open). Coming out: the window shuts, and the glass draws back off the world.
+const IRIS = { aim: 0.62, push: 0.55, open: 0.95, shut: 0.36, back: 0.6 }
+const ease = (t) => t * t * (3 - 2 * t)
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const at = (yaw, pitch, out = V()) => {
@@ -126,11 +130,15 @@ export class StarGuide {
    * @param {() => boolean} [o.calm] reduced motion, read each frame
    * @param {() => void} [o.onShown] the black is up and the sky is about to show
    * @param {(warpTo: string|null) => void} [o.onLeft] the black is up again and the world is about to show
+   * @param {() => number[] | null} [o.eyeAt] where the telescope's eyepiece is in the picture, [across, down] from 0 to 1
    */
-  constructor({ islands, here = null, sfx = null, calm = () => false, onShown = null, onLeft = null }) {
+  constructor({ islands, here = null, sfx = null, calm = () => false, onShown = null, onLeft = null, eyeAt = null }) {
+    this.eyeAt = eyeAt                   // where the eyepiece is in the picture ([across, down], 0 to 1): the dark glass grows from there
     this.here = here                     // the island the telescope stands on: no warping to it
     this.islands = islands; this.sfx = sfx; this.calm = calm; this.onShown = onShown; this.onLeft = onLeft
-    this.state = 'closed'                // closed → dimming → on → leaving → closed
+    this.state = 'closed'                // closed → aiming → dimming → on → leaving → closed
+    this._plain = false                  // reduced motion: a plain fade through black, no flight into the eyepiece
+    this._back = null; this._openT = 9
     this._t = 0
     this.yaw = 0; this.pitch = 30; this.fov = FOV.start
     this._vy = 0; this._vp = 0           // what is left of a flick
@@ -361,15 +369,38 @@ export class StarGuide {
   // ── in and out ─────────────────────────────────────────────────────────────────────────────────
   open() {
     if (this.state !== 'closed') return
-    this.state = 'dimming'; this._t = 0; this._warp = null
-    this.fade.classList.add('is-dark')
-    this.sfx?.whoosh()
+    this._t = 0; this._warp = null; this._back = null
+    this._plain = !!this.calm()
+    document.body.classList.add('stargazing')                 // the HUD steps aside as the camera goes to the eyepiece
+    if (this._plain) { this._irisOff(); this.state = 'dimming'; this.fade.classList.add('is-dark'); this.sfx?.whoosh() }
+    else this.state = 'aiming'
+  }
+  /** How far into the eyepiece the camera is, 0 to 1 (main.js flies it there). */
+  get push() { return this._plain || this.state === 'on' || this.state === 'leaving' ? 1 : this.state === 'dimming' ? ease(Math.min(1, this._t / IRIS.push)) : 0 }
+  /** The round edge between the world and the sky. 'lens': dark glass growing out from the middle. 'eye': a window on the sky. */
+  _iris(kind, k) {
+    const f = this.fade, w = window.innerWidth, h = window.innerHeight
+    if (!f.style.opacity) { f.style.transition = 'none'; f.style.opacity = '1' }
+    if (kind === 'lens') {
+      const at = this.eyeAt?.() ?? [0.5, 0.5], x = THREE.MathUtils.clamp(at[0], 0, 1), y = THREE.MathUtils.clamp(at[1], 0, 1)
+      const r = (Math.hypot(Math.max(x, 1 - x) * w, Math.max(y, 1 - y) * h) + 30) * k
+      f.style.background = k <= 0 ? 'transparent' : `radial-gradient(circle at ${(x * 100).toFixed(1)}% ${(y * 100).toFixed(1)}%, #03040c ${Math.max(0, r - 3).toFixed(1)}px, rgba(150,170,255,${(0.34 * (1 - k)).toFixed(3)}) ${r.toFixed(1)}px, rgba(3,4,12,0) ${(r + 2 + 22 * k).toFixed(1)}px)`
+    } else {
+      const y = this._aim ?? 0.41, r = (Math.hypot(w / 2, Math.max(y, 1 - y) * h) + 34) * k
+      f.style.background = k >= 1 ? 'transparent' : `radial-gradient(circle at 50% ${(y * 100).toFixed(1)}%, rgba(3,4,12,0) ${r.toFixed(1)}px, rgba(150,170,255,${(0.24 * (1 - k)).toFixed(3)}) ${(r + 3).toFixed(1)}px, #03040c ${(r + 30).toFixed(1)}px)`
+    }
+  }
+  /** Back to the plain fade's own styles, without the black showing on the way. */
+  _irisOff() {
+    const f = this.fade
+    if (!f.style.opacity) return
+    f.style.opacity = '0'; f.style.background = ''; void f.offsetWidth; f.style.cssText = ''
   }
   close(warpTo = null) {
     if (this.state !== 'on') return
     this._warp = warpTo
     this.state = 'leaving'; this._t = 0
-    this.fade.classList.add('is-dark')
+    if (this._plain) this.fade.classList.add('is-dark')
     this.el.classList.remove('is-open')
     this._keys.clear(); this._ptrs.clear()
   }
@@ -382,6 +413,7 @@ export class StarGuide {
     this.state = 'on'; this._t = 0
     this.yaw = 0; this.pitch = 29; this._vy = this._vp = 0
     this.fov = this._fov = window.innerWidth < window.innerHeight ? 66 : FOV.start      // a phone held upright sees a narrow strip: stand further back
+    if (!this._plain) { this._fov = this.fov * 0.6; this._openT = 0; this._iris('eye', 0) }  // the sky starts close and small in the eyepiece, and draws back
     this.focus = -1; this._cardFor = null; this._last = performance.now()
     const touch = matchMedia('(hover: none), (pointer: coarse)').matches
     this.el.classList.toggle('is-touch', touch)
@@ -390,7 +422,6 @@ export class StarGuide {
     this.el.classList.remove('has-looked'); this._hinted = false
     this.el.classList.add('is-open')
     this.fade.classList.remove('is-dark')
-    document.body.classList.add('stargazing')
     document.addEventListener('keydown', this._onKey, true); document.addEventListener('keyup', this._onKey, true)
     if (this._motion) window.addEventListener('deviceorientation', this._onTilt)
     this._lastFocus = document.activeElement
@@ -400,6 +431,7 @@ export class StarGuide {
   _hide() {
     this.state = 'closed'
     this.fade.classList.remove('is-dark')
+    if (!this._plain) { this._back = 0; this._iris('lens', 1) }
     this.$.card.classList.remove('is-up')
     document.body.classList.remove('stargazing')
     document.removeEventListener('keydown', this._onKey, true); document.removeEventListener('keyup', this._onKey, true)
@@ -421,10 +453,32 @@ export class StarGuide {
 
   // ── every frame ────────────────────────────────────────────────────────────────────────────────
   update(dt) {
-    if (this.state === 'closed') return
+    if (this.state === 'closed') {
+      if (this._back !== null) {                                     // the dark glass draws back off the world
+        this._back += dt
+        const k = 1 - ease(Math.min(1, this._back / IRIS.back))
+        if (k <= 0) { this._back = null; this._irisOff() } else this._iris('lens', k)
+      }
+      return
+    }
     this._t += dt
-    if (this.state === 'dimming') { if (this._t >= FADE.dark && (this._warm !== false || this._t > 2)) this._show(); return }   // the black waits, a little, for shaders still being built
-    if (this.state === 'leaving') { if (this._t >= FADE.dark) this._hide(); return }
+    if (this.state === 'aiming') { if (this._t >= IRIS.aim) { this.state = 'dimming'; this._t = 0; this.sfx?.whoosh() } return }
+    if (this.state === 'dimming') {                                  // the black waits, a little, for shaders still being built
+      const ready = this._warm !== false || this._t > 2
+      if (this._plain) { if (this._t >= FADE.dark && ready) this._show(); return }
+      const k = Math.min(1, this._t / IRIS.push)
+      this._iris('lens', Math.pow(k, 2.2))
+      if (k >= 1 && ready) this._show()
+      return
+    }
+    if (this.state === 'leaving') {
+      if (this._plain) { if (this._t >= FADE.dark) this._hide(); return }
+      const k = Math.min(1, this._t / IRIS.shut)
+      this._iris('eye', 1 - ease(k))
+      if (k >= 1) this._hide()
+      return
+    }
+    if (this._openT < IRIS.open) { this._openT += dt; const k = Math.min(1, this._openT / IRIS.open); this._iris('eye', 1 - Math.pow(1 - k, 2.4)) }
     const calm = this.calm()
     const u = this.uniforms
     u.uTime.value += dt; u.uCalm.value = calm ? 1 : 0
@@ -442,7 +496,7 @@ export class StarGuide {
     const cam = this.camera
     if (this._motion?.live) this._fromPhone()
     else cam.rotation.set(this.pitch * D2R, -this.yaw * D2R, 0)
-    this._fov = (this._fov ?? this.fov) + (this.fov - (this._fov ?? this.fov)) * Math.min(1, dt * 10)
+    this._fov = (this._fov ?? this.fov) + (this.fov - (this._fov ?? this.fov)) * Math.min(1, dt * (this._openT < IRIS.open + 0.4 ? 3.4 : 10))
     const w = window.innerWidth, h = Math.max(1, window.innerHeight)
     // he points with a spot above the middle of the picture, so the card under it never covers the figure
     const aim = h < 480 ? 0.33 : 0.41, lift = Math.round((0.5 - aim) * h)
