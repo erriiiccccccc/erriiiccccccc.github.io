@@ -66,6 +66,7 @@ import { Cairns, Summit } from './scene/MountainTrail.js'
 import { PROJECTS } from './islands/projectsData.js'
 import { openProjectsAt } from './islands/projects.js'
 import { LavaWorks } from './scene/LavaWorks.js'
+import { StarGuide } from './scene/StarGuide.js'
 import { ROLES, openStrataAt } from './islands/experience.js'
 import { FishingSpot } from './scene/FishingSpot.js'
 import { Fishing } from './islands/fishing.js'
@@ -436,11 +437,12 @@ hudBtnsEl.querySelector('#btn-settings').addEventListener('click', () => setting
 function isAnyOverlayOpen() {
   return mapOverlay.isOpen() || helpOverlay.isOpen() || bottleNote.isOpen()
       || settingsOverlay.isOpen() || aboutOverlay.isOpen()
-      || closeUpActive || !!hsStage?.isOpen() || !!messageLeaves?.isOpen()
+      || closeUpActive || !!hsStage?.isOpen() || !!messageLeaves?.isOpen() || !!starGuide?.isOpen()
 }
 function closeAnyOpenOverlay() {
   // Innermost first: pad sits on the wall, studio sits on the shelf, and both
   // of those sit on the world
+  if (starGuide?.isOpen())      { starGuide.close();       return true }
   if (bottleNote.isOpen())      { bottleNote.close();      return true }
   if (closeUp.isOpen())         { closeUp.back();          return true }
   if (closeUpActive)            return true   // gliding in or out: let it land
@@ -1042,6 +1044,7 @@ perfMark('world_download_start')
 
       // the signpost where he lands; then the grass, the flowers and what lives in them
       try { setupWaypost() } catch (err) { console.warn('[meadow] no signpost:', err) }
+      try { setupTelescope() } catch (err) { console.warn('[meadow] no telescope to look through:', err) }
       await yieldToMain()
       try { setupMeadowLife(model) } catch (err) { console.warn('[meadow] the grass stays bare:', err) }
       await yieldToMain()
@@ -2184,6 +2187,47 @@ function setupWaypost() {
   })
 }
 footing.block(() => waypost?.frame, { r: 0.2 })
+
+// ── The telescope ───────────────────────────────────────────────────────────
+// F at it and the picture goes to the eyepiece: a whole sky to look round, with ten constellations in
+// it (scene/StarGuide.js). The sky is built the first time he looks. E on an island's constellation
+// steps back and warps there.
+let starGuide = null
+const _scView = { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), fov: 34 }
+const _scAt = new THREE.Vector3(), _scUp = new THREE.Vector3()      // its middle, on the planet
+function scopeView() {
+  planetGroup.localToWorld(_scView.pos.copy(_scAt))
+  _scUp.copy(_scView.pos).sub(planetGroup.getWorldPosition(_scView.look)).normalize()
+  const cam = camSystem.camera
+  _scView.up.copy(cam.up)
+  // from the eyepiece, up the tube: the way the camera was already looking, tipped to the sky
+  _scView.look.copy(_scView.pos).addScaledVector(_scUp, 6).addScaledVector(cam.getWorldDirection(_jbPos), 4)
+  _scView.pos.addScaledVector(_scUp, 0.35)
+  return _scView
+}
+function openStarGuide() {
+  if (!_scopeRoot || starGuide?.isOpen()) return
+  starGuide ??= new StarGuide({
+    islands: ISLANDS, here: MEADOW_ISLAND, sfx, calm: () => reducedMotion,
+    onLeft: (warpTo) => {
+      camSystem.clearShot(reducedMotion || warpTo ? 0.01 : 1.1)
+      if (warpTo && warpTo !== activeIslandName) startTeleport(warpTo)
+    },
+  })
+  camSystem.setShot(scopeView, reducedMotion ? 0.01 : 0.7)
+  starGuide.open()
+}
+function setupTelescope() {
+  if (!_scopeRoot) return
+  planetGroup.worldToLocal(new THREE.Box3().setFromObject(_scopeRoot).getCenter(_scAt))
+  addPoi({
+    key: 'scope', target: _scopeRoot, island: MEADOW_ISLAND, arrow: false,
+    color: 0xB9C8FF, iconKey: 'telescope', title: 'The Telescope', sub: 'look at the sky', foundSub: 'look again',
+    range: 1.7,
+    measure: () => planetGroup.localToWorld(_jbPos.copy(_scAt)).distanceTo(modelGroup.position),
+    open: openStarGuide,
+  })
+}
 function setupMeadowLife(model) {
   const ground = []
   islandObjects[MEADOW_ISLAND]?.traverse(o => { if (o.isMesh) ground.push(o) })
@@ -3854,6 +3898,9 @@ if (import.meta.env.DEV) {
     get cairns() { return cairns },
     get summit() { return summit },
     get lava() { return lavaWorks },
+    get stars() { return starGuide },
+    get scopeAt() { return _scAt },
+    openStars: openStarGuide,
     eruptLava,
     groundAt,
     get fishing() { return fishing },
@@ -5030,7 +5077,9 @@ function animate() {
   // laptop that GPU time is what the panel's video needs. Everything above still ticks, so the world is
   // exactly where it should be on the first frame the panel starts to leave.
   if (_drawAhead.length && !ui.worldCovered) _drawAhead.shift()()          // one hidden first draw a frame (firstDrawAhead)
-  if (!ui.worldCovered) { renderer.render(scene, camSystem.camera); glow.render(); liquidGlass.render(time) }
+  starGuide?.update(dt)
+  if (starGuide?.active) { starGuide.render(renderer); glow.render() }               // the telescope's sky, in place of the world
+  else if (!ui.worldCovered) { renderer.render(scene, camSystem.camera); glow.render(); liquidGlass.render(time) }
 }
 
 // The first frame. The sky's and the loader's shaders compile on the GPU in the background before

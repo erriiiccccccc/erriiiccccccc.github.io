@@ -2718,7 +2718,7 @@ body.reduced-motion .contact-split :is(*, *::before, *::after) { animation: none
   --cu-ease: cubic-bezier(.2, .8, .2, 1);
   position: fixed; inset: 0; z-index: 30; pointer-events: none; color: var(--cu-ink); font-family: var(--font-body);
 }
-body.closeup-open :is(#hud-left, #hud-buttons, #controls-hint, #island-popup, #sub-popup, #touch-controls) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
+body:is(.closeup-open, .stargazing) :is(#hud-left, #hud-buttons, #controls-hint, #island-popup, #sub-popup, #touch-controls) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
 /* the cannon has fired: the prompts step aside while the camera is on the sky (F and E still work) */
 body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing, .moment-up) :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
 .cu-screen { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; }
@@ -3935,3 +3935,53 @@ body.reduced-motion .phone-line.is-live.is-open > p:first-child { animation: non
 @media (max-height: 460px) { .fishing { gap: 4px; padding-bottom: 10px; } }
 @media (prefers-reduced-motion: reduce) { .fishing.has-bite .fishing-reel kbd { animation: none; } .fishing-word, .fishing-reel { transform: none; } }
 body.reduced-motion .fishing.has-bite .fishing-reel kbd { animation: none; }
+
+/* The telescope's sky (scene/StarGuide.js): the black between the world and the sky, the names that hang
+   under the constellations, the ring in the middle, and the card for the one he is pointing at */
+#stargaze-fade { position: fixed; inset: 0; z-index: 60; background: #03040c; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
+#stargaze-fade.is-dark { opacity: 1; transition-duration: .3s; }
+#stargaze { position: fixed; inset: 0; z-index: 40; display: none; color: #fff; font-family: var(--font-body); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; overflow: hidden; }
+#stargaze.is-open { display: block; }
+#stargaze:focus { outline: none; }
+#stargaze:active { cursor: grabbing; }
+.sg-vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 74% 78% at 50% 46%, rgba(3,4,12,0) 62%, rgba(3,4,12,.5) 88%, rgba(3,4,12,.86) 100%); }
+.sg-names span { position: absolute; left: 0; top: 0; font: 600 .66rem/1 var(--font-mono); letter-spacing: .2em; text-transform: uppercase; white-space: nowrap; color: color-mix(in srgb, var(--sc) 55%, #fff); text-shadow: 0 1px 6px rgba(3,4,12,.9); opacity: 0; transition: opacity .5s ease; pointer-events: none; will-change: transform; }
+.sg-names span.is-up { opacity: .78; }
+.sg-ret { position: absolute; left: 50%; top: var(--aim, 50%); width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.34); pointer-events: none; transition: transform .45s cubic-bezier(.2,.8,.2,1), border-color .45s ease, opacity .45s ease; }
+.sg-ret::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: rgba(255,255,255,.7); }
+.sg-ret.is-on { transform: scale(1.9); border-color: rgba(255,255,255,.12); opacity: .5; }
+.sg-way { position: absolute; left: 0; top: 0; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: color-mix(in srgb, var(--sc, #fff) 60%, #fff); background: rgba(12,16,40,.5); border: 1px solid rgba(255,255,255,.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; transition: opacity .4s ease; pointer-events: none; will-change: transform; }
+.sg-way.is-up { opacity: .9; }
+.sg-top { position: absolute; left: 50%; top: max(18px, env(safe-area-inset-top)); transform: translateX(-50%); margin: 0; display: grid; gap: 6px; justify-items: center; text-align: center; pointer-events: none; text-shadow: 0 1px 8px rgba(3,4,12,.9); }
+.sg-top i { font: 600 .68rem/1 var(--font-mono); font-style: normal; letter-spacing: .24em; text-transform: uppercase; color: rgba(255,255,255,.62); }
+.sg-top b { font: 400 1.25rem/1 var(--font-display); letter-spacing: .01em; }
+.sg-x { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: 14px; border: 1px solid rgba(255,255,255,.2); background: rgba(12,16,40,.5); color: rgba(255,255,255,.85); font-size: .95rem; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .18s ease, color .18s ease; }
+.sg-x:hover { background: rgba(40,48,96,.7); color: #fff; }
+.sg-x:focus-visible, .sg-warp:focus-visible, .sg-motion:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.sg-card { --sc: #fff; position: absolute; left: 50%; bottom: max(clamp(54px, 12vh, 104px), env(safe-area-inset-bottom)); width: min(92vw, 560px); transform: translate(-50%, 10px); display: grid; gap: 7px; justify-items: center; text-align: center; opacity: 0; pointer-events: none; transition: opacity .4s ease, transform .5s cubic-bezier(.2,.8,.2,1); text-shadow: 0 1px 2px rgba(3,4,12,.8), 0 2px 18px rgba(3,4,12,.85); }
+.sg-card.is-up { opacity: 1; transform: translate(-50%, 0); }
+.sg-card::before { content: ''; position: absolute; inset: -30px -12%; z-index: -1; background: radial-gradient(closest-side, rgba(5,7,22,.66), rgba(5,7,22,.32) 60%, rgba(5,7,22,0)); }
+.sg-card i { font: 600 .7rem/1 var(--font-body); font-style: normal; letter-spacing: .24em; text-transform: uppercase; color: color-mix(in srgb, var(--sc) 62%, #fff); }
+.sg-card b { font: 400 clamp(2rem, 4.2vw, 3rem)/1.05 var(--font-display); }
+.sg-card span { font: 500 1rem/1.4 var(--font-body); text-wrap: balance; min-height: 1.4em; }
+.sg-warp { margin-top: 5px; min-height: 44px; padding: 0 16px 0 10px; display: inline-flex; align-items: center; gap: 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,.22); background: rgba(12,16,40,.55); color: #fff; font: 600 .78rem/1 var(--font-body); letter-spacing: .14em; text-transform: uppercase; cursor: pointer; pointer-events: auto; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .18s ease, border-color .18s ease; }
+.sg-warp[hidden] { display: none; }
+.sg-warp:hover { background: color-mix(in srgb, var(--sc) 26%, rgba(12,16,40,.7)); border-color: color-mix(in srgb, var(--sc) 60%, #fff); }
+.sg-warp kbd { display: inline-grid; place-items: center; min-width: 27px; height: 26px; padding: 0 7px; border-radius: 7px; font: 700 12px/1 var(--font-body); letter-spacing: 0; color: #2a2f52; background: linear-gradient(180deg, #fff, #d8dcf2); border-bottom: 3px solid #8c92bd; }
+.sg-warp em { font-style: normal; }
+#stargaze.is-touch .sg-warp { padding-left: 16px; }
+#stargaze.is-touch .sg-warp kbd { display: none; }
+.sg-foot { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; pointer-events: none; }
+.sg-hint { font: 600 .66rem/1 var(--font-mono); letter-spacing: .2em; text-transform: uppercase; white-space: nowrap; color: rgba(255,255,255,.6); text-shadow: 0 1px 6px rgba(3,4,12,.9); transition: opacity .6s ease; }
+#stargaze.has-looked.is-touch .sg-hint { opacity: 0; }
+.sg-motion { min-height: 44px; padding: 0 16px; white-space: nowrap; border-radius: 14px; border: 1px solid rgba(255,255,255,.22); background: rgba(12,16,40,.55); color: #fff; font: 600 .72rem/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; pointer-events: auto; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.sg-motion[hidden] { display: none; }
+#stargaze.is-touch .sg-foot { bottom: auto; top: max(74px, calc(env(safe-area-inset-top) + 60px)); }
+@media (max-height: 480px) {
+  .sg-card { bottom: max(34px, env(safe-area-inset-bottom)); gap: 4px; } .sg-card b { font-size: 1.7rem; } .sg-card span { font-size: .9rem; }
+  .sg-top { grid-auto-flow: column; align-items: baseline; gap: 12px; } .sg-top b { font-size: 1.05rem; }
+  .sg-foot { bottom: max(8px, env(safe-area-inset-bottom)); }
+  #stargaze.is-touch .sg-foot { top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); transform: none; justify-items: start; }
+  #stargaze.is-touch .sg-foot .sg-motion { order: -1; }
+}
+@media (prefers-reduced-motion: reduce) { .sg-card { transform: translate(-50%, 0); transition: opacity .2s ease; } .sg-ret { transition: none; } }

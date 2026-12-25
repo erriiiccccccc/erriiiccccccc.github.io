@@ -490,6 +490,13 @@ class Sfx {
     if (!this._ok()) return
     for (let i = 0; i < 7; i++) this.noise({ at: i * 0.06 + Math.random() * 0.02, a: 0.003, d: 0.035, gain: 0.03, type: 'highpass', f: 3200, fTo: 5200, verb: 0.08 })
   }
+  /** The telescope: a constellation gets its name. Two soft bells, a step further up the scale each time. */
+  star(n = 0) {
+    if (!this._ok()) return
+    const f = 523.25 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][n % 10] / 12)
+    this._bell(f, { gain: 0.05, d: 1.3 })
+    this._bell(f * 1.5, { at: 0.13, gain: 0.034, d: 1.6 })
+  }
   /** The wax goes on. */
   seal() {
     if (!this._ok()) return
