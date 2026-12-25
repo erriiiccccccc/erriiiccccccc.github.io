@@ -20,7 +20,7 @@ import { chromium } from 'playwright'
 import sharp from 'sharp'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { stat } from 'node:fs/promises'
+import { stat, writeFile } from 'node:fs/promises'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = join(ROOT, 'public', 'loader-planet.webp')
@@ -102,7 +102,9 @@ if (CHECK) {
   }
   console.log(`LOADER PICTURE OK  matches the planet as it is now (worst square differs by ${worst.toFixed(2)}; ${WORST_ALLOWED} allowed)`)
 } else {
-  await sharp(webp).toFile(OUT)
+  // the squeezed picture itself, as it is: handing it back to sharp to save would squeeze it a second time, at sharp's own
+  // setting, and the check above (which squeezes once) then finds a difference in a planet that has not changed
+  await writeFile(OUT, webp)
   const { size } = await stat(OUT)
   console.log(`public/loader-planet.webp  ${width}x${height}  ${(size / 1024).toFixed(0)} KB`)
 }
