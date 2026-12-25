@@ -200,7 +200,7 @@ export class StarGuide {
       made++
     }
     // the constellations' own
-    this.frames.forEach((f, k) => f.stars.forEach((p, i) => star(p, [9, 12.5, 17][CONSTELLATIONS[k].stars[i][2] - 1], k, f.color.clone().lerp(tint[0], 0.55), rnd(k * 31 + i))))
+    this.frames.forEach((f, k) => f.stars.forEach((p, i) => star(p, [9, 12.5, 17][CONSTELLATIONS[k].stars[i][2] - 1], k, CONSTELLATIONS[k].stars[i][3] ? new THREE.Color(CONSTELLATIONS[k].stars[i][3]) : f.color.clone().lerp(tint[0], 0.55), rnd(k * 31 + i))))
     const sg = new THREE.BufferGeometry()
     sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('aSize', new THREE.Float32BufferAttribute(size, 1))
     sg.setAttribute('aCon', new THREE.Float32BufferAttribute(con, 1)); sg.setAttribute('aPhase', new THREE.Float32BufferAttribute(phase, 1)); sg.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 3))
@@ -500,7 +500,7 @@ export class StarGuide {
     } else {
       const c = CONSTELLATIONS[k], known = id.endsWith('!'), isl = c.island && this.islands[c.island], here = c.island === this.here
       card.style.setProperty('--sc', c.color)
-      kicker.textContent = known ? (here ? 'Constellation · you are here' : isl ? 'Constellation · an island' : 'Constellation') : 'Hold still'
+      kicker.textContent = known ? (here ? 'Constellation · you are here' : isl ? 'Constellation · an island' : c.real ? 'Constellation · in the real sky' : 'Constellation') : 'Hold still'
       name.textContent = known ? c.name : '· · ·'
       line.textContent = known ? c.line : ''
       warp.hidden = !(known && isl && !here)

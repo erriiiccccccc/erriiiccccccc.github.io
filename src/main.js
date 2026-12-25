@@ -2189,7 +2189,7 @@ function setupWaypost() {
 footing.block(() => waypost?.frame, { r: 0.2 })
 
 // ── The telescope ───────────────────────────────────────────────────────────
-// F at it and the picture goes to the eyepiece: a whole sky to look round, with ten constellations in
+// F at it and the picture goes to the eyepiece: a whole sky to look round, with fourteen constellations in
 // it (scene/StarGuide.js). The sky is built the first time he looks. E on an island's constellation
 // steps back and warps there.
 let starGuide = null

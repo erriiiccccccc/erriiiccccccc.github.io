@@ -180,7 +180,7 @@ try {
       await p.evaluate(() => { localStorage.removeItem('ew-stars'); window.__ew.openPoi('scope') })
       await p.waitForFunction(() => window.__ew.stars?.state === 'on', null, { timeout: 15000 })
       await p.waitForFunction(() => window.__ew.stars.found.has('leaf') && document.querySelector('.sg-card.is-up b')?.textContent === 'The Leaf', null, { timeout: 15000 })
-      await p.evaluate(() => window.__ew.stars.look(40, 53)); await p.waitForTimeout(2600)      // an island's: the Warp button is on the card
+      await p.evaluate(() => window.__ew.stars.look(51, 30)); await p.waitForTimeout(2600)      // an island's: the Warp button is on the card
       if (await p.evaluate(() => document.querySelector('.sg-warp').hidden)) throw new Error('no Warp on an island constellation')
     })
     await p.keyboard.press('Escape'); await p.waitForTimeout(1800)
