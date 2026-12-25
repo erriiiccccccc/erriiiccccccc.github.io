@@ -62,6 +62,9 @@ import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
 import { DesertLife } from './scene/DesertLife.js'
 import { MeadowLife } from './scene/MeadowLife.js'
 import { Waypost } from './scene/Waypost.js'
+import { Cairns, Summit } from './scene/MountainTrail.js'
+import { PROJECTS } from './islands/projectsData.js'
+import { openProjectsAt } from './islands/projects.js'
 import { FishingSpot } from './scene/FishingSpot.js'
 import { Fishing } from './islands/fishing.js'
 import { PhoneCalls } from './islands/phoneCalls.js'
@@ -1039,6 +1042,8 @@ perfMark('world_download_start')
       try { setupWaypost() } catch (err) { console.warn('[meadow] no signpost:', err) }
       await yieldToMain()
       try { setupMeadowLife(model) } catch (err) { console.warn('[meadow] the grass stays bare:', err) }
+      await yieldToMain()
+      try { setupMountainTrail() } catch (err) { console.warn('[mountain] no trail:', err) }
       await yieldToMain()
 
       // Lucky, Eric's dog, waiting on Arctic (a surprise: no arrow, no marker)
@@ -2197,6 +2202,145 @@ function tickMeadow(dt) {
   planetGroup.worldToLocal(_mlHim.copy(modelGroup.position))
   const dog = luckyFriend && lucky?.group.visible ? planetGroup.worldToLocal(_mlDog.copy(lucky.group.position)) : null
   meadowLife.update(dt, { here, him: _mlHim, dog, calm: reducedMotion, light: THREE.MathUtils.clamp(islandLevel(MEADOW_ISLAND), 0, 1), camera: camSystem.camera, height: renderer.domElement.height, begun: sceneStarted })
+}
+
+// ── A moment in the world, said once on screen (the summit, the eruption) ────────────────────
+const momentEl = document.createElement('p')
+momentEl.id = 'moment'
+momentEl.setAttribute('role', 'status')
+momentEl.innerHTML = '<i></i><b></b><span></span>'
+document.body.appendChild(momentEl)
+let _momentT = 0
+function sayMoment(kicker, title, line, colour, seconds = 5.5) {
+  momentEl.children[0].textContent = kicker; momentEl.children[1].textContent = title; momentEl.children[2].textContent = line
+  momentEl.style.setProperty('--moment', colour)
+  momentEl.classList.add('is-up'); _momentT = seconds
+  document.body.classList.add('moment-up')            // the prompts step aside for it (overlay.css)
+}
+function tickMoment(dt) {
+  if (_momentT <= 0) return
+  _momentT -= dt
+  if (_momentT <= 0 || ui.isPanelOpen() || isAnyOverlayOpen()) { _momentT = 0; momentEl.classList.remove('is-up'); document.body.classList.remove('moment-up') }
+}
+
+/**
+ * A spot on an island's ground, given as paces from its middle: `u` to its east, `v` to its north (an
+ * island at the bottom of the world takes -x for east and -z for north). Planet space, or null off its edge.
+ */
+function groundAt(name, u, v) {
+  const d = islandDirs[name]
+  if (!d) return null
+  const ref = Math.abs(d.y) > 0.9 ? _isRef.set(0, 0, -1) : _isRef.set(0, 1, 0)
+  const e = _isE.crossVectors(ref, d).normalize(), n = _isN.crossVectors(d, e)
+  const a = Math.hypot(u, v) / 12, t = _isT.set(0, 0, 0).addScaledVector(e, u).addScaledVector(n, v)
+  const dir = a < 1e-6 ? d.clone() : d.clone().multiplyScalar(Math.cos(a)).addScaledVector(t.normalize(), Math.sin(a))
+  return surfaceAt(name, planetGroup.localToWorld(dir.multiplyScalar(12)))?.position ?? null
+}
+const _isRef = new THREE.Vector3(), _isE = new THREE.Vector3(), _isN = new THREE.Vector3(), _isT = new THREE.Vector3()
+
+// ── Mountain: a cairn for each project along the trail, and the flag at the top (scene/MountainTrail.js) ──
+// The trail and the pole, in paces east and north of the island's middle (groundAt). The trail comes up from
+// the shore that faces Arctic, the way he walks in, and winds to the pole on the highest ground. The first
+// project's cairn is the last one before the top.
+const MOUNTAIN_ISLAND = 'mountain_island'
+const SUMMIT_AT = [3.45, 2.5]
+const TRAIL = [[-7.5, 0.3], [-6.0, -0.9], [-4.4, 0.3], [-3.0, 1.5], [-1.6, 0.8], [-0.6, -0.7], [0.9, -1.4], [2.3, -0.5], [1.4, 0.9], [1.1, 2.3], [1.35, 3.6]]
+const SUMMIT_KEY = 'ew-summit'
+let cairns = null, summit = null, cairnPoi = null
+let _cairnWas = -1, _hauls = 0, _summitShotT = -1
+const _mtHim = new THREE.Vector3(), _mtFlag = new THREE.Vector3()
+function setupMountainTrail() {
+  if (!islandDirs[MOUNTAIN_ISLAND]) return
+  // the cairns stand a step off the line he walks, on alternate sides, their tags toward it
+  const line = new THREE.CatmullRomCurve3(TRAIL.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal')
+  const spots = []
+  PROJECTS.forEach((p, i) => {
+    const t = PROJECTS.length > 1 ? 1 - i / (PROJECTS.length - 1) : 1, on = line.getPointAt(t), way = line.getTangentAt(t), side = i % 2 ? 1 : -1
+    const at = groundAt(MOUNTAIN_ISLAND, on.x - way.y * 0.62 * side, on.y + way.x * 0.62 * side), face = groundAt(MOUNTAIN_ISLAND, on.x, on.y)
+    if (at) spots.push({ at, face: face || undefined, colour: p.accent, project: i })
+  })
+  if (spots.length) {
+    cairns = new Cairns(spots)
+    cairns.projects = spots.map(s => s.project)
+    planetGroup.add(cairns.group)
+    lightWithIsland(cairns.group, MOUNTAIN_ISLAND)
+    for (const post of cairns.posts) footing.block(() => post, { r: 0.3 })
+    cairnPoi = addPoi({
+      key: 'cairn', target: cairns.posts[0], island: MOUNTAIN_ISLAND, arrow: false,
+      color: 0xFF8A65, iconKey: 'flag', title: PROJECTS[0].title, sub: 'open it in the Game Hub', foundSub: 'open it in the Game Hub',
+      range: 1,
+      measure: () => (cairns.near < 0 ? Infinity : 0),
+      open: () => { if (cairns.near >= 0) { openProjectsAt(cairns.projects[cairns.near]); openIslandPanel() } },
+    })
+  }
+  const top = groundAt(MOUNTAIN_ISLAND, ...SUMMIT_AT), from = groundAt(MOUNTAIN_ISLAND, ...TRAIL[TRAIL.length - 2])
+  if (top) {
+    let was = false
+    try { was = localStorage.getItem(SUMMIT_KEY) === '1' } catch { /* private mode: it is raised again each visit */ }
+    summit = new Summit(top, from || top.clone().add(new THREE.Vector3(1, 0, 0)), was)
+    planetGroup.add(summit.group)
+    lightWithIsland(summit.group, MOUNTAIN_ISLAND)
+    footing.block(() => summit.frame, { r: 0.62 })
+  }
+}
+// While the flag goes up the camera draws back until he and the top of the pole are both in the picture.
+function summitView() {
+  const here = modelGroup.position
+  planetGroup.localToWorld(_cnB.copy(_mtFlag))
+  _cnAxis.subVectors(_cnB, here)
+  const L = _cnAxis.length(), R = (L + 1.6 + HIS_ROOM) / 2
+  _cnAxis.normalize()
+  _cnView.look.copy(here).addScaledVector(_cnAxis, R - HIS_ROOM)
+  _cnA.copy(_cnSide).addScaledVector(_cnAxis, -_cnSide.dot(_cnAxis))
+  if (_cnA.lengthSq() < 1e-4) _cnA.set(0, 0, 1)
+  _cnA.normalize()
+  const cam = camSystem.camera, halfV = (_cnView.fov / 2) * Math.PI / 180
+  const half = Math.min(halfV, Math.atan(Math.tan(halfV) * cam.aspect))
+  _cnView.pos.copy(_cnView.look).addScaledVector(_cnA, R / Math.tan(half))
+  return _cnView
+}
+function tickMountain(dt) {
+  if (!cairns && !summit) return
+  const here = activeIslandName === MOUNTAIN_ISLAND && !isTeleporting && sceneStarted
+  planetGroup.worldToLocal(_mtHim.copy(modelGroup.position))
+  const light = THREE.MathUtils.clamp(islandLevel(MOUNTAIN_ISLAND), 0, 1)
+  if (cairns) {
+    cairns.update(dt, { him: here ? _mtHim : null, calm: reducedMotion, light, camera: camSystem.camera, height: renderer.domElement.height })
+    if (cairns.near !== _cairnWas) {
+      _cairnWas = cairns.near
+      if (cairns.near >= 0) {
+        const p = PROJECTS[cairns.projects[cairns.near]]
+        cairnPoi.title = p.title; cairnPoi.color = p.accent
+        if (_subPromptPoi === cairnPoi) _subPromptPoi = null
+      }
+    }
+  }
+  if (summit) {
+    const free = here && !ui.isPanelOpen() && !isAnyOverlayOpen() && !presentationMode
+    if (!summit.raised && free && summit.foot.distanceTo(_mtHim) < 2.1) {
+      summit.raise(reducedMotion)
+      try { localStorage.setItem(SUMMIT_KEY, '1') } catch { /* it flies for this visit all the same */ }
+      _hauls = 0
+      if (reducedMotion) { sfx.fanfare(); sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up, and it stays up.', '#FFB59C') }
+      else if (_cnShotT < 0) {
+        summit.frame.updateMatrix(); summit.flagAt(_mtFlag)
+        _cnSide.subVectors(camSystem.camera.position, modelGroup.position); _cnSide.y *= 0.25
+        if (_cnSide.lengthSq() < 0.5) _cnSide.set(0, 0, 1)
+        camSystem.setShot(summitView, 1.2)
+        _summitShotT = 7.2
+      }
+    }
+    if (summit.state === 'rising') { const n = Math.floor(summit.t / (3.4 / 7)); if (n >= _hauls) { _hauls = n + 1; sfx.haul(n) } }
+    if (summit.update(dt, reducedMotion) === 'top') {
+      sfx.fanfare(); sfx.confetti(); summit.pop()
+      sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up, and it stays up.', '#FFB59C')
+    }
+    if (_summitShotT >= 0) {
+      _summitShotT -= dt
+      const ours = camSystem._shot?.getShot === summitView
+      if (_summitShotT < 0 || !ours || !here) { _summitShotT = -1; if (ours) camSystem.clearShot(reducedMotion ? 0.01 : 1.4) }
+    }
+  }
 }
 
 // ── Arctic, alive: the doorway's firelight, and the foxes and the bear ───────────────────────
@@ -3578,6 +3722,9 @@ if (import.meta.env.DEV) {
     get desert() { return desertLife },
     get meadow() { return meadowLife },
     get waypost() { return waypost },
+    get cairns() { return cairns },
+    get summit() { return summit },
+    groundAt,
     get fishing() { return fishing },
     get message() { return messageLeaves },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
@@ -4099,6 +4246,8 @@ function animate() {
   afloat.update(dt, reducedMotion)
   tickPirateShip(dt)
   tickMeadow(dt)
+  tickMountain(dt)
+  tickMoment(dt)
   tickArctic(dt)
   tickDesert(dt)
   tickDesertLife(dt)

@@ -256,6 +256,36 @@ class Sfx {
     this._crackle(10, 1.2, { at: 0.5, lo: 6000, hi: 9000, gain: [0.01, 0.025], verb: 0.6 })
   }
 
+  /** The flag reaches the top of the pole on Mountain: a short call on two horns, and a shimmer after it. */
+  fanfare() {
+    if (!this._ok()) return
+    const horn = (f, at, d, gain = 0.03) => {
+      this.tone(f, { at, type: 'sawtooth', a: 0.02, d, gain: gain * 0.45, verb: 0.45 })
+      this.tone(f, { at, type: 'triangle', a: 0.015, d, gain, verb: 0.45 })
+    }
+    const D = 293.66
+    horn(D, 0, 0.16); horn(D, 0.15, 0.14); horn(D * 1.5, 0.3, 0.2); horn(D * 2, 0.5, 1.3, 0.036)
+    horn(D * 1.25, 0.5, 1.2, 0.02); horn(D * 1.5, 0.5, 1.2, 0.02)
+    ;[4, 5, 6, 8].forEach((m, i) => this._bell(D * m, { at: 0.62 + i * 0.07, gain: 0.02, d: 1.4, verb: 0.6 }))
+  }
+
+  /** One pull on the halyard: the block squeaks and the cloth snaps. */
+  haul(n = 0) {
+    if (!this._ok()) return
+    this.tone(1250 + (n % 3) * 90, { type: 'triangle', a: 0.01, d: 0.07, gain: 0.012, to: 1500, verb: 0.2 })
+    this.noise({ at: 0.05, d: 0.09, gain: 0.03, type: 'bandpass', f: 900, q: 0.8, verb: 0.2 })
+  }
+
+  /** Confetti: two soft pops, then paper in the air. */
+  confetti() {
+    if (!this._ok()) return
+    for (const at of [0, 0.07]) {
+      this.noise({ at, d: 0.12, gain: 0.1, type: 'lowpass', f: 1600, fTo: 300, verb: 0.3 })
+      this.tone(180, { at, d: 0.1, gain: 0.05, to: 70 })
+    }
+    this._crackle(14, 1.4, { at: 0.1, lo: 4000, hi: 8000, gain: [0.006, 0.016], verb: 0.4 })
+  }
+
   /** Teleport and hop: a swell of air that rises and falls with the 1.1 s warp. */
   warp() {
     if (!this._ok() || this._throttle('warp', 300)) return

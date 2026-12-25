@@ -2720,7 +2720,7 @@ body.reduced-motion .contact-split :is(*, *::before, *::after) { animation: none
 }
 body.closeup-open :is(#hud-left, #hud-buttons, #controls-hint, #island-popup, #sub-popup, #touch-controls) { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
 /* the cannon has fired: the prompts step aside while the camera is on the sky (F and E still work) */
-body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing) :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
+body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing, .moment-up) :is(#controls-hint, #island-popup, #sub-popup) { opacity: 0 !important; transition: opacity .35s ease; }
 .cu-screen { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; }
 .cu-screen.on { opacity: 1; visibility: visible; transition: opacity .4s ease, visibility 0s; }
 .cu-screen.on > * { pointer-events: auto; }
@@ -3904,6 +3904,16 @@ body.msg-watch :is(#hud-left, #hud-buttons, #touch-controls) { opacity: 0 !impor
 @keyframes phone-static { 0%, 100% { transform: none; } 41% { transform: translateX(1.5px); } 43% { transform: translateX(-1px) skewX(-1.5deg); } 45% { transform: none; } 78% { transform: translateY(-1px); } 80% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .phone-line.is-live.is-open > p:first-child { animation: none; } }
 body.reduced-motion .phone-line.is-live.is-open > p:first-child { animation: none; }
+
+/* A moment in the world, said once in the title cards' hand (the summit on Mountain, the eruption on Lava) */
+#moment { position: fixed; left: 50%; bottom: max(clamp(40px, 11vh, 96px), env(safe-area-inset-bottom)); z-index: 12; width: min(92vw, 560px); transform: translate(-50%, 10px); display: grid; gap: 7px; justify-items: center; text-align: center; color: #fff; pointer-events: none; opacity: 0; transition: opacity .5s ease, transform .7s cubic-bezier(.2, .8, .3, 1); text-shadow: 0 1px 2px rgba(6, 14, 32, .75), 0 2px 18px rgba(6, 14, 32, .8); }
+#moment.is-up { opacity: 1; transform: translate(-50%, 0); }
+#moment::before { content: ''; position: absolute; inset: -34px -12%; z-index: -1; background: radial-gradient(closest-side, rgba(9, 14, 36, .62), rgba(9, 14, 36, .3) 60%, rgba(9, 14, 36, 0)); }
+#moment i { font: 600 .72rem/1 var(--font-body, Inter, system-ui, sans-serif); font-style: normal; letter-spacing: .24em; text-transform: uppercase; color: var(--moment, #FFD9A0); }
+#moment b { font: 400 clamp(2rem, 4.2vw, 3.1rem)/1.05 'Instrument Serif', Georgia, serif; }
+#moment span { font: 500 1rem/1.4 var(--font-body, Inter, system-ui, sans-serif); text-wrap: balance; }
+@media (max-height: 480px) { #moment { bottom: max(26px, env(safe-area-inset-bottom)); gap: 4px; } #moment b { font-size: 1.7rem; } #moment span { font-size: .9rem; } }
+@media (prefers-reduced-motion: reduce) { #moment { transform: translate(-50%, 0); transition: opacity .2s ease; } }
 
 /* Fishing on Arctic (islands/fishing.js): what came up, the one key, and a way out of the chair */
 .fishing { position: fixed; inset: auto 0 0; z-index: 12; display: grid; justify-items: center; gap: 14px; padding: 0 16px max(26px, env(safe-area-inset-bottom)); pointer-events: none; opacity: 0; transition: opacity .3s ease; background: radial-gradient(min(420px, 62vw) 100% at 50% 100%, rgba(9, 18, 42, .72), rgba(9, 18, 42, .34) 55%, rgba(9, 18, 42, 0)); }

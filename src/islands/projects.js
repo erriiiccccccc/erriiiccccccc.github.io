@@ -119,6 +119,10 @@ function infoHtml(p) {
     <div class="gh-cta">${cta}</div>`
 }
 
+let _first = 0
+/** The next time the hub opens, it opens on this project (a cairn on the trail was read). */
+export function openProjectsAt(i) { _first = Math.max(0, Math.min(PROJECTS.length - 1, i | 0)) }
+
 export function initProjects(root) {
   const gh = root.querySelector('.gh')
   if (!gh) return
@@ -439,5 +443,6 @@ export function initProjects(root) {
     layers.forEach(l => { clearTimeout(l._t); l.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load() }) })
   }
 
-  select(0, { quiet: true })
+  select(_first, { quiet: true })
+  _first = 0
 }
