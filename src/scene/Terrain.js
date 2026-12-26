@@ -238,3 +238,63 @@ export function fieldShape({ reach, inside, hot, ground }) {
   }
   return { centre: [0, 0], reach, height, paint, colour: PLATES[0] }
 }
+
+// ── Mountain's ground: the same rock as the peak, lying in low ledges, scree where the peak comes down to it, ──
+// ── alpine turf further out, and a trodden way from the shore to the foot of the trail                        ──
+export const ALP_ROCK = '#877b80', ALP_BANK = '#6f6468'
+const SLABS = ['#8d8088', '#83777e', '#978a8c', '#7b7078', '#9d9192', '#857985']
+const SCREE = ['#6f666e', '#7c727a', '#665e67', '#8a7f86', '#5f5862']
+const TURFS = ['#7f9160', '#718657', '#8c9a66', '#657a50', '#94a06e'], TURF_DRY = '#a39b6c', LICHEN = '#a3a08a'
+
+/**
+ * @param {object} o
+ * @param {number} o.reach                         how far from the island's middle it is laid
+ * @param {(u: number, v: number) => number} o.inside   0 at the island's edge and on its banks, 1 well inside
+ * @param {number[]} o.peak                        the peak's middle, and `radius` how far out its foot is
+ * @param {{u: number, v: number}[]} o.path        the way he walks in, to the foot of the trail
+ */
+export function alpShape({ reach, inside, peak, radius, path, ground = ALP_BANK }) {
+  const [px, py] = peak
+  const toPath = (u, v) => {
+    let best = Infinity
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1], dx = b.u - a.u, dy = b.v - a.v
+      const t = clamp(((u - a.u) * dx + (v - a.v) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+      best = Math.min(best, Math.hypot(u - a.u - dx * t, v - a.v - dy * t))
+    }
+    return best
+  }
+  const height = (u, v) => {
+    const r = Math.hypot(u - px, v - py)
+    // (nothing is laid deep under the peak, which hides it)
+    const e = sstep(0.1, 0.9, inside(u, v)) * sstep(radius - 2.2, radius - 1.2, r)
+    if (e <= 0) return { h: 0, e: 0, r, d: 9, way: 0 }
+    const d = toPath(u, v), way = 1 - sstep(0.42, 0.95, d)
+    // bedrock in low ledges, each with a level top; rubble banked up against the peak; the way in worn level
+    const lay = fbm(u * 0.55 + 6.3, v * 0.55 + 1.9)
+    const ledge = Math.floor(lay * 7) / 7 + sstep(0.72, 1, (lay * 7) % 1) / 7
+    const heap = sstep(radius + 1.3, radius - 0.3, r) * (0.05 + 0.1 * noise(u * 2.6 + 4.4, v * 2.6 + 7.1))
+    const h = lerp(0.05 + 0.2 * ledge + 0.035 * fbm(u * 1.7 + 2.2, v * 1.7 + 9.4) + heap, 0.07 + 0.1 * lay, way)
+    return { h: e * h, e, r, d, way }
+  }
+  const G = hex(ground)
+  const paint = (q, out) => {
+    const j = hash(q.f * 1.73 + 0.3), j2 = hash(q.f * 2.91 + 5.1), n = fbm(q.u * 0.9 + 1.7, q.v * 0.9 + 4.4)
+    const e = (q.a.e + q.b.e + q.c.e) / 3, r = (q.a.r + q.b.r + q.c.r) / 3, way = (q.a.way + q.b.way + q.c.way) / 3
+    // the rock: the peak's own, in the same bands, a ledge's riser darker than its top
+    out.set(SLABS[Math.floor(n * 5 + j * 1.4) % SLABS.length])
+    out.lerp(_d.set(CLIFF), sstep(0.985, 0.94, q.up) * 0.5)
+    if (j2 > 0.9) out.lerp(_d.set(LICHEN), 0.5)
+    // scree against the foot of the peak: loose stone, every piece its own grey
+    const scree = sstep(radius + 1.5, radius + 0.2, r + (n - 0.5) * 1.6)
+    if (scree > 0.35 && j > 1 - scree * 0.85) out.set(SCREE[Math.floor(j2 * SCREE.length) % SCREE.length])
+    // turf: in drifts on the level ground away from the peak, thinning to single tufts at a drift's edge
+    const turf = sstep(0.32, 0.5, fbm(q.u * 0.38 + 11.2, q.v * 0.38 + 3.6)) * sstep(radius - 0.1, radius + 1.8, r) * sstep(0.95, 0.985, q.up)
+    if (turf > 0.25 && j2 < turf * 1.15) out.set(TURFS[Math.floor(j * TURFS.length) % TURFS.length]).lerp(_d.set(TURF_DRY), sstep(0.55, 0.3, turf) * 0.6)
+    // the way in: trodden earth, as on the trail it leads to, ragged at its edges
+    if (way > 0.55 + (j - 0.5) * 0.5) out.set(DIRT).lerp(_d.set(ALP_ROCK), (1 - way) * 0.5 + j2 * 0.12)
+    out.offsetHSL(0, 0, (j - 0.5) * 0.04)
+    return out.lerp(G, sstep(0.45, 0.05, e))
+  }
+  return { centre: [0, 0], reach, height, paint, colour: ALP_ROCK, bank: ALP_BANK }
+}

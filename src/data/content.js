@@ -34,6 +34,7 @@ export const ISLANDS = {
     section: 'Projects',
     shell: 'cinema',
     color: '#FF8A65',
+    glow: 0.12,          // its ground is the peak's own rock (scene/Terrain.js), not a plate lit in the island's colour
     variant: 'projects',
     html: PROJECTS_HTML,
     init: initProjects,

@@ -64,7 +64,7 @@ import { MeadowLife } from './scene/MeadowLife.js'
 import { GardenPath } from './scene/GardenPath.js'
 import { Waypost } from './scene/Waypost.js'
 import { Cairns, Summit } from './scene/MountainTrail.js'
-import { buildTerrain, mountainShape, volcanoShape, fieldShape } from './scene/Terrain.js'
+import { buildTerrain, mountainShape, volcanoShape, fieldShape, alpShape, ALP_ROCK } from './scene/Terrain.js'
 import { PROJECTS } from './islands/projectsData.js'
 import { openProjectsAt } from './islands/projects.js'
 import { LavaWorks } from './scene/LavaWorks.js'
@@ -2561,7 +2561,17 @@ const _mtHim = new THREE.Vector3(), _mtFlag = new THREE.Vector3()
 function setupMountainTrail() {
   if (!islandDirs[MOUNTAIN_ISLAND]) return
   // the mountain itself: the island in the world file is a low plate, the peak is raised on it here
-  const shape = mountainShape({ peak: PEAK_AT, from: TRAIL_FROM, ground: groundColour(MOUNTAIN_ISLAND, ...PEAK_AT, '#8d6e63') })
+  const shape = mountainShape({ peak: PEAK_AT, from: TRAIL_FROM, ground: ALP_ROCK })
+  // its ground first: the plate is one flat colour that has nothing to do with the rock standing on it (Eric,
+  // 26 Dec 2026), so the peak's own rock is laid over its top, and its banks take that rock's colour
+  const alp = alpShape({ reach: 9.6, inside: topOf(MOUNTAIN_ISLAND, 9.6), peak: PEAK_AT, radius: shape.radius, path: [...shape.lead, ...shape.trail.slice(0, 12)] })
+  for (const m of islandMeshes[MOUNTAIN_ISLAND] || []) {
+    const mat = m.material
+    if (!mat._isFloor || !mat._origColor) continue
+    const lit = mat._origColor.r > 0.01 ? mat.color.r / mat._origColor.r : 0.35
+    mat._origColor.set(alp.bank); mat.color.copy(mat._origColor).multiplyScalar(lit)
+  }
+  raiseGround(MOUNTAIN_ISLAND, alp, 'mountain:field', { low: true })
   peak = { shape, mesh: raiseGround(MOUNTAIN_ISLAND, shape, 'mountain:peak'), line: [...shape.lead, ...shape.trail] }
   // the trail, as one line from the shore to the top; how far along it each point is
   const line = peak.line, far = [0]
@@ -2707,23 +2717,27 @@ const ERUPTS_EVERY = [150, 240]                // seconds between eruptions whil
 let lavaWorks = null, basaltPoi = null, volcano = null
 let _basaltWas = -1, _eruptIn = 0, _rimSeen = false, _shake = 0, _shakeT = 0, _hissIn = 0
 const _lvHim = new THREE.Vector3(), _lvP = new THREE.Vector3(), _lvQ = new THREE.Vector3(), _lvC = new THREE.Vector3(), _shakeOff = new THREE.Vector3()
-/** Lava's field of cooled rock: laid wherever the island's top is, ending short of its edge and its steep banks. */
-function lavaField() {
-  const REACH = 9.6, STEP = 0.3, n = Math.ceil(REACH * 2 / STEP)
+/** Where an island's top is: 1 well inside it, 0 at its edge and on its steep banks. (Ground laid in code ends there.) */
+function topOf(island, REACH, STEP = 0.3) {
+  const n = Math.ceil(REACH * 2 / STEP)
   // how far out the ground is, on a net over the island: a knot is in if it and all round it are ground, with no bank between
   const r = new Float32Array((n + 1) * (n + 1)), ok = new Uint8Array((n + 1) * (n + 1)), K = (i, j) => j * (n + 1) + i
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) r[K(i, j)] = groundAt(LAVA_ISLAND, -REACH + i * STEP, -REACH + j * STEP)?.length() ?? 0
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) r[K(i, j)] = groundAt(island, -REACH + i * STEP, -REACH + j * STEP)?.length() ?? 0
   for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) {
     const here = r[K(i, j)]
     let good = here > 0
     for (let b = -1; b <= 1 && good; b++) for (let a = -1; a <= 1 && good; a++) { const q = r[K(i + a, j + b)]; if (!q || Math.abs(q - here) > 0.6) good = false }
     ok[K(i, j)] = good ? 1 : 0
   }
-  const inside = (u, v) => {
+  return (u, v) => {
     const x = THREE.MathUtils.clamp((u + REACH) / STEP, 0, n - 1.001), y = THREE.MathUtils.clamp((v + REACH) / STEP, 0, n - 1.001), i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j
     return (ok[K(i, j)] * (1 - fx) + ok[K(i + 1, j)] * fx) * (1 - fy) + (ok[K(i, j + 1)] * (1 - fx) + ok[K(i + 1, j + 1)] * fx) * fy
   }
-  const shape = fieldShape({ reach: REACH, inside, hot: [CRATER_AT, ...LAVA_RIVER], ground: groundColour(LAVA_ISLAND, 0, 0, '#37474f') })
+}
+/** Lava's field of cooled rock: laid wherever the island's top is, ending short of its edge and its steep banks. */
+function lavaField() {
+  const REACH = 9.6
+  const shape = fieldShape({ reach: REACH, inside: topOf(LAVA_ISLAND, REACH), hot: [CRATER_AT, ...LAVA_RIVER], ground: groundColour(LAVA_ISLAND, 0, 0, '#37474f') })
   raiseGround(LAVA_ISLAND, shape, 'lava:field', { low: true })
   return shape
 }
