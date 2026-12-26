@@ -104,7 +104,7 @@ export class Snowprints {
    * Press a print. Everything is in the planet's own space.
    * @param {THREE.Vector3} at      on the snow
    * @param {THREE.Vector3} normal  which way the snow faces there
-   * @param {THREE.Vector3} toward  the way the toe points (need not be flat on the ground)
+   * @param {THREE.Vector3} toward  from its heel to its toe, as it lies on the ground
    * @param {number} kind           BOOT_L, BOOT_R or PAW
    * @param {number} length         heel to toe
    * @param {number} depth          0 to 1: how hard it was pressed (a landing is deeper than a step)
@@ -112,14 +112,16 @@ export class Snowprints {
   spawn(at, normal, toward, kind, length, depth = 0.8) {
     const i = this._next
     this._next = (i + 1) % MAX
-    _y.copy(normal).normalize()
-    _z.copy(toward).addScaledVector(_y, -toward.dot(_y))
-    if (_z.lengthSq() < 1e-8) return
-    _z.normalize().negate()                                    // the card's -Z is its toe
-    _x.crossVectors(_y, _z)
-    const half = length / 2, wide = kind === PAW ? half : half * 0.46
+    // the print lies along `toward` exactly (heel to toe, each on its own ground), and is level across
+    if (toward.lengthSq() < 1e-8) return
+    _z.copy(toward).normalize().negate()                       // the card's -Z is its toe
+    _x.crossVectors(normal, _z)
+    if (_x.lengthSq() < 1e-8) return
+    _x.normalize()
+    _y.crossVectors(_z, _x)
+    const half = length / 2, wide = kind === PAW ? half : half * 0.52
     _m.makeBasis(_x.multiplyScalar(wide), _y, _z.multiplyScalar(half))
-    _m.setPosition(_p.copy(at).addScaledVector(normal, LIFT))
+    _m.setPosition(_p.copy(at).addScaledVector(_y, LIFT))
     this.mesh.setMatrixAt(i, _m)
     this.mesh.instanceMatrix.needsUpdate = true
     this._print[i * 3] = this._time; this._print[i * 3 + 1] = kind; this._print[i * 3 + 2] = depth

@@ -3071,10 +3071,10 @@ function tickDesert(dt) {
 }
 
 /** Two of Lucky's paws have just come down (a trot lands them in pairs): their prints, on snow. */
-const PAW_AHEAD = 0.21, PAW_BEHIND = -0.19, PAW_OUT = 0.075
+const PAW_AHEAD = 0.24, PAW_BEHIND = -0.22, PAW_OUT = 0.105      // where his paws come down, measured against him from above
 const _pawV = new THREE.Vector3()
 function luckyPaws(frontLeft) {
-  if ((activeIslandName !== ARCTIC_ISLAND && activeIslandName !== DESERT_ISLAND) || !lucky.group.visible) return
+  if (!lucky.group.visible) return                              // (printAt says whether the ground under each paw takes a print)
   const g = lucky.group, k = g.scale.x, ry = g.rotation.y, sin = Math.sin(ry), cos = Math.cos(ry)
   // front-left with hind-right, then the other two
   let first = true
@@ -3082,6 +3082,7 @@ function luckyPaws(frontLeft) {
     _pawV.set(g.position.x + (sin * ahead + cos * out) * k, g.position.y, g.position.z + (cos * ahead - sin * out) * k)
     // (the front paw of each pair says whether he has moved since that pair last came down)
     printAt(_pawV, PAW, PAW_LENGTH, 0.7, ry, first ? (frontLeft ? 2 : 3) : -1)
+    if (first) ringAt(_pawV, 0.55, 1.1, 0.75)                   // on the sea his paws send out small rings of their own
     first = false
   }
 }
@@ -3746,34 +3747,81 @@ let _stillRing = 0.5        // seconds to the next slow ring while he stands on 
  * The sea is firm under him; the rings are what say that this is on purpose (scene/Ripples.js).
  */
 function ringAt(world, size, life, strength) {
-  if (floorY === null || !Number.isFinite(floorY)) return
-  // the water under him is one flat face: the ring lies on that face, wherever on it the point is
-  const ny = Math.max(0.3, _floorN.y)
-  _ringP.set(world.x, floorY - (_floorN.x * world.x + _floorN.z * world.z) / ny, world.z)
-  planetGroup.worldToLocal(_ringP)
-  _ringN.copy(_floorN).applyQuaternion(_ringQ.copy(planetGroup.quaternion).invert())
+  // the water under that point itself, not under his middle: the sea is made of flat faces, and a foot
+  // can be over the next one (the ring then bends to whatever faces it spreads across: scene/Ripples.js)
+  const f = footing.ready ? footing.floorAt(world.x, world.z, world.y + 0.6 * SIZE) : null
+  if (!f || f.y < world.y - 0.6 * SIZE || !footing.water.has(f.object)) return
+  _ringN.set(f.nx, f.ny, f.nz).applyQuaternion(_ringQ.copy(planetGroup.quaternion).invert())
+  planetGroup.worldToLocal(_ringP.set(world.x, f.y, world.z))
   ripples.spawn(_ringP, _ringN, size, life, strength)
+}
+
+// Sets a point of the planet down on the sea under it (for the rings: scene/Ripples.js)
+const _ringRay = new THREE.Raycaster(), _ringO = new THREE.Vector3(), _ringC = new THREE.Vector3()
+_ringRay.firstHitOnly = true
+ripples.seaAt = (p) => {
+  if (!footing.ready || !footing.water.size) return false
+  _ringC.setFromMatrixPosition(planetGroup.matrixWorld)
+  planetGroup.localToWorld(_ringO.copy(p).setLength(p.length() + 1.5))
+  _ringRay.ray.origin.copy(_ringO)
+  _ringRay.ray.direction.copy(_ringC).sub(_ringO).normalize()
+  _ringRay.far = 4
+  let best = null
+  for (const m of footing.water) { const hit = _ringRay.intersectObject(m, false)[0]; if (hit && (!best || hit.distance < best.distance)) best = hit }
+  if (!best) return false
+  planetGroup.worldToLocal(p.copy(best.point))
+  return true
 }
 
 /**
  * A print in the snow under a point near him (a foot, one of Lucky's paws), given where it is in the
  * world. Arctic's snow and Desert's sand take one (scene/Snowprints.js), and it is gone in half a minute.
  */
-const BOOT_LENGTH = 0.36 * SIZE, PAW_LENGTH = 0.15 * SIZE
+const BOOT_LENGTH = 0.40 * SIZE, PAW_LENGTH = 0.15 * SIZE
 const _printTo = new THREE.Vector3()
 const _printLast = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]   // per foot, and Lucky's two pairs
+const _printToe = new THREE.Vector3(), _printHeel = new THREE.Vector3()
 function printAt(world, kind, length, depth, turn = modelGroup.rotation.y, last = kind) {
-  const prints = activeIslandName === ARCTIC_ISLAND ? snowprints : activeIslandName === DESERT_ISLAND ? sandprints : null
-  if (!prints || onWater || floorY === null || !Number.isFinite(floorY)) return
-  const ny = Math.max(0.3, _floorN.y)
-  _ringP.set(world.x, floorY - (_floorN.x * world.x + _floorN.z * world.z) / ny, world.z)
+  if (!footing.ready) return
+  // The ground under the print itself, not under Eric's middle: Lucky trots a few steps off, the planet
+  // curves away and the snow is made of flat faces, so a print laid on the face under Eric hung in the
+  // air or sank (Eric, 26 Dec 2026: line them up properly).
+  const reach = 0.5 * SIZE
+  const f = footing.floorAt(world.x, world.z, world.y + reach)
+  if (!f || f.y < world.y - reach || f.steep || footing.water.has(f.object)) return
+  const island = meshToIsland.get(f.object) ?? getIslandAncestor(f.object)
+  const prints = island === ARCTIC_ISLAND ? snowprints : island === DESERT_ISLAND ? sandprints : null
+  if (!prints) return
+  const y = f.y
+  _ringN.set(f.nx, f.ny, f.nz)
+  // its toe and its heel each on the ground under them, so a print across a crease lies along both faces;
+  // one that would hang over a ledge or run up a rock is not pressed at all
+  const sx = Math.sin(turn), cz = Math.cos(turn), half = length * 0.5
+  const toe = footing.floorAt(world.x + sx * half, world.z + cz * half, y + reach)
+  if (!toe || footing.water.has(toe.object)) return
+  _printToe.set(world.x + sx * half, toe.y, world.z + cz * half)
+  const heel = footing.floorAt(world.x - sx * half, world.z - cz * half, y + reach)
+  if (!heel || footing.water.has(heel.object)) return
+  _printHeel.set(world.x - sx * half, heel.y, world.z - cz * half)
+  const mid = (_printToe.y + _printHeel.y) / 2
+  if (Math.abs(_printToe.y - _printHeel.y) > length * 0.7 || Math.abs(y - mid) > 0.05 * SIZE) return
+  _ringP.set(world.x, Math.max(y, mid), world.z)
   planetGroup.worldToLocal(_ringP)
   // walking on the spot against a wall presses no new print
   if (last >= 0) { if (_printLast[last].distanceToSquared(_ringP) < 0.012) return; _printLast[last].copy(_ringP) }
   _ringQ.copy(planetGroup.quaternion).invert()
-  _ringN.copy(_floorN).applyQuaternion(_ringQ)
-  _printTo.set(Math.sin(turn), 0, Math.cos(turn)).applyQuaternion(_ringQ)
+  _ringN.applyQuaternion(_ringQ)
+  _printTo.copy(_printToe).sub(_printHeel).applyQuaternion(_ringQ)
   prints.spawn(_ringP, _ringN, _printTo, kind, length, depth)
+}
+
+/** The middle of a boot's sole, in the world. (The foot's bone is at his ankle, near the heel: a ring or a print centred there sat behind the boot.) */
+const SOLE_AHEAD = 0.075 * SIZE
+function soleAt(side) {
+  const t = modelGroup.rotation.y
+  _footBones[side].getWorldPosition(_footV)
+  _footV.x += Math.sin(t) * SOLE_AHEAD; _footV.z += Math.cos(t) * SOLE_AHEAD
+  return _footV
 }
 
 /** He has come down from a jump or a climb. */
@@ -3781,8 +3829,8 @@ function landed() {
   sfx.land(onWater ? 'sea' : activeIslandName)
   if (onWater) ringAt(modelGroup.position, 2.3, 1.9, 1)
   else if (_footBones.L && _footBones.R) {
-    printAt(_footBones.L.getWorldPosition(_footV), BOOT_L, BOOT_LENGTH, 1, undefined, -1)
-    printAt(_footBones.R.getWorldPosition(_footV), BOOT_R, BOOT_LENGTH, 1, undefined, -1)
+    printAt(soleAt('L'), BOOT_L, BOOT_LENGTH, 1, undefined, -1)
+    printAt(soleAt('R'), BOOT_R, BOOT_LENGTH, 1, undefined, -1)
   }
 }
 
@@ -3802,15 +3850,16 @@ function stepFromFeet(dt, allowed, sprint) {
     if (swing < 0.04) { st.down = true; st.pressed = true; continue }     // standing still
     // a print in the snow each time the foot comes down into the bottom of its swing (a looser test
     // than the sound's: a step that makes no sound still leaves its mark)
-    if (!st.pressed && y < st.lo + swing * 0.2) {
+    const touched = !st.down && wasFalling && !st.falling && y < st.lo + swing * 0.35
+    if (!st.pressed && (touched || y < st.lo + swing * 0.2)) {      // (or, at the latest, when the step sounds: no step goes without its print)
       st.pressed = true
-      if (allowed && !onWater) printAt(_footBones[side].getWorldPosition(_footV), side === 'L' ? BOOT_L : BOOT_R, BOOT_LENGTH, sprint ? 0.92 : 0.78)
+      if (allowed) printAt(soleAt(side), side === 'L' ? BOOT_L : BOOT_R, BOOT_LENGTH, sprint ? 0.92 : 0.78)
     } else if (st.pressed && y > st.lo + swing * 0.5) st.pressed = false
-    if (!st.down && wasFalling && !st.falling && y < st.lo + swing * 0.35) {
+    if (touched) {
       st.down = true
       if (allowed) {
         sfx.footstep(onWater ? 'sea' : activeIslandName, sprint, side === 'L' ? -1 : 1)
-        if (onWater) ringAt(_footBones[side].getWorldPosition(_footV), sprint ? 1.25 : 1.0, 1.5, 1)
+        if (onWater) ringAt(soleAt(side), sprint ? 1.25 : 1.0, 1.5, 1)
       }
     } else if (st.down && y > st.lo + swing * 0.45) {
       st.down = false
@@ -5037,11 +5086,8 @@ function animate() {
       }
     }
 
-    if (idleTimer > 5 && !reducedMotion && !presentationMode && !uiLocked) {
-      _autoQ.setFromAxisAngle(WORLD_UP, 0.003)
-      planetGroup.quaternion.premultiply(_autoQ)
-      needSurfaceRay = true
-    }
+    // (the planet used to turn slowly by itself once he had stood still for five seconds: taken out on
+    // 26 Dec 2026, Eric found it mid, and it carried away whatever a visitor had stopped to look at)
   }
 
   // Jump physics (skip when presentation mode holds the character in place)
