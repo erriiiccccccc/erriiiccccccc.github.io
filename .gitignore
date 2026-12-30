@@ -26,6 +26,7 @@ public/travel-stats.json
 
 # Local typing boards (dev stand-in for Vercel Blob)
 .typing-dev/
+.logbook-dev/
 
 # Intermediate world optimisation output
 assets/source/world.optimized.tmp.glb

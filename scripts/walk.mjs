@@ -162,7 +162,7 @@ try {
       await closePanel()
     }
 
-    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'desk', 'cairn', 'basalt', 'flagpole'].includes(k)))
+    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'desk', 'cairn', 'basalt', 'flagpole', 'logbook', 'paraglider'].includes(k)))
     await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
     for (const key of pois) {
       await step(`10-closeup-${key}`, async () => { await p.evaluate(k => window.__ew.openPoi(k), key); await p.waitForTimeout(4500) })
@@ -235,10 +235,12 @@ try {
       // (Mountain's way is the trail itself, read from the game: a ledge round the peak, from the shore to the top)
       const trail = await p.evaluate(() => { const L = window.__ew.peak?.line; if (!L) return null; const out = [[L[0].u, L[0].v]]; let d = 0, last = 0; for (let i = 1; i < L.length; i++) { d += Math.hypot(L[i].u - L[i - 1].u, L[i].v - L[i - 1].v); if (d - last > 1.1 || i === L.length - 1) { out.push([L[i].u, L[i].v]); last = d } } return out })
       if (!trail) throw new Error('Mountain has no peak')
+      // (the trail comes out on the edge of the flat top: the pole is a few steps on, in the middle)
+      trail.push(await p.evaluate(() => window.__ew.pacesAt('mountain_island', window.__ew.summit.foot)))
       const WAYS = [
         ['lava_island', 'the columns to the volcano', [[-7.6, -1.9], [-6.5, -2.0], [-5.9, -1.7], [-5.2, -0.7], [-4.4, 0.5], [-3.3, 1.6], [-2.4, 0.9], [-1.7, 2.3], [-1.6, 3.6], [2.6, 3.1]], 3.4],
         ['lava_island', 'the north shore to the volcano', [[2.25, 6.8], [2.6, 3.1]], 3.4],
-        ['mountain_island', 'the trail to the flag', trail, 0.9],
+        ['mountain_island', 'the trail to the flag', trail, 0.7],
       ]
       await step('15-clear-ways', async () => {
         for (const [isl, name, pts, near] of WAYS) {
@@ -272,6 +274,28 @@ try {
         await p.waitForTimeout(8500)
       })
     }
+    // the summit logbook: F by it opens the book (nothing is signed), and Escape closes it
+    await step('17-logbook', async () => {
+      await p.evaluate(() => { const b = window.__ew.book, top = window.__ew.summit.foot; window.__ew.put(b.foot.clone().lerp(top, 0.45).toArray()) })
+      await p.waitForFunction(() => window.__ew.near === 'logbook', null, { timeout: 15000 })
+      await p.evaluate(() => window.__ew.openPoi('logbook'))
+      await p.waitForFunction(() => window.__ew.logbook.isOpen(), null, { timeout: 15000 }); await p.waitForTimeout(1500)
+    })
+    await p.keyboard.press('Escape'); await p.waitForTimeout(1200)
+    if (await p.evaluate(() => window.__ew.logbook.isOpen())) { problems++; console.log(`FAIL [${tag}] the Summit Logbook did not close`) }
+    // the paraglider: from beside the wing he flies down and lands by base camp, on his feet and free to walk
+    await step('18-paraglider', async () => {
+      await p.evaluate(() => { const g = window.__ew.glider, top = window.__ew.summit.foot; window.__ew.put(g.foot.clone().lerp(top, 0.2).toArray()) })
+      await p.waitForFunction(() => window.__ew.near === 'paraglider', null, { timeout: 15000 })
+      await p.evaluate(() => window.__ew.openPoi('paraglider'))
+      await p.waitForFunction(() => window.__ew.glide.state === 'fly' && window.__ew.glide.s > 0.4, null, { timeout: 30000 })
+      if (!(await p.evaluate(() => window.__ew.glider.rig.visible))) throw new Error('he is flying with no wing')
+    })
+    await step('19-landed', async () => {
+      await p.waitForFunction(() => !window.__ew.glide.on, null, { timeout: 30000 }); await p.waitForTimeout(1500)
+      const off = await p.evaluate(() => { const ew = window.__ew, him = ew.planet.worldToLocal(new ew.THREE.Vector3(0, 12, 0)); return { far: +(him.angleTo(ew.glide.route.land) * 12).toFixed(2), wing: ew.glider.rig.visible } })
+      if (off.wing || !(off.far < 0.6)) throw new Error('he did not land where the flight ends: ' + JSON.stringify(off))
+    })
     if (!phone) {
       await step('20-map', async () => { await p.keyboard.press('m'); await p.waitForTimeout(1800) })
       await p.keyboard.press('Escape')

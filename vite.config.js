@@ -6,6 +6,7 @@ import { fetchTravelStats } from './scripts/travel-utils.mjs'
 import { cleanName, cleanImage, cleanCover, cleanPattern, MAX_PATTERN_BYTES, typingBoard, placeScore, TYPING } from './api/_shelf/clean.mjs'
 import { cleanScore } from './api/_shelf/typingRun.mjs'
 import { ticketKey, newTicket, readTicket } from './api/_shelf/typingTicket.mjs'
+import { LOGBOOK, emptyBook, readBook, shownBook, sign as signBook } from './api/_shelf/logbook.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const OUT_PATH   = join(__dirname, 'public', 'travel-stats.json')
@@ -26,6 +27,9 @@ const DEV_JUKEBOX_FILE = join(DEV_JUKEBOX_DIR, 'index.json')
 
 // And for api/typing.mjs: both boards in one gitignored JSON file.
 const DEV_TYPING_DIR  = join(__dirname, '.typing-dev')
+// And for api/logbook.mjs: the summit logbook, one gitignored JSON file as the real one is one blob.
+const DEV_LOGBOOK_DIR = join(__dirname, '.logbook-dev')
+const DEV_LOGBOOK_FILE = join(DEV_LOGBOOK_DIR, 'summit.json')
 const DEV_TYPING_FILE = join(DEV_TYPING_DIR, 'index.json')
 
 function readDevStore(file) {
@@ -84,6 +88,8 @@ export default defineConfig({
           if (/\/scene\/(SwingTree|Hoop|Rally|courtKit|MeadowLife|GardenPath)\./.test(id)) return 'meadow'
           // Lava's: the volcano's works, the forge, the hot spring, the obsidian and the stone
           if (/\/scene\/(LavaWorks|Forge|Lagoon|Obsidian|CoolStone)\./.test(id)) return 'lava'
+          // Mountain's: the cairns and the flag, base camp, the prayer flags, the goat, the logbook and the paraglider
+          if (/\/scene\/(MountainTrail|BaseCamp|PrayerFlags|Goat|SummitBook|Paraglider)\./.test(id)) return 'mountain'
           if (id.includes('/scene/Asteroids') || id.includes('/scene/Flyers')
             || id.includes('/scene/Comet') || id.includes('/scene/Aurora')) {
             return 'sky-deferred'
@@ -222,6 +228,37 @@ export default defineConfig({
             })
           }
 
+          send(405, { error: 'method not allowed' })
+        } catch (err) {
+          send(500, { error: err.message })
+        }
+      })
+    }
+  }, {
+    name: 'logbook-api',
+    configureServer(server) {
+      server.middlewares.use('/api/logbook', async (req, res) => {
+        const send = (code, body) => {
+          res.statusCode = code
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('Cache-Control', 'no-store')
+          res.end(JSON.stringify(body))
+        }
+        try {
+          const book = existsSync(DEV_LOGBOOK_FILE) ? readBook(readFileSync(DEV_LOGBOOK_FILE, 'utf8')) : emptyBook()
+          if (req.method === 'GET') return send(200, shownBook(book))
+          if (req.method === 'POST') {
+            const body = await readJsonBody(req)
+            if (!body) return send(400, { error: 'expected a JSON body' })
+            const key = ticketKey('dev', 'summit-logbook-ticket')
+            if (body.start === true) return send(200, { ticket: newTicket(key) })
+            const ticket = readTicket(key, body.ticket, Date.now(), LOGBOOK.wait)
+            if (!ticket.ok) return send(403, { error: ticket.error })
+            const r = signBook(book, body.name, ticket.nonce)
+            if (r.error) return send(r.status, { error: r.error })
+            if (r.stored) { mkdirSync(DEV_LOGBOOK_DIR, { recursive: true }); writeFileSync(DEV_LOGBOOK_FILE, JSON.stringify(r.book)) }
+            return send(r.status, { stored: r.stored, ...(r.already ? { already: true } : {}), entry: r.entry, ...shownBook(r.book) })
+          }
           send(405, { error: 'method not allowed' })
         } catch (err) {
           send(500, { error: err.message })

@@ -176,6 +176,12 @@ export class Summit {
     // two iron bands, the truck and its ball, gilded
     for (const [h, r] of [[1.5, 0.07], [3.05, 0.06]]) k.add(new THREE.CylinderGeometry(r, r, 0.045, 9), M(0, h, 0), '#3c3638')
     k.add(new THREE.CylinderGeometry(0.07, 0.05, 0.035, 10), M(0, POLE + 0.015, 0), '#8a6a3c')
+    // the bell's bracket: an iron arm out toward the way he comes up, braced from below, curled at its end
+    const BY = 2.62, BZ = 0.44
+    k.box(0.034, 0.034, BZ + 0.06, 0, BY, BZ / 2 + 0.02, '#3c3638')
+    k.add(new THREE.CylinderGeometry(0.013, 0.013, 0.45, 5), M(0, BY - 0.175, 0.205, 1, 1, 1, 0.785, 0, 0), '#3c3638')
+    k.add(new THREE.TorusGeometry(0.036, 0.012, 4, 9, Math.PI * 1.6), M(0, BY + 0.03, BZ + 0.05, 1, 1, 1, 0, Math.PI / 2, 0), '#3c3638')
+    for (const y of [BY - 0.35, BY + 0.01]) k.add(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 9), M(0, y, 0), '#3c3638')
     this.pole = k.mesh(flatPaint({ roughness: 0.9 }))
     const gold = new Kit()
     gold.add(new THREE.CylinderGeometry(0.02, 0.03, 0.05, 8), M(0, POLE + 0.055, 0), '#d9a938')
@@ -189,6 +195,28 @@ export class Summit {
     rope.add(new THREE.CylinderGeometry(0.009, 0.012, 0.16, 5), M(0.098, 1.12, 0, 1, 1, 1, Math.PI / 2, 0, 0), '#3c3638')
     for (let i = 0; i < 5; i++) rope.add(new THREE.TorusGeometry(0.02, 0.0055, 4, 8), M(0.098, 1.12, 0, 1, 1, 1, Math.PI / 2 + (i - 2) * 0.25, 0, (i - 2) * 0.3), '#e6dcc2')
     frame.add(rope.mesh(flatPaint({ roughness: 1 }), false))
+
+    // the bell (Eric, 30 Dec 2026: "a bell to ring together with the flag"): bronze, hung by its crown from the arm,
+    // a clapper inside it and a rope down from the clapper to his hand
+    this.bell = new THREE.Group(); this.bell.position.set(0, BY - 0.035, BZ)
+    const bk = new Kit()
+    const prof = [[0.176, 0], [0.171, 0.02], [0.136, 0.062], [0.112, 0.13], [0.1, 0.21], [0.092, 0.27], [0.068, 0.315], [0.032, 0.336], [0.0001, 0.34]].map(([r, y]) => new THREE.Vector2(r, y))
+    bk.add(new THREE.LatheGeometry(prof, 12), M(0, -0.44, 0), '#c2913f', (c, x, y) => c.offsetHSL(0, 0, (y < -0.4 ? 0.07 : 0) + (hash(Math.floor(y * 40)) - 0.5) * 0.04))
+    for (const [y, r] of [[-0.385, 0.146], [-0.2, 0.103]]) bk.add(new THREE.TorusGeometry(r, 0.007, 4, 12), M(0, y, 0, 1, 1, 1, Math.PI / 2, 0, 0), '#9a7230')
+    bk.add(new THREE.TorusGeometry(0.03, 0.011, 4, 8), M(0, -0.075, 0), '#8a6a3c')
+    bk.add(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 4), M(0, -0.025, 0), '#3c3638')
+    this.bell.add(bk.mesh(flatPaint({ roughness: 0.3, metalness: 0.72, side: THREE.DoubleSide })))
+    this.clapper = new THREE.Group(); this.clapper.position.y = -0.13
+    const ck = new Kit()
+    ck.add(new THREE.CylinderGeometry(0.006, 0.006, 0.3, 4), M(0, -0.15, 0), '#3c3638')
+    ck.add(new THREE.IcosahedronGeometry(0.032, 0), M(0, -0.3, 0), '#3c3638')
+    ck.add(new THREE.CylinderGeometry(0.008, 0.008, 0.92, 4), M(0, -0.78, 0), '#e6dcc2')
+    ck.add(new THREE.IcosahedronGeometry(0.026, 0), M(0, -1.25, 0), '#e6dcc2')
+    ck.add(new THREE.ConeGeometry(0.03, 0.1, 6), M(0, -1.32, 0, 1, 1, 1, Math.PI, 0, 0), '#d23a30')
+    this.clapper.add(ck.mesh(flatPaint({ roughness: 0.9 }), false))
+    this.bell.add(this.clapper)
+    frame.add(this.bell)
+    this.swing = 0; this.swingV = 0; this.clap = 0; this.clapV = 0; this.strikes = []; this.rang = []; this._side = 1
 
     // the flag: hauled up by its hoist, two toggles holding it to the halyard
     this.hoist = new THREE.Group()
@@ -217,6 +245,10 @@ export class Summit {
   }
 
   get raised() { return this.state !== 'bare' }
+  /** Where a string can be made fast to the pole, planet space: under where the flag flies. */
+  tieAt(out = V()) { this.frame.updateMatrix(); return out.set(0, 3.12, 0).applyMatrix4(this.frame.matrix) }
+  /** Ring the bell `times`, a beat apart. Each stroke lands in `rang` (how hard, 0 to 1) for whoever plays its sound. */
+  ring(times = 1, gap = 0.78) { for (let i = 0; i < times; i++) this.strikes.push(i * gap) }
   /** The middle of the flag where it flies, planet space. */
   flagAt(out = V()) { return out.set(0.09 + FLY / 2, this.yTop, 0).applyMatrix4(this.frame.matrix) }
 
@@ -299,6 +331,19 @@ export class Summit {
       if (!live) { s.live = false; this.paper.visible = false }
     }
     if (calm && s.live) { s.live = false; this.paper.visible = false }
+    // the bell: a stroke is a pull on its rope; it swings and settles, the clapper a little behind it
+    for (let i = this.strikes.length - 1; i >= 0; i--) {
+      if ((this.strikes[i] -= dt) > 0) continue
+      this.strikes.splice(i, 1); this.rang.push(1)
+      if (!calm) { this.swingV += 2.6 * this._side; this.clapV -= 7 * this._side; this._side = -this._side }
+    }
+    if (calm) { this.swing = this.swingV = this.clap = this.clapV = 0 }
+    else if (Math.abs(this.swing) + Math.abs(this.swingV) + Math.abs(this.clap) + Math.abs(this.clapV) > 1e-4) {
+      const h = Math.min(dt, 0.033)
+      this.swingV += (-27 * this.swing - 1.15 * this.swingV) * h; this.swing += this.swingV * h
+      this.clapV += (-70 * (this.clap + 1.3 * this.swing) - 5 * this.clapV) * h; this.clap = clamp(this.clap + this.clapV * h, -0.5, 0.5)
+    }
+    this.bell.rotation.z = this.swing; this.clapper.rotation.z = this.clap
     return said
   }
 }

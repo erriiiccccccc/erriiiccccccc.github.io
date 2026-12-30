@@ -26,6 +26,7 @@ import { UI } from './ui/UI.js'
 import { svgIcon } from './ui/icons.js'
 import { MapOverlay } from './ui/MapOverlay.js'
 import { HelpOverlay } from './ui/HelpOverlay.js'
+import { Logbook } from './ui/Logbook.js'
 import { IntroOverlay } from './ui/IntroOverlay.js'
 import { IS_TOUCH } from './ui/util.js'
 import { SettingsOverlay } from './ui/SettingsOverlay.js'
@@ -74,6 +75,11 @@ import { PROJECTS } from './islands/projectsData.js'
 import { openProjectsAt } from './islands/projects.js'
 import { LavaWorks } from './scene/LavaWorks.js'
 import { Forge } from './scene/Forge.js'
+import { BaseCamp } from './scene/BaseCamp.js'
+import { PrayerFlags } from './scene/PrayerFlags.js'
+import { Goat } from './scene/Goat.js'
+import { SummitBook } from './scene/SummitBook.js'
+import { Paraglider } from './scene/Paraglider.js'
 import { Lagoon } from './scene/Lagoon.js'
 import { Obsidian } from './scene/Obsidian.js'
 import { CoolStone } from './scene/CoolStone.js'
@@ -84,6 +90,7 @@ import { ROLES, openStrataAt } from './islands/experience.js'
 import { FishingSpot } from './scene/FishingSpot.js'
 import { Fishing } from './islands/fishing.js'
 import { Swinging } from './islands/swing.js'
+import { Gliding } from './islands/glide.js'
 import { SwingTree } from './scene/SwingTree.js'
 import { Hoop } from './scene/Hoop.js'
 import { Rally } from './scene/Rally.js'
@@ -293,6 +300,7 @@ const mapOverlay      = new MapOverlay(startTeleport, {
   here: () => activeIslandName,
 })
 const helpOverlay     = new HelpOverlay()
+const logbook         = new Logbook()         // the summit logbook, open (see setupMountainThings)
 const bottleNote      = new BottleNote()      // the note from the bottle (see castBottle)
 const introOverlay    = new IntroOverlay()
 const settingsOverlay = new SettingsOverlay()
@@ -452,7 +460,7 @@ hudBtnsEl.querySelector('#btn-settings').addEventListener('click', () => setting
 
 // ─── Modal-open detection: pause game inputs while any overlay is up ─────────
 function isAnyOverlayOpen() {
-  return mapOverlay.isOpen() || helpOverlay.isOpen() || bottleNote.isOpen()
+  return mapOverlay.isOpen() || helpOverlay.isOpen() || bottleNote.isOpen() || logbook.isOpen()
       || settingsOverlay.isOpen() || aboutOverlay.isOpen()
       || closeUpActive || deskActive || !!hsStage?.isOpen() || !!messageLeaves?.isOpen() || !!starGuide?.isOpen()
 }
@@ -461,6 +469,7 @@ function closeAnyOpenOverlay() {
   // of those sit on the world
   if (starGuide?.isOpen())      { starGuide.close();       return true }
   if (bottleNote.isOpen())      { bottleNote.close();      return true }
+  if (logbook.isOpen())         { logbook.close();         return true }
   if (closeUp.isOpen())         { closeUp.back();          return true }
   if (closeUpActive)            return true   // gliding in or out: let it land
   if (typingDesk.isOpen())      { exitDesk();              return true }
@@ -1077,6 +1086,7 @@ perfMark('world_download_start')
       try { setupMeadowLife(model) } catch (err) { console.warn('[meadow] the grass stays bare:', err) }
       await yieldToMain()
       try { setupMountainTrail() } catch (err) { console.warn('[mountain] no trail:', err) }
+      try { setupMountainThings() } catch (err) { console.warn('[mountain] no camp:', err) }
       await yieldToMain()
       try { setupLava(model) } catch (err) { console.warn('[lava] the island stays cold:', err) }
       try { setupLavaThings() } catch (err) { console.warn('[lava] no forge, no spring:', err) }
@@ -1135,6 +1145,7 @@ perfMark('world_download_start')
       if (summit) adopt(summit.group)
       if (lavaWorks) adopt(lavaWorks.group)
       for (const o of [forge?.group, lagoon?.group, obsidian?.group, coolStone?.holder]) if (o) adopt(o)
+      for (const o of [baseCamp?.group, prayerFlags?.group, goat?.group, summitBook?.group, paraglider?.group]) if (o) adopt(o)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -2741,13 +2752,14 @@ function tickMoment(dt) {
  * A spot on an island's ground, given as paces from its middle: `u` to its east, `v` to its north (an
  * island at the bottom of the world takes -x for east and -z for north). Planet space, or null off its edge.
  */
-function groundAt(name, u, v) {
+function groundAt(name, u, v, onGround = true) {
   const d = islandDirs[name]
   if (!d) return null
   const ref = Math.abs(d.y) > 0.9 ? _isRef.set(0, 0, -1) : _isRef.set(0, 1, 0)
   const e = _isE.crossVectors(ref, d).normalize(), n = _isN.crossVectors(d, e)
   const a = Math.hypot(u, v) / 12, t = _isT.set(0, 0, 0).addScaledVector(e, u).addScaledVector(n, v)
   const dir = a < 1e-6 ? d.clone() : d.clone().multiplyScalar(Math.cos(a)).addScaledVector(t.normalize(), Math.sin(a))
+  if (onGround === false) return dir.multiplyScalar(12)                    // just the place, at the sea's height: there may be no ground under it
   return surfaceAt(name, planetGroup.localToWorld(dir.multiplyScalar(12)))?.position ?? null
 }
 /** The other way round: a point of the planet (planet space) as paces east and north of an island's middle. */
@@ -2812,15 +2824,17 @@ const SUMMIT_KEY = 'ew-summit'
 // Nothing he does to the world is kept for good (Eric, 25 Dec 2026: with the flag kept up for ever he could never
 // raise it twice on one laptop). The flag flies this long and is then brought down, here and on the next visit.
 const FLAG_FLIES = 3 * 60                     // seconds
-const POLE_RING = 1.2                         // its circle: the summit's flat top is smaller than the reach of F
+const SUMMIT_WIDE = 1.4                        // the flat top's radius, in paces: room for the pole, the logbook and the wing (it was 1.0)
+const POLE_RING = 1.0                         // its circle: the flat top is shared with the logbook and the wing
 let _flagUntil = 0, _lowers = 0
-let cairns = null, summit = null, cairnPoi = null, peak = null
+let cairns = null, summit = null, cairnPoi = null, polePoi = null, peak = null
+let _poleSays = ''
 let _cairnWas = -1, _hauls = 0, _summitShotT = -1
 const _mtHim = new THREE.Vector3(), _mtFlag = new THREE.Vector3()
 function setupMountainTrail() {
   if (!islandDirs[MOUNTAIN_ISLAND]) return
   // the mountain itself: the island in the world file is a low plate, the peak is raised on it here
-  const shape = mountainShape({ peak: PEAK_AT, from: TRAIL_FROM, ground: ALP_ROCK })
+  const shape = mountainShape({ peak: PEAK_AT, from: TRAIL_FROM, ground: ALP_ROCK, top: SUMMIT_WIDE })
   // its ground first: the plate is one flat colour that has nothing to do with the rock standing on it (Eric,
   // 26 Dec 2026), so the peak's own rock is laid over its top, and its banks take that rock's colour
   const alp = alpShape({ reach: 9.6, inside: topOf(MOUNTAIN_ISLAND, 9.6), peak: PEAK_AT, radius: shape.radius, path: [...shape.lead, ...shape.trail.slice(0, 12)] })
@@ -2875,17 +2889,18 @@ function setupMountainTrail() {
     planetGroup.add(summit.group)
     lightWithIsland(summit.group, MOUNTAIN_ISLAND)
     footing.block(() => summit.frame, { r: 0.34 })
-    // the flag goes up when he hauls it (F), not when he walks up; once it flies there is nothing left to ask
-    const polePoi = addPoi({
+    // the flag goes up when he hauls it (F), not when he walks up; while it flies, F is a pull on the bell's rope
+    polePoi = addPoi({
       key: 'flagpole', target: summit.frame, island: MOUNTAIN_ISLAND, arrow: false,
       color: 0xFFB59C, iconKey: 'flag', title: 'The Flagpole', sub: 'raise the flag', foundSub: 'raise the flag',
-      range: 1.7,
-      measure: () => (summit.raised ? Infinity : summit.foot.distanceTo(_mtHim)),
-      open: raiseFlag,
+      range: POLE_RING,
+      measure: () => (summit.state === 'rising' || summit.state === 'lowering' ? Infinity : summit.foot.distanceTo(_mtHim)),
+      open: () => (summit.state === 'up' ? ringSummitBell() : raiseFlag()),
     })
     ringFor(polePoi, { radius: POLE_RING, at: (i, out) => out.copy(summit.foot) })
   }
 }
+function ringSummitBell() { if (summit && !summit.strikes.length) summit.ring(1) }
 function raiseFlag() {
   if (!summit || summit.raised) return
   summit.raise(reducedMotion)
@@ -2907,7 +2922,11 @@ function raiseFlag() {
  * (a shader built for fewer lights is built again).
  */
 let warmHyperJump = () => {}
-function warmSummit() { if (summit) return renderer.compileAsync(summit.paper, camSystem.camera, scene).catch(() => {}) }
+function warmSummit() {
+  // (the wing in the air is hidden until he flies it: shown for this one build, off to the side of nothing)
+  if (paraglider) { paraglider.rig.visible = true; renderer.compileAsync(paraglider.rig, camSystem.camera, scene).catch(() => {}).then(() => { if (!paraglider.flying) paraglider.rig.visible = false }) }
+  if (summit) return renderer.compileAsync(summit.paper, camSystem.camera, scene).catch(() => {})
+}
 // While the flag goes up the camera draws back until he and the top of the pole are both in the picture.
 function summitView() {
   const here = modelGroup.position
@@ -2929,6 +2948,7 @@ function tickMountain(dt) {
   const here = activeIslandName === MOUNTAIN_ISLAND && !isTeleporting && sceneStarted
   planetGroup.worldToLocal(_mtHim.copy(modelGroup.position))
   const light = THREE.MathUtils.clamp(islandLevel(MOUNTAIN_ISLAND), 0, 1)
+  tickMountainThings(dt, here, light)
   if (cairns) {
     cairns.update(dt, { him: here ? _mtHim : null, calm: reducedMotion, light, camera: camSystem.camera, height: renderer.domElement.height })
     if (cairns.near !== _cairnWas) {
@@ -2950,14 +2970,181 @@ function tickMountain(dt) {
       try { localStorage.removeItem(SUMMIT_KEY) } catch { /* fine */ }
     }
     if (summit.state === 'lowering' && free) { const n = Math.floor(summit.t / (3 / 6)); if (n >= _lowers) { _lowers = n + 1; sfx.haul(2 - n % 3) } }
+    // what F at the pole does, said on its prompt: haul the flag up, or ring the bell while it flies
+    const says = summit.state === 'up' ? 'bell' : 'flag'
+    if (says !== _poleSays && polePoi) {
+      _poleSays = says
+      polePoi.title = says === 'bell' ? 'The Summit Bell' : 'The Flagpole'; polePoi.sub = polePoi.foundSub = says === 'bell' ? 'ring it' : 'raise the flag'
+      if (_subPromptPoi === polePoi) _subPromptPoi = null
+    }
     if (summit.update(dt, reducedMotion) === 'top' && free) {      // warped away or dived in mid-haul: it is simply up when he is back
-      sfx.fanfare(); sfx.confetti(); summit.pop()
+      sfx.fanfare(); sfx.confetti(); summit.pop(); summit.ring(3, 0.62)
       sayMoment('Mountain Island', 'Summit reached', 'The Jalur Gemilang is up.', '#FFB59C')
+    }
+    if (summit.rang.length) {
+      const level = free ? THREE.MathUtils.clamp(1.3 - summit.foot.distanceTo(_mtHim) / 9, 0, 1) : 0
+      for (const k of summit.rang) sfx.summitBell(level * k)
+      summit.rang.length = 0
     }
     if (_summitShotT >= 0) {
       _summitShotT -= dt
       const ours = camSystem._shot?.getShot === summitView
       if (_summitShotT < 0 || !ours || !here) { _summitShotT = -1; if (ours) camSystem.clearShot(reducedMotion ? 0.01 : 1.4) }
+    }
+  }
+}
+
+// ── Mountain's other things (Eric, 30 Dec 2026): base camp where the trail leaves the shore ─────────────
+// In paces east and north of the island's middle (groundAt). The camp is on the lobe south of the way in.
+const MOUNTAIN_AT = {
+  camp: [-7.2, -2.5], campFaces: [-7.2, 0.5],                // the tent's middle; its door looks at the trail
+  // The summit's strings of flags: from the pole to a wand at the top's edge, and on over the trail (which goes
+  // round under the top on that side) to a taller wand at the trail's outer edge, so he walks under them.
+  // Each: which way from the pole (degrees, 0 is east), how far out the first wand is and how tall, then the second.
+  strings: [[66, 1.4, 2.35, 3.75, 2.9], [26, 1.65, 2.45, 4.2, 2.9], [-14, 1.85, 2.35, 4.65, 2.9]],
+  // the wing: how far from the pole and which way; how far he runs under it; where he comes down (paces), and how
+  // far off the mountainside he flies (paces)
+  wing: [2.05, 262], wingRing: 0.8, wingRuns: 1.4, lands: [-6.6, -0.4], glideOut: 2.2,
+  book: [1.5, -45], bookRing: 0.78,                           // the logbook at the top: how far from the pole in his own size, and which way; its circle
+  goat: [0.1, 0.27, 0.45, 0.62, 0.8], goatUp: 1.2,           // its crags: how far along the trail each is, and how far up the slope from the ledge (paces)             // the summit's strings of flags: which way from the pole (degrees, 0 is east), and how tall the wand at the rim
+}
+let baseCamp = null, prayerFlags = null, goat = null, summitBook = null, paraglider = null, gliding = null
+let _feetY = 12                                    // how high the ground under him is, in the world (the frame loop keeps it)
+// A pace is a step at the sea's height; up at the top the same turn of the planet is a longer way. So the summit's
+// things are placed by how far they are from the pole in his own size, and which way (degrees, 0 is east, 90 north).
+const SUMMIT_UP = 17.3 / 12
+function atSummit(far, deg) { const r = far / SUMMIT_UP, a = deg * Math.PI / 180; return groundAt(MOUNTAIN_ISLAND, PEAK_AT[0] + r * Math.cos(a), PEAK_AT[1] + r * Math.sin(a))?.clone() ?? null }
+function setupMountainThings() {
+  if (!islandDirs[MOUNTAIN_ISLAND]) return
+  const P = ([u, v]) => groundAt(MOUNTAIN_ISLAND, u, v)?.clone()
+  const ground = (p) => surfaceAt(MOUNTAIN_ISLAND, planetGroup.localToWorld(p.clone()))?.position ?? null
+  const cAt = P(MOUNTAIN_AT.camp), cFaces = P(MOUNTAIN_AT.campFaces)
+  if (cAt && cFaces) {
+    baseCamp = new BaseCamp({ planet: planetGroup, ground, at: cAt, faces: cFaces })
+    planetGroup.add(baseCamp.group)
+    for (const o of baseCamp.lit) lightWithIsland(o, MOUNTAIN_ISLAND)
+    for (const [post, r] of baseCamp.posts) footing.block(() => post, { r })
+  }
+  // the flags: over the camp, and from the pole at the top out over the far side of the summit (the side he does
+  // not come up on) to a bamboo wand at its edge and on over the trail below; the wind blows west to east
+  const lines = [...(baseCamp ? baseCamp.flagLines() : [])], canes = []
+  if (summit) {
+    const tie = summit.tieAt()
+    for (const [deg, near, tall, far, tall2] of MOUNTAIN_AT.strings) {
+      const foot = atSummit(near, deg), post = atSummit(far, deg)
+      if (!foot || !post) continue
+      const top = foot.clone().addScaledVector(foot.clone().normalize(), tall), high = post.clone().addScaledVector(post.clone().normalize(), tall2)
+      canes.push({ foot, top }, { foot: post, top: high })
+      lines.push({ from: tie, to: top, sag: 0.16 }, { from: top, to: high, sag: 0.32 })
+    }
+  }
+  // the goat: a crag above the ledge at each of a few places along the trail, and a last one just under the rim,
+  // on the side he does not come up; between two crags it lands on the slope every pace and a half or so
+  if (peak) {
+    const T = peak.shape.trail, spot = (a, r) => P([PEAK_AT[0] + r * Math.cos(a), PEAK_AT[1] + r * Math.sin(a)])
+    const stops = MOUNTAIN_AT.goat.map(f => T[Math.round(f * (T.length - 1))]).map(t => ({ a: t.a, r: Math.max(t.r - MOUNTAIN_AT.goatUp, SUMMIT_WIDE + 0.42) }))
+    stops.push({ a: T[T.length - 1].a + 0.5, r: SUMMIT_WIDE + 0.42 })
+    const perches = [], ways = []
+    stops.forEach((st, i) => {
+      const at = spot(st.a, st.r), outer = spot(st.a, st.r + 0.6)
+      if (!at || !outer) return
+      if (perches.length) {
+        const was = stops[i - 1], hops = Math.max(1, Math.round(at.distanceTo(perches[perches.length - 1].at) / 1.9)), way = []
+        for (let k = 1; k < hops; k++) { const g = spot(was.a + (st.a - was.a) * k / hops, was.r + (st.r - was.r) * k / hops); if (g) way.push(g) }
+        ways.push(way)
+      }
+      perches.push({ at, out: outer.sub(at) })
+    })
+    if (perches.length > 1) {
+      goat = new Goat({ perches, ways })
+      planetGroup.add(goat.group)
+      for (const o of goat.lit) lightWithIsland(o, MOUNTAIN_ISLAND)
+    }
+  }
+  // the logbook: on the north of the flat top, its open pages toward the pole (F: sign it, read who has)
+  const bAt = summit && atSummit(...MOUNTAIN_AT.book)
+  if (bAt) {
+    summitBook = new SummitBook(bAt, summit.foot)
+    planetGroup.add(summitBook.group)
+    for (const o of summitBook.lit) lightWithIsland(o, MOUNTAIN_ISLAND)
+    for (const [post, r] of summitBook.posts) footing.block(() => post, { r })
+    const bookPoi = addPoi({
+      key: 'logbook', target: summitBook.frame, island: MOUNTAIN_ISLAND, arrow: false,
+      color: 0xFFB59C, iconKey: 'flag', title: 'The Summit Logbook', sub: 'sign it', foundSub: 'sign it',
+      range: MOUNTAIN_AT.bookRing,
+      measure: () => summitBook.foot.distanceTo(_mtHim),
+      open: () => { logbook.open(); syncOverlayInputGate() },
+    })
+    ringFor(bookPoi, { radius: MOUNTAIN_AT.bookRing, at: (i, out) => out.copy(summitBook.foot) })
+    // a name in the book is a pull on the bell: one stroke, heard through the page
+    logbook.onSigned = () => { summit?.ring(1); sfx.summitBell(0.6) }
+    logbook.onClose = () => syncOverlayInputGate()
+  }
+  const mid = P([0, 0]), east = P([1.5, 0.5])
+  // the paraglider: laid out on the south of the top, where the slope falls away clear of the trail. The way down
+  // goes out from there and once round the peak the way the trail climbs (so the mountain is on his left), wide of
+  // its foot, and comes in over the field to land by the way in, walking toward base camp.
+  const [wFar, wDeg] = MOUNTAIN_AT.wing, wAt = summit && atSummit(wFar, wDeg), wOut = summit && atSummit(wFar + 2, wDeg), lands = P(MOUNTAIN_AT.lands)
+  if (wAt && wOut && lands && mid && east) {
+    paraglider = new Paraglider({ at: wAt, faces: wOut, wind: east.clone().sub(mid) })
+    planetGroup.add(paraglider.group)
+    scene.add(paraglider.rig)                              // the wing in the air is his, not the planet's: it goes where he goes
+    for (const o of paraglider.lit) lightWithIsland(o, MOUNTAIN_ISLAND)
+    const a0 = wDeg * Math.PI / 180, r0 = (wFar + MOUNTAIN_AT.wingRuns) / SUMMIT_UP
+    const lx = MOUNTAIN_AT.lands[0] - PEAK_AT[0], ly = MOUNTAIN_AT.lands[1] - PEAK_AT[1], rL = Math.hypot(lx, ly)
+    let a1 = Math.atan2(ly, lx); while (a1 < a0 + Math.PI) a1 += Math.PI * 2                  // on round, the way the trail goes
+    const sm = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
+    // How far out he is at each moment: as far as the mountainside is at the height he has come down to, and a
+    // wing's width more, so the slope goes by close on his left all the way; straight out from the top first, and
+    // out over the field at the end. (Much wider and he is over the sea for half of it.)
+    const shape = peak.shape, sideAt = (h) => shape.radius - (shape.radius - shape.top) * Math.pow(THREE.MathUtils.clamp(h / shape.tall, 0, 1), 1 / 1.3)
+    const at = (s) => {
+      const h = (summit.foot.length() - 1.5 - lands.length()) * (1 - Math.pow(s, 1.6))           // about how high over the field he is (islands/glide.js)
+      const beside = sideAt(h) + MOUNTAIN_AT.glideOut, out = 1 - Math.pow(1 - Math.min(1, s / 0.12), 2)
+      const r = THREE.MathUtils.lerp(r0 + (beside - r0) * out, rL, sm(0.86, 1, s)), a = a0 + (a1 - a0) * s   // (out late: north-west of the peak is a bay, and over deep water he is on no island)
+      return groundAt(MOUNTAIN_ISLAND, PEAK_AT[0] + r * Math.cos(a), PEAK_AT[1] + r * Math.sin(a), false)
+    }
+    gliding = new Gliding({
+      glider: paraglider, anim: animCtrl, cam: camSystem, calm: () => reducedMotion, ...WALKED,
+      feet: () => _feetY, heading: () => heading,
+      route: { at, run: atSummit(wFar + MOUNTAIN_AT.wingRuns + 0.6, wDeg) ?? wOut, land: lands, landY: lands.length(), bank: -0.2 },
+      say: (what) => {
+        if (what === 'lift') sfx.canopy()
+        else if (what === 'off') sfx.whoosh()
+        else if (what === 'wind') sfx.glideWind()
+        else if (what === 'land') sfx.land(MOUNTAIN_ISLAND)
+        else if (what === 'done') sayMoment('Mountain Island', 'Flew down', 'The quick way to base camp.', '#FFB59C')
+      },
+    })
+    const wingPoi = addPoi({
+      key: 'paraglider', target: paraglider.frame, island: MOUNTAIN_ISLAND, arrow: false,
+      color: 0xFFB59C, iconKey: 'flag', title: 'The Paraglider', sub: 'fly down', foundSub: 'fly down',
+      range: MOUNTAIN_AT.wingRing,
+      measure: () => (gliding.on ? Infinity : paraglider.foot.distanceTo(_mtHim)),
+      open: () => { if (paraglider.foot.distanceTo(_mtHim) < MOUNTAIN_AT.wingRing * 2) gliding.launch() },   // (only from beside it)
+    })
+    ringFor(wingPoi, { radius: MOUNTAIN_AT.wingRing, offer: () => !gliding.on, at: (i, out) => out.copy(paraglider.foot) })
+  }
+  if (lines.length && mid && east) {
+    prayerFlags = new PrayerFlags({ lines, wind: east.sub(mid), canes })
+    planetGroup.add(prayerFlags.group)
+    for (const o of prayerFlags.lit) lightWithIsland(o, MOUNTAIN_ISLAND)
+  }
+}
+function tickMountainThings(dt, here, light) {
+  const cam = camSystem.camera, height = renderer.domElement.height
+  baseCamp?.update(dt, { on: here, calm: reducedMotion, light, camera: cam, height })
+  prayerFlags?.update(dt, { on: here, calm: reducedMotion })
+  summitBook?.update(dt, { on: here, calm: reducedMotion })
+  paraglider?.update(dt, { on: here, calm: reducedMotion })
+  // (in the air he may be over the sea for a moment, which is no island: the flight goes on)
+  gliding?.update(dt, (!here && !gliding.on) || isTeleporting || isAnyOverlayOpen() || ui.isPanelOpen() || presentationMode || !sceneStarted)
+  if (goat) {
+    goat.update(dt, { on: here, calm: reducedMotion, him: here && !presentationMode ? _mtHim : null })
+    if (goat.events.length) {
+      const level = here ? THREE.MathUtils.clamp(1.3 - goat.pos.distanceTo(_mtHim) / 9, 0, 1) : 0
+      for (const [what, k] of goat.events) { if (what === 'bleat') sfx.bleat(level * k); else if (what === 'clack') sfx.hoof(level * k) }
+      goat.events.length = 0
     }
   }
 }
@@ -3124,7 +3311,7 @@ function setupLavaThings() {
     measure: () => (coolStone.cool ? coolStone.post.getWorldPosition(_jbPos).distanceTo(modelGroup.position) : Infinity),
     open: () => lavaLine.say(nextLine(_stoneBag, STONE_LINES), (out) => { coolStone.post.getWorldPosition(out); planetGroup.getWorldPosition(_lvT); return out.addScaledVector(_lvT.subVectors(out, _lvT).normalize(), 0.35) }),
   })
-  ringFor(stonePoi, { offer: () => coolStone.cool, at: (i, out) => out.copy(coolStone.to) })
+  ringFor(stonePoi, { offer: () => coolStone.cool, at: (i, out) => (coolStone.to ? out.copy(coolStone.to) : null) })
 }
 /** The one stone: from the pool in the volcano's mouth to open ground near him. */
 function throwStone() {
@@ -3276,8 +3463,8 @@ const WALKED = {
     return Math.abs(off)
   },
 }
-/** Whichever seat has him: the fishing chair or the swing (each has `on`, `walking`, `pace`, `press()`, `stand()`). */
-const sat = () => (fishing?.on ? fishing : swinging?.on ? swinging : null)
+/** Whichever seat has him: the fishing chair, the swing or the paraglider (each has `on`, `walking`, `pace`, `press()`, `stand()`). */
+const sat = () => (fishing?.on ? fishing : swinging?.on ? swinging : gliding?.on ? gliding : null)
 const _fsP = new THREE.Vector3(), _fsW = new THREE.Vector3(), _fsQ = new THREE.Quaternion()
 function setupFishing(model) {
   const thing = (n) => findInWorld(model, 'arctic:' + n)
@@ -4767,6 +4954,7 @@ if (import.meta.env.DEV) {
     get fishing() { return fishing },
     get swing() { return { tree: swingTree, on: swinging } },
     get hoop() { return hoop }, get rally() { return rally },
+    get camp() { return baseCamp }, get goat() { return goat }, get flags() { return prayerFlags }, get book() { return summitBook }, logbook, get glider() { return paraglider }, get glide() { return gliding },
     get forge() { return forge }, get lagoon() { return lagoon }, get obsidian() { return obsidian }, get stone() { return coolStone }, erupt: () => eruptLava(),
     get desk() { return desk },
     typing: typingDesk,
@@ -5553,6 +5741,7 @@ function animate() {
   }
 
   const charWorldY = smoothSurfY + jumpOffset
+  _feetY = charWorldY
 
   const charRotY = Math.PI - heading
   // World transform (y / rot / scale) applied after camera + teleport-in, below
@@ -5917,8 +6106,10 @@ function animate() {
 
   if (!presentationMode) {
     const carried = swinging?.on ? swinging.lift : null                // the swing carries him, as a jump lifts him
-    modelGroup.position.set(carried ? carried.x : 0, charWorldY + teleportLift + (carried ? carried.y : 0) - _wade, carried ? carried.z : 0)
+    const flown = gliding?.on ? gliding.y : null                       // the wing has him: he is as high as it holds him (never under the ground)
+    modelGroup.position.set(carried ? carried.x : 0, flown !== null ? Math.max(flown, charWorldY) : charWorldY + teleportLift + (carried ? carried.y : 0) - _wade, carried ? carried.z : 0)
     modelGroup.rotation.x = swinging?.on ? swinging.lean : 0
+    modelGroup.rotation.z = gliding?.on ? gliding.bank : 0
     modelGroup.scale.setScalar(teleportScale * _trySize)
     character.group.position.set(0, charWorldY + teleportLift, 0)
     character.group.scale.setScalar(teleportScale * SIZE)
@@ -5928,6 +6119,7 @@ function animate() {
       modelGroup.rotation.y      = charRotY + teleportTwist
       character.group.rotation.y = charRotY + teleportTwist
     }
+    if (gliding?.on) paraglider.follow(modelGroup)
   }
 
   // After intro zoom settles: deferred BVH, sky extras, welcome overlay

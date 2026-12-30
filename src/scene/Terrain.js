@@ -129,9 +129,11 @@ export function mountainShape({ peak, from, ground, radius = 5.6, top = 1.0, tal
     out.lerp(_d.set(CLIFF), sstep(0.62, 0.3, q.up) * 0.75)
     out.lerp(G, sstep(1.5, 0.1, q.h) * (0.55 + 0.45 * sstep(0.5, 0.9, q.up)))
     // snow: above the line, thicker where the ground is flatter; a steep face keeps only a dusting
-    const snow = sstep(line - 0.5, line + 0.7, q.h + (n - 0.5) * 1.5) * lerp(0.35, 1, sstep(0.35, 0.75, q.up))
+    const deep = sstep(line - 0.5, line + 0.7, q.h + (n - 0.5) * 1.5), snow = deep * lerp(0.35, 1, sstep(0.35, 0.75, q.up))
     if (snow > 0.5) out.set(q.up > 0.7 ? SNOW : SNOW_SHADE)
     else if (snow > 0.32 && j > 0.45) out.set(SNOW_SHADE)
+    // right under the top even the steps are snowed over: bare rock there read as a black hole beside the flag
+    else if (deep > 0.98 && q.h > tall - 1.3) out.set(SNOW_SHADE).multiplyScalar(0.88)
     // the trail: trodden earth, trodden snow higher up
     if (k > 0.72 && q.up > 0.8) out.set(DIRT).lerp(_d.set(TROD), sstep(line - 0.9, line + 0.2, q.h))
     return out.offsetHSL(0, 0, (j - 0.5) * 0.045)

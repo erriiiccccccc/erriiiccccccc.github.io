@@ -564,6 +564,44 @@ class Sfx {
     if (big > 0.1) this.tone(160, { a: 0.001, d: 0.12, gain: 0.12 * loud * big, to: 70, verb: 0.3 })
     this.noise({ a: 0.001, d: 0.03, gain: 0.07 * loud, type: 'bandpass', f: 4200, q: 0.8, verb })
   }
+  /** The bell on Mountain's flagpole: bronze, tuned to the fanfare's D, a long ring. */
+  summitBell(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    const D = 587.33
+    for (const [m, g, d] of [[0.5, 0.05, 4.2], [1, 0.085, 3.4], [1.26, 0.035, 2.2], [1.5, 0.03, 2.0], [2, 0.05, 1.6], [3.01, 0.018, 0.9], [4.1, 0.01, 0.6]]) this.tone(D * m, { a: 0.002, d, gain: g * level, verb: 0.65 })
+    this.tone(D * 1.004, { a: 0.002, d: 3.0, gain: 0.03 * level, verb: 0.65 })                       // a slow beat against the prime: it sings
+    this.noise({ a: 0.001, d: 0.035, gain: 0.05 * level, type: 'bandpass', f: 2600, q: 0.7, verb: 0.5 })
+  }
+  /** The paraglider's wing fills and comes up: a low soft thump of cloth, and the air in it. */
+  canopy() {
+    if (!this._ok()) return
+    this.noise({ a: 0.25, hold: 0.25, d: 0.9, gain: 0.05, type: 'bandpass', f: 260, fTo: 900, q: 0.8, verb: 0.25 })
+    this.noise({ at: 0.75, a: 0.01, d: 0.3, gain: 0.07, type: 'lowpass', f: 320, verb: 0.2 })
+    this.tone(70, { at: 0.75, a: 0.01, d: 0.28, gain: 0.05, to: 48, verb: 0.15 })
+  }
+  /** The air going by in flight: one soft gust of it (called again and again, each overlapping the last). */
+  glideWind() {
+    if (!this._ok()) return
+    const f = 500 + Math.random() * 500
+    this.noise({ a: 0.5, hold: 0.2, d: 0.9, gain: 0.028, type: 'bandpass', f, fTo: f * (0.7 + Math.random() * 0.7), q: 0.6, verb: 0.2 })
+  }
+  /** The goat: a short flat "meh-eh-eh", through the nose. */
+  bleat(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    const f0 = 470 + Math.random() * 50
+    for (let i = 0; i < 7; i++) {
+      const f = f0 * (1 - i * 0.012), at = i * 0.07
+      this.tone(f, { at, a: 0.012, d: 0.075, gain: 0.03 * level * (i ? 1 : 1.3), type: 'sawtooth', to: f * 0.965, verb: 0.2 })
+      this.tone(f * 2.02, { at, a: 0.012, d: 0.06, gain: 0.011 * level, type: 'square', verb: 0.2 })
+    }
+    this.tone(f0 * 0.9, { at: 0.49, a: 0.02, d: 0.16, gain: 0.02 * level, type: 'sawtooth', to: f0 * 0.74, verb: 0.2 })
+  }
+  /** Hooves on rock: a goat lands. */
+  hoof(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    for (const at of [0, 0.035]) this.noise({ at, a: 0.001, d: 0.03, gain: 0.05 * level, type: 'bandpass', f: 1900 + Math.random() * 500, q: 2.2, verb: 0.25 })
+    this.tone(150, { a: 0.001, d: 0.05, gain: 0.04 * level, to: 90 })
+  }
   /** The forge has stopped, and turned to look: the air goes low and thin. */
   stare(level = 1) {
     if (!this._ok() || level < 0.03) return
