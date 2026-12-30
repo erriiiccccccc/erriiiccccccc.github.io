@@ -100,11 +100,12 @@ export function cleanPattern(raw) {
 // for phones. The speed is worked out here from what was typed, never taken from the visitor's own sum.
 export const TYPING = {
   secs: 30,
-  show: 10,                         // places on a board
+  show: 20,                         // places on a board
   keep: 25,                         // how many are stored per board: the rest are deleted
   cap:  { keys: 250, phone: 150 },  // words a minute nobody types for 30 seconds
   burst: 28,                        // keys in one second nobody presses
   minAcc: 75,                       // under this it is mashing, not typing
+  minSpread: 0.2,                   // how uneven the gaps between keys must be (spread over average): a hand is about 0.5
 }
 export const cleanBoard = (b) => (b === 'phone' ? 'phone' : 'keys')
 const two = (n) => Math.round(n * 100) / 100
@@ -141,35 +142,7 @@ export function rudeName(name) {
   return RUDE.some(w => flat.includes(w.replace(/(.)\1+/g, '$1')))
 }
 
-/**
- * A posted run, checked: a name, counts that add up, a speed a person can type.
- * @returns {{ ok: true, score: { board, name, wpm, raw, acc, con } } | { ok: false, status: number, error: string }}
- */
-export function cleanScore(raw) {
-  const no = (error, status = 400) => ({ ok: false, status, error })
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return no('expected a run')
-  const name = cleanName(raw.name)
-  if (!name) return no('a score needs a name')
-  if (rudeName(name)) return no('not that name', 409)
-  const board = cleanBoard(raw.board)
-  const int = (v) => (Number.isInteger(v) && v >= 0 && v < 100000 ? v : -1)
-  const chars = int(raw.chars), all = int(raw.all), keys = int(raw.keys), wrong = int(raw.wrong), ms = int(raw.ms)
-  const perSecond = Array.isArray(raw.perSecond) ? raw.perSecond.map(int) : []
-  if (chars < 0 || all < 0 || keys < 0 || wrong < 0 || ms < 0) return no('bad counts')
-  if (perSecond.length !== TYPING.secs || perSecond.some(n => n < 0)) return no('bad counts')
-  // the clock ran its whole 30 seconds, and not much more
-  if (ms < TYPING.secs * 1000 - 250 || ms > TYPING.secs * 1000 + 4000) return no('not a whole run')
-  // every press is in one of the seconds; what stands at the end was pressed; what is right is part of it
-  if (perSecond.reduce((a, b) => a + b, 0) !== keys || all > keys || chars > all || wrong > keys) return no('counts do not add up')
-  if (perSecond.some(n => n > TYPING.burst)) return no('too fast to be typed', 422)
-  const s = typingStats({ chars, all, keys, wrong, perSecond })
-  if (s.wpm < 1) return no('nothing typed')
-  if (s.wpm > TYPING.cap[board] || s.raw > TYPING.cap[board] * 1.25) return no('too fast to be typed', 422)
-  if (s.acc < TYPING.minAcc) return no('too many slips', 422)
-  // nobody fast presses exactly as many keys every second
-  if (s.wpm > 110 && new Set(perSecond).size < 3) return no('too even to be typed', 422)
-  return { ok: true, score: { board, name, ...s } }
-}
+// (What a posted run must be to count: `cleanScore` in typingRun.mjs, which plays the run again.)
 
 const fastestFirst = (a, b) => b.wpm - a.wpm || b.acc - a.acc || a.at - b.at
 /** One board as it is shown: the best run of each name, fastest first. */

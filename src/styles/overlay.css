@@ -4056,7 +4056,7 @@ body.reduced-motion .fishing.has-bite .fishing-reel kbd { animation: none; }
 .td-screen[data-view="board"] .td-result { display: none; }
 .td-screen[data-view="board"] .td-only-board { display: inline-flex; align-self: flex-start; margin-top: 12px; }
 .td-done { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 44px; }
-.td-screen[data-view="board"] .td-done { grid-template-columns: minmax(0, 1fr); padding: 0 110px; }
+.td-screen[data-view="board"] .td-done { grid-template-columns: minmax(0, 1fr); padding: 0 20px; }
 .td-result { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .td-wpm { margin: 2px 0 0; display: flex; align-items: baseline; gap: 12px; }
 .td-wpm b { font: 400 112px/1 var(--font-display); color: var(--td-gold); font-variant-numeric: tabular-nums; }
@@ -4080,7 +4080,13 @@ body.reduced-motion .fishing.has-bite .fishing-reel kbd { animation: none; }
 .td-tabs button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid transparent; background: none; color: var(--txt-soft); font: 500 14px var(--font-body); cursor: pointer; }
 .td-tabs button:hover { color: var(--txt); }
 .td-tabs button.is-on { color: var(--txt); background: rgba(255, 255, 255, .09); border-color: rgba(255, 255, 255, .18); }
-.td-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* twenty places: beside the result the list scrolls; alone on the screen it stands in two columns of ten */
+.td-list { list-style: none; margin: 0; padding: 0 6px 0 0; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; position: relative;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; }
+.td-list li { flex: none; }
+.td-screen[data-view="board"] .td-list { display: grid; grid-template-rows: repeat(10, 28px); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 34px; flex: none; overflow: visible; padding: 0; }
+.td-screen[data-view="board"] .td-list li { height: 28px; }
+.td-screen[data-view="board"] .td-list li.td-none { grid-row: 1 / -1; }
 .td-list li { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px 92px; align-items: baseline; gap: 8px; height: 29px; line-height: 29px; border-bottom: 1px solid rgba(255, 255, 255, .07); font: 400 14px/29px var(--font-body); }
 .td-list .n { font: 400 12px/29px var(--font-mono); color: var(--txt-mute); }
 .td-list .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4105,6 +4111,7 @@ body.reduced-motion .fishing.has-bite .fishing-reel kbd { animation: none; }
 .td--phone .td-btn kbd { display: none; }
 .td--phone .td-done { grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .td--phone .td-screen[data-view="board"] .td-done { padding: 0; }
+.td--phone .td-list, .td--phone .td-screen[data-view="board"] .td-list { display: flex; flex: none; overflow: visible; padding: 0; }
 .td--phone .td-wpm b { font-size: 84px; }
 .td--phone .td-result > .td-btn { margin-top: 12px; }
 @media (max-height: 480px) {

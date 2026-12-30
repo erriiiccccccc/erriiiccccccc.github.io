@@ -3,7 +3,9 @@ import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { fetchTravelStats } from './scripts/travel-utils.mjs'
-import { cleanName, cleanImage, cleanCover, cleanPattern, MAX_PATTERN_BYTES, cleanScore, typingBoard, placeScore, TYPING } from './api/_shelf/clean.mjs'
+import { cleanName, cleanImage, cleanCover, cleanPattern, MAX_PATTERN_BYTES, typingBoard, placeScore, TYPING } from './api/_shelf/clean.mjs'
+import { cleanScore } from './api/_shelf/typingRun.mjs'
+import { ticketKey, newTicket, readTicket } from './api/_shelf/typingTicket.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const OUT_PATH   = join(__dirname, 'public', 'travel-stats.json')
@@ -77,7 +79,7 @@ export default defineConfig({
           if (id.includes('/travel/TravelGlobe') || /node_modules\/(d3-|world-atlas|topojson-client|internmap)/.test(id)) return 'travel-globe'
           if (id.includes('/travel/')) return 'travel'
           // the Typing Desk: its model, its screen and its test (clean.mjs rides along: the test uses its sums)
-          if (id.includes('/scene/Desk') || id.includes('/ui/TypingDesk') || id.includes('/src/typing/')) return 'desk'
+          if (id.includes('/scene/Desk') || id.includes('/ui/TypingDesk') || id.includes('/src/typing/') || id.includes('/_shelf/typingRun')) return 'desk'
           if (id.includes('/scene/Asteroids') || id.includes('/scene/Flyers')
             || id.includes('/scene/Comet') || id.includes('/scene/Aurora')) {
             return 'sky-deferred'
@@ -245,9 +247,14 @@ export default defineConfig({
           if (req.method === 'POST') {
             const body = await readJsonBody(req)
             if (!body) return send(400, { error: 'expected a JSON body' })
+            const key = ticketKey('dev')
+            if (body.start === true) return send(200, { ticket: newTicket(key) })
+            const ticket = readTicket(key, body.ticket)
+            if (!ticket.ok) return send(403, { error: ticket.error })
             const run = cleanScore(body)
             if (!run.ok) return send(run.status, { error: run.error })
-            const entry  = { ...run.score, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now() }
+            if (all.some(r => r.ticket === ticket.nonce)) return send(403, { error: 'used ticket' })
+            const entry  = { ...run.score, ticket: ticket.nonce, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now() }
             const mine   = all.filter(r => r.board === entry.board)
             const placed = placeScore(mine, entry)
             const next   = placed.store ? [...all.filter(r => !placed.drop.includes(r)), entry] : all

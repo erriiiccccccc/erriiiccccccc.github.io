@@ -6,7 +6,7 @@
 //
 // The test is one for everybody: 30 seconds of common words (typing/run.js). Tab starts a new one.
 import { Run } from '../typing/run.js'
-import { fetchBoards, postScore, wouldPlace, lastName } from '../typing/typingApi.js'
+import { fetchBoards, postScore, wouldPlace, lastName, sitDown, SHOW } from '../typing/typingApi.js'
 import { loadKeys, keyDown } from '../typing/keySound.js'
 import { codeFor } from '../scene/Desk.js'
 
@@ -153,6 +153,7 @@ export class TypingDesk {
   /** New words, the clock back at 30. */
   restart() {
     this.run = new Run()
+    sitDown()
     this.mine = null
     this._rendered = 0; this._row = 0; this._clock = -1
     this.$.lines.textContent = ''
@@ -195,6 +196,7 @@ export class TypingDesk {
 
   // ── keys ──
   _key(e) {
+    if (!e.isTrusted) return                                            // a key a script made up is not a key
     const typingName = e.target === this.$.name
     if (e.key === 'Escape') {                                           // the game closes whatever is on top, but not from inside a box
       if (typingName || e.target === this.$.input) { e.stopPropagation(); this.onExit?.() }
@@ -281,11 +283,11 @@ export class TypingDesk {
     const set = (k, v) => { this.el.querySelector(`[data-s="${k}"]`).textContent = v }
     set('acc', `${Math.round(s.acc)}%`); set('raw', Math.round(s.raw)); set('con', `${Math.round(s.con)}%`)
     this._showBoard(board)
-    const tenth = this.boards[board][9]
+    const lastPlace = this.boards[board][SHOW - 1]
     const fits = s.wpm >= 1 && s.acc >= 75 && wouldPlace(board, s.wpm)
     this.$.form.hidden = !fits
     this.$.name.value = lastName()
-    this._say(fits ? '' : s.acc < 75 && s.wpm >= 1 ? 'Under 75% accuracy does not count for the board.' : tenth ? `Tenth place is ${one(tenth.wpm)} wpm. Not this time.` : '')
+    this._say(fits ? '' : s.acc < 75 && s.wpm >= 1 ? 'Under 75% accuracy does not count for the board.' : lastPlace ? `Place ${SHOW} is ${one(lastPlace.wpm)} wpm. Not this time.` : '')
     // a fast typist is still typing when the clock runs out: those letters must not land in the name
     const run = this.run
     this._hush = performance.now() + 900
@@ -308,18 +310,18 @@ export class TypingDesk {
     if (this._sending || !this.run) return
     this._sending = true
     this.$.form.classList.add('is-busy')
-    const r = await postScore(name, board, this.run.counts())
+    const r = await postScore(name, board, this.run.sheet())
     this._sending = false
     this.$.form.classList.remove('is-busy')
     if (!r.ok) {
-      this._say(r.error === 'name' ? 'Letters and numbers only for a name.' : r.error === 'rude' ? 'Pick another name for the board.' : r.error === 'refused' ? 'That run could not be counted.' : 'The board cannot be reached. Try again in a moment.', 'warn')
+      this._say(r.error === 'name' ? 'Letters and numbers only for a name.' : r.error === 'rude' ? 'Pick another name for the board.' : r.error === 'refused' ? 'That run could not be counted.' : r.error === 'wait' ? 'The board was not ready for that one. Try again in a moment.' : 'The board cannot be reached. Try again in a moment.', 'warn')
       return
     }
     this.boards = { keys: r.keys || this.boards.keys, phone: r.phone || this.boards.phone, offline: false }
     this.mine = r.stored ? r.score.id : r.best?.id ?? null
     this.$.form.hidden = true
-    this._say(r.stored ? (r.place ? `You are number ${r.place} on the board.` : 'Saved. Just outside the top ten.')
-      : r.best ? `Your best stays: ${one(r.best.wpm)} wpm.` : 'Not in the top ten this time.', r.stored && r.place ? 'good' : '')
+    this._say(r.stored ? (r.place ? `You are number ${r.place} on the board.` : 'Saved. Just outside the top twenty.')
+      : r.best ? `Your best stays: ${one(r.best.wpm)} wpm.` : 'Not in the top twenty this time.', r.stored && r.place ? 'good' : '')
     this._showBoard(board)
   }
 
@@ -331,5 +333,8 @@ export class TypingDesk {
     this.$.list.innerHTML = rows.length
       ? rows.map((r, i) => `<li class="${r.id === this.mine ? 'is-mine' : ''}"><span class="n">${i + 1}</span><span class="who">${esc(r.name)}</span><span class="acc">${Math.round(r.acc)}%</span><span class="spd"><b>${one(r.wpm)}</b> wpm</span></li>`).join('')
       : `<li class="td-none">${this.boards.offline ? 'The board cannot be reached right now.' : `No ${BOARDS[this.tab].toLowerCase()} yet. Be the first.`}</li>`
+    // twenty rows do not fit beside the result: the list scrolls, to his own row when he has one
+    const mine = this.$.list.querySelector('.is-mine')
+    this.$.list.scrollTop = mine ? Math.max(0, mine.offsetTop - this.$.list.offsetTop - this.$.list.clientHeight / 2 + mine.offsetHeight / 2) : 0
   }
 }
