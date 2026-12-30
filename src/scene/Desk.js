@@ -201,7 +201,7 @@ function leg(top, foot, r0, r1, shoe = 0.07) {
  */
 function mouseGeometry() {
   const N = 34, L = 0.058, WD = 0.031, HM = 0.037
-  const pos = [], col = [], idx = [], body = new THREE.Color('#2b2d34'), seam = new THREE.Color('#0b0b0e'), side = new THREE.Color('#383b43')
+  const pos = [], col = [], idx = [], body = new THREE.Color('#646876'), seam = new THREE.Color('#16171c'), side = new THREE.Color('#7d8291')   // (graphite, not black: black is lost on the navy mat)
   for (let i = 0; i <= N; i++) {
     const t = i / N * 2 - 1                                      // -1 at the front (toward the monitor), 1 under the wrist
     for (let j = 0; j <= N; j++) {
