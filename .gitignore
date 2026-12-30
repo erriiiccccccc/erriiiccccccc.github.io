@@ -24,6 +24,9 @@ public/travel-stats.json
 # Local jukebox store (dev stand-in for Vercel Blob)
 .jukebox-dev/
 
+# Local typing boards (dev stand-in for Vercel Blob)
+.typing-dev/
+
 # Intermediate world optimisation output
 assets/source/world.optimized.tmp.glb
 assets/source/.ktx-cache/

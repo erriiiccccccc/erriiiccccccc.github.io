@@ -3,7 +3,7 @@ import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { fetchTravelStats } from './scripts/travel-utils.mjs'
-import { cleanName, cleanImage, cleanCover, cleanPattern, MAX_PATTERN_BYTES } from './api/_shelf/clean.mjs'
+import { cleanName, cleanImage, cleanCover, cleanPattern, MAX_PATTERN_BYTES, cleanScore, typingBoard, placeScore, TYPING } from './api/_shelf/clean.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const OUT_PATH   = join(__dirname, 'public', 'travel-stats.json')
@@ -21,6 +21,10 @@ const DEV_GALLERY_FILE = join(DEV_GALLERY_DIR, 'index.json')
 // nothing but the pattern.
 const DEV_JUKEBOX_DIR  = join(__dirname, '.jukebox-dev')
 const DEV_JUKEBOX_FILE = join(DEV_JUKEBOX_DIR, 'index.json')
+
+// And for api/typing.mjs: both boards in one gitignored JSON file.
+const DEV_TYPING_DIR  = join(__dirname, '.typing-dev')
+const DEV_TYPING_FILE = join(DEV_TYPING_DIR, 'index.json')
 
 function readDevStore(file) {
   try { return JSON.parse(readFileSync(file, 'utf8')) }
@@ -72,6 +76,8 @@ export default defineConfig({
           // the Pirate globe and its map data load in idle time, never at startup
           if (id.includes('/travel/TravelGlobe') || /node_modules\/(d3-|world-atlas|topojson-client|internmap)/.test(id)) return 'travel-globe'
           if (id.includes('/travel/')) return 'travel'
+          // the Typing Desk: its model, its screen and its test (clean.mjs rides along: the test uses its sums)
+          if (id.includes('/scene/Desk') || id.includes('/ui/TypingDesk') || id.includes('/src/typing/')) return 'desk'
           if (id.includes('/scene/Asteroids') || id.includes('/scene/Flyers')
             || id.includes('/scene/Comet') || id.includes('/scene/Aurora')) {
             return 'sky-deferred'
@@ -208,6 +214,45 @@ export default defineConfig({
             return send(201, {
               item: { id: item.id, name: item.name, title: item.title, cover: item.cover, at: item.at, bpm: item.bpm, url: patternUrl(pattern) },
             })
+          }
+
+          send(405, { error: 'method not allowed' })
+        } catch (err) {
+          send(500, { error: err.message })
+        }
+      })
+    }
+  }, {
+    name: 'typing-api',
+    configureServer(server) {
+      server.middlewares.use('/api/typing', async (req, res) => {
+        const send = (code, body) => {
+          res.statusCode = code
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('Cache-Control', 'no-store')
+          res.end(JSON.stringify(body))
+        }
+        const shown = ({ id, name, wpm, acc, raw, con, at }) => ({ id, name, wpm, acc, raw, con, at })
+        const boards = (all) => ({
+          keys:  typingBoard(all.filter(r => r.board === 'keys')).map(shown),
+          phone: typingBoard(all.filter(r => r.board === 'phone')).map(shown),
+        })
+
+        try {
+          const all = readDevStore(DEV_TYPING_FILE)
+          if (req.method === 'GET') return send(200, boards(all))
+
+          if (req.method === 'POST') {
+            const body = await readJsonBody(req)
+            if (!body) return send(400, { error: 'expected a JSON body' })
+            const run = cleanScore(body)
+            if (!run.ok) return send(run.status, { error: run.error })
+            const entry  = { ...run.score, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now() }
+            const mine   = all.filter(r => r.board === entry.board)
+            const placed = placeScore(mine, entry)
+            const next   = placed.store ? [...all.filter(r => !placed.drop.includes(r)), entry] : all
+            if (placed.store) writeDevStore(DEV_TYPING_DIR, DEV_TYPING_FILE, next)
+            return send(placed.store ? 201 : 200, { stored: placed.store, place: placed.place, score: shown(entry), best: placed.best ? shown(placed.best) : null, show: TYPING.show, ...boards(next) })
           }
 
           send(405, { error: 'method not allowed' })

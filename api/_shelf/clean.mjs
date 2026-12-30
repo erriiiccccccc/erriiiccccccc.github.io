@@ -94,3 +94,101 @@ export function cleanPattern(raw) {
   if (cells === 0 || cells > STEPS * (8 + 5 + 3)) return null
   return out
 }
+
+// ── The Typing Desk ─────────────────────────────────────────────────────────
+// One test for the whole world: 30 seconds of common words. Two boards, one for real keyboards and one
+// for phones. The speed is worked out here from what was typed, never taken from the visitor's own sum.
+export const TYPING = {
+  secs: 30,
+  show: 10,                         // places on a board
+  keep: 25,                         // how many are stored per board: the rest are deleted
+  cap:  { keys: 250, phone: 150 },  // words a minute nobody types for 30 seconds
+  burst: 28,                        // keys in one second nobody presses
+  minAcc: 75,                       // under this it is mashing, not typing
+}
+export const cleanBoard = (b) => (b === 'phone' ? 'phone' : 'keys')
+const two = (n) => Math.round(n * 100) / 100
+
+/** How even the typing was, 0 to 100, from the keys pressed in each second (the measure Monkeytype uses). */
+export function consistency(perSecond) {
+  const n = perSecond.length, mean = perSecond.reduce((a, b) => a + b, 0) / (n || 1)
+  if (!n || !mean) return 0
+  const cov = Math.sqrt(perSecond.reduce((a, b) => a + (b - mean) ** 2, 0) / n) / mean
+  return two(100 * (1 - Math.tanh(cov + cov ** 3 / 3 + cov ** 5 / 5)))
+}
+
+/**
+ * The numbers of one run, from its counts. `chars`: the letters of the words typed right, with the
+ * space after each. `all`: every letter and space as the words stood at the end. `keys`: letter and
+ * space presses. `wrong`: the presses that were not the right letter.
+ */
+export function typingStats({ chars, all, keys, wrong, perSecond }, secs = TYPING.secs) {
+  const perMin = 60 / secs / 5
+  return {
+    wpm: two(chars * perMin),
+    raw: two(all * perMin),
+    acc: keys ? two((keys - wrong) / keys * 100) : 0,
+    con: consistency(perSecond),
+  }
+}
+
+// Names that never go up on the board: the plain worst of them, read through the usual disguises
+// (digits for letters, doubled letters, dots between). A short list on purpose: it will not stop someone set on it,
+// and Eric can take any score down from the Blob dashboard.
+const RUDE = ['fuck', 'shit', 'cunt', 'bitch', 'nigg', 'faggot', 'retard', 'rapist', 'pussy', 'whore', 'slut', 'porn', 'nazi', 'hitler', 'pukimak', 'lancau', 'cibai']   // (no words that sit inside ordinary names: Dickens, Babi, grape)
+export function rudeName(name) {
+  const flat = String(name).toLowerCase().replace(/0/g, 'o').replace(/[1!|]/g, 'i').replace(/3/g, 'e').replace(/[4@]/g, 'a').replace(/[5$]/g, 's').replace(/7/g, 't').replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1')
+  return RUDE.some(w => flat.includes(w.replace(/(.)\1+/g, '$1')))
+}
+
+/**
+ * A posted run, checked: a name, counts that add up, a speed a person can type.
+ * @returns {{ ok: true, score: { board, name, wpm, raw, acc, con } } | { ok: false, status: number, error: string }}
+ */
+export function cleanScore(raw) {
+  const no = (error, status = 400) => ({ ok: false, status, error })
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return no('expected a run')
+  const name = cleanName(raw.name)
+  if (!name) return no('a score needs a name')
+  if (rudeName(name)) return no('not that name', 409)
+  const board = cleanBoard(raw.board)
+  const int = (v) => (Number.isInteger(v) && v >= 0 && v < 100000 ? v : -1)
+  const chars = int(raw.chars), all = int(raw.all), keys = int(raw.keys), wrong = int(raw.wrong), ms = int(raw.ms)
+  const perSecond = Array.isArray(raw.perSecond) ? raw.perSecond.map(int) : []
+  if (chars < 0 || all < 0 || keys < 0 || wrong < 0 || ms < 0) return no('bad counts')
+  if (perSecond.length !== TYPING.secs || perSecond.some(n => n < 0)) return no('bad counts')
+  // the clock ran its whole 30 seconds, and not much more
+  if (ms < TYPING.secs * 1000 - 250 || ms > TYPING.secs * 1000 + 4000) return no('not a whole run')
+  // every press is in one of the seconds; what stands at the end was pressed; what is right is part of it
+  if (perSecond.reduce((a, b) => a + b, 0) !== keys || all > keys || chars > all || wrong > keys) return no('counts do not add up')
+  if (perSecond.some(n => n > TYPING.burst)) return no('too fast to be typed', 422)
+  const s = typingStats({ chars, all, keys, wrong, perSecond })
+  if (s.wpm < 1) return no('nothing typed')
+  if (s.wpm > TYPING.cap[board] || s.raw > TYPING.cap[board] * 1.25) return no('too fast to be typed', 422)
+  if (s.acc < TYPING.minAcc) return no('too many slips', 422)
+  // nobody fast presses exactly as many keys every second
+  if (s.wpm > 110 && new Set(perSecond).size < 3) return no('too even to be typed', 422)
+  return { ok: true, score: { board, name, ...s } }
+}
+
+const fastestFirst = (a, b) => b.wpm - a.wpm || b.acc - a.acc || a.at - b.at
+/** One board as it is shown: the best run of each name, fastest first. */
+export function typingBoard(list, show = TYPING.show) {
+  const seen = new Set()
+  return [...list].sort(fastestFirst).filter(e => { const k = e.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true }).slice(0, show)
+}
+/**
+ * Where a new run goes among the ones stored on its board. A name keeps only its best; past `keep`
+ * places nothing is stored.
+ * @returns {{ store: boolean, drop: object[], place: number|null }}  drop: stored ones to delete; place: 1 to `show`, or null
+ */
+export function placeScore(list, entry) {
+  const mine = (e) => e.name.toLowerCase() === entry.name.toLowerCase()
+  const best = list.filter(mine).sort(fastestFirst)[0]
+  const placeOf = (rows, e) => { const i = typingBoard(rows).indexOf(e); return i < 0 ? null : i + 1 }
+  if (best && fastestFirst(best, entry) <= 0) return { store: false, drop: [], place: placeOf(list, best), best }
+  const after = [...list.filter(e => !mine(e)), entry].sort(fastestFirst)
+  const kept = after.slice(0, TYPING.keep)
+  if (!kept.includes(entry)) return { store: false, drop: [], place: null }
+  return { store: true, drop: [...list.filter(mine), ...after.slice(TYPING.keep)], place: placeOf(kept, entry) }
+}

@@ -4011,3 +4011,131 @@ body.reduced-motion .fishing.has-bite .fishing-reel kbd { animation: none; }
   #stargaze.is-touch .sg-foot .sg-motion { order: -1; }
 }
 @media (prefers-reduced-motion: reduce) { .sg-card { transform: translate(-50%, 0); transition: opacity .2s ease; } .sg-ret { transition: none; } }
+
+/* ── The Typing Desk (ui/TypingDesk.js) ───────────────────────────────────────
+   On a laptop .td-screen is an 800 by 450 box (W, H in the script) bent onto the 3D monitor's four corners by a matrix3d, so
+   every size in it is "as on the monitor". On a phone it is a plain panel across the top. */
+#typing { --cu-ink: #EEF2FF; --td-gold: #FBBF24; --td-dim: rgba(176, 190, 226, .5); --td-bad: #ff8a8a;
+  position: fixed; inset: 0; z-index: 30; pointer-events: none; color: var(--txt); font-family: var(--font-body); opacity: 0; transition: opacity .28s ease; }
+#typing.is-open { opacity: 1; }
+#typing > * { pointer-events: auto; }
+#typing .cu-back { z-index: 2; }   /* over the phone's panel */
+#typing :is(button, input):focus-visible { outline: 2px solid #A78BFA; outline-offset: 2px; }
+.td-screen { position: fixed; left: 0; top: 0; width: 800px; height: 450px; transform-origin: 0 0; box-sizing: border-box; padding: 30px 44px 26px;
+  background: linear-gradient(180deg, #141d3a, #0b1124); overflow: hidden; display: flex; flex-direction: column; }
+.td-screen[data-view="test"] .td-done, .td-screen:not([data-view="test"]) .td-test { display: none; }
+.td-test, .td-done { flex: 1; min-height: 0; }
+.td-test { display: flex; flex-direction: column; }
+.td-top { display: flex; align-items: baseline; gap: 18px; }
+.td-clock { font: 600 44px/1 var(--font-mono); color: var(--td-gold); font-variant-numeric: tabular-nums; min-width: 1.3em; }
+.td-live { font: 400 18px var(--font-mono); color: var(--txt-soft); font-variant-numeric: tabular-nums; }
+.td-live b { font-weight: 600; color: var(--txt); }
+.td-eyebrow { font: 400 12.5px var(--font-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--txt-soft); }
+.td-top .td-eyebrow { margin-left: auto; }
+.td-words { position: relative; margin-top: 28px; height: 192px; overflow: hidden; font: 500 38px/64px var(--font-mono); color: var(--td-dim); }
+.td-lines { position: relative; transition: transform .16s var(--ease-out); }
+.td-words .w { display: inline-block; margin-right: .62em; border-bottom: 2px solid transparent; line-height: 52px; vertical-align: top; margin-top: 6px; }
+.td-words .w i { font-style: normal; display: inline-block; }
+.td-words .w .ok { color: #f4f1e8; }
+.td-words .w .no { color: var(--td-bad); }
+.td-words .w .x { color: #d0616c; }
+.td-words .w.slip { border-bottom-color: var(--td-bad); }
+.td-caret { position: absolute; left: -2px; top: 14px; width: 3px; height: 40px; border-radius: 2px; background: var(--td-gold); transition: transform .08s ease-out; }
+.td-caret.is-waiting { animation: td-blink 1.1s steps(1) infinite; }
+@keyframes td-blink { 50% { opacity: 0; } }
+.td-input { display: none; }
+.td-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; }
+.td-hint { margin-right: auto; font: 400 17px var(--font-mono); color: var(--txt-soft); }
+.td-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 6px 16px; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16); color: var(--txt); font: 500 14px var(--font-body); transition: background .18s ease, border-color .18s ease; }
+.td-btn:hover { background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .3); }
+.td-btn kbd { font: 600 11px var(--font-body); padding: 3px 7px; border-radius: 6px; color: #4b3a22; background: linear-gradient(180deg, #fbf1dc, #e6d0a6); border-bottom: 2px solid #8f6c3e; }
+.td-btn--go { background: var(--td-gold); border-color: var(--td-gold); color: #2a1c05; font-weight: 600; }
+.td-btn--go:hover { background: #fcd34d; border-color: #fcd34d; }
+.td-only-board { display: none; }
+.td-screen[data-view="board"] .td-result { display: none; }
+.td-screen[data-view="board"] .td-only-board { display: inline-flex; align-self: flex-start; margin-top: 12px; }
+.td-done { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 44px; }
+.td-screen[data-view="board"] .td-done { grid-template-columns: minmax(0, 1fr); padding: 0 110px; }
+.td-result { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.td-wpm { margin: 2px 0 0; display: flex; align-items: baseline; gap: 12px; }
+.td-wpm b { font: 400 112px/1 var(--font-display); color: var(--td-gold); font-variant-numeric: tabular-nums; }
+.td-wpm span { font: 400 15px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--txt-soft); }
+.td-stats { display: flex; gap: 26px; margin: 10px 0 0; }
+.td-stats dt { font: 400 10.5px var(--font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--txt-soft); }
+.td-stats dd { margin: 3px 0 0; font: 400 26px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.td-form { margin-top: 18px; width: 100%; }
+.td-form[hidden] { display: none; }
+.td-form label { display: block; font: 500 13px var(--font-body); color: var(--txt-soft); margin-bottom: 6px; }
+.td-row { display: flex; gap: 8px; }
+.td-name { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .06); color: var(--txt); font: 500 16px var(--font-body); }
+.td-name::placeholder { color: var(--txt-mute); }
+.td-form.is-busy { opacity: .55; pointer-events: none; }
+.td-say { margin: 12px 0 0; min-height: 20px; font: 500 14px/1.4 var(--font-body); color: var(--txt-soft); }
+.td-say[data-kind="good"] { color: var(--td-gold); }
+.td-say[data-kind="warn"] { color: var(--td-bad); }
+.td-result > .td-btn { margin-top: auto; }
+.td-board { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.td-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.td-tabs button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid transparent; background: none; color: var(--txt-soft); font: 500 14px var(--font-body); cursor: pointer; }
+.td-tabs button:hover { color: var(--txt); }
+.td-tabs button.is-on { color: var(--txt); background: rgba(255, 255, 255, .09); border-color: rgba(255, 255, 255, .18); }
+.td-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.td-list li { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px 92px; align-items: baseline; gap: 8px; height: 29px; line-height: 29px; border-bottom: 1px solid rgba(255, 255, 255, .07); font: 400 14px/29px var(--font-body); }
+.td-list .n { font: 400 12px/29px var(--font-mono); color: var(--txt-mute); }
+.td-list .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-list .acc { text-align: right; font: 400 12px/29px var(--font-mono); color: var(--txt-soft); }
+.td-list .spd { text-align: right; font: 400 12px/29px var(--font-mono); color: var(--txt-soft); }
+.td-list .spd b { font: 600 15px/29px var(--font-mono); color: var(--txt); }
+.td-list li:nth-child(1) .n { color: var(--td-gold); }
+.td-list li.is-mine { color: var(--td-gold); }
+.td-list li.is-mine .spd b { color: var(--td-gold); }
+.td-list li.td-none { display: block; height: auto; border: 0; color: var(--txt-soft); line-height: 1.5; padding-top: 8px; }
+
+/* a phone: a panel across the top, over the phone's own keyboard */
+.td--phone .td-screen { right: 0; width: auto; height: auto; max-height: 100dvh; overflow-y: auto; transform: none !important; border-radius: 0 0 22px 22px;
+  padding: calc(70px + env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) 16px max(18px, env(safe-area-inset-left, 0px)); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+.td--phone .td-top .td-eyebrow { display: none; }
+.td--phone .td-clock { font-size: 34px; }
+.td--phone .td-words { margin-top: 12px; height: 132px; font: 500 23px/44px var(--font-mono); }
+.td--phone .td-words .w { line-height: 36px; margin-top: 4px; }
+.td--phone .td-caret { top: 10px; height: 26px; }
+.td--phone .td-input { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; padding: 0; background: none; color: transparent; caret-color: transparent; }
+.td--phone .td-foot { margin-top: 10px; flex-wrap: wrap; }
+.td--phone .td-btn kbd { display: none; }
+.td--phone .td-done { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.td--phone .td-screen[data-view="board"] .td-done { padding: 0; }
+.td--phone .td-wpm b { font-size: 84px; }
+.td--phone .td-result > .td-btn { margin-top: 12px; }
+@media (max-height: 480px) {
+  .td--phone .td-screen { padding-top: calc(12px + env(safe-area-inset-top, 0px)); padding-left: max(120px, env(safe-area-inset-left, 0px)); }
+  .td--phone .td-words { height: 88px; margin-top: 6px; }
+  .td--phone .td-done { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .td--phone .td-wpm b { font-size: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .td-lines, .td-caret, #typing { transition: none; } .td-caret.is-waiting { animation: none; } }
+
+/* ── The HUD's "Glass keys" (Eric's pick, 30 Dec 2026): today's glass buttons, given a key's travel ──
+   Each button stands on a hard edge like a keycap, lifts under the pointer with a glow in the colour of
+   the island he is on (--ic, set by main.js; gold out at sea) and goes down when pressed. The sound is
+   the Akko Lavenders (typing/keySound.js). */
+:root { --ic: #FBBF24; }
+.hud-btn, .hud-social { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 0 rgba(0, 0, 0, 0.5);
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.12s var(--ease-out), box-shadow 0.12s ease; }
+@media (hover: hover) {
+  .hud-btn:hover, .hud-social:hover { transform: translateY(-2px); color: #fff; border-color: color-mix(in srgb, var(--ic) 80%, #fff);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 5px 0 rgba(0, 0, 0, 0.5), 0 0 20px color-mix(in srgb, var(--ic) 40%, transparent); }
+}
+.hud-btn:active, .hud-social:active { transform: translateY(2px); transition-duration: 0.05s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 0 rgba(0, 0, 0, 0.5); }
+.hud-progress { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 3px 0 rgba(0, 0, 0, 0.45); }
+/* an island found: the card takes a breath and its new pip jumps */
+.hud-progress.is-pulse { animation: hp-pulse 0.5s var(--ease-out); }
+.hp-pip.is-new { animation: hp-seg 0.6s var(--ease-out); }
+@keyframes hp-pulse { 30% { transform: scale(1.08); } }
+@keyframes hp-seg { 0% { transform: scaleY(1); } 35% { transform: scaleY(3.2); box-shadow: 0 0 14px #FBBF24; } 100% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .hud-btn, .hud-social { transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
+  .hud-btn:hover, .hud-social:hover, .hud-btn:active, .hud-social:active { transform: none; }
+  .hud-progress.is-pulse, .hp-pip.is-new { animation: none; }
+}

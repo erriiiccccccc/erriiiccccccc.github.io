@@ -63,6 +63,11 @@ import { DesertLife } from './scene/DesertLife.js'
 import { MeadowLife } from './scene/MeadowLife.js'
 import { GardenPath } from './scene/GardenPath.js'
 import { Waypost } from './scene/Waypost.js'
+import { Desk } from './scene/Desk.js'
+import { TypingDesk } from './ui/TypingDesk.js'
+import { loadKeys, uiPress, uiHover } from './typing/keySound.js'
+import { standing } from './scene/lowpoly.js'
+import { settle } from './scene/propKit.js'
 import { Cairns, Summit } from './scene/MountainTrail.js'
 import { buildTerrain, mountainShape, volcanoShape, fieldShape, alpShape, ALP_ROCK } from './scene/Terrain.js'
 import { PROJECTS } from './islands/projectsData.js'
@@ -439,7 +444,7 @@ hudBtnsEl.querySelector('#btn-settings').addEventListener('click', () => setting
 function isAnyOverlayOpen() {
   return mapOverlay.isOpen() || helpOverlay.isOpen() || bottleNote.isOpen()
       || settingsOverlay.isOpen() || aboutOverlay.isOpen()
-      || closeUpActive || !!hsStage?.isOpen() || !!messageLeaves?.isOpen() || !!starGuide?.isOpen()
+      || closeUpActive || deskActive || !!hsStage?.isOpen() || !!messageLeaves?.isOpen() || !!starGuide?.isOpen()
 }
 function closeAnyOpenOverlay() {
   // Innermost first: pad sits on the wall, studio sits on the shelf, and both
@@ -448,6 +453,8 @@ function closeAnyOpenOverlay() {
   if (bottleNote.isOpen())      { bottleNote.close();      return true }
   if (closeUp.isOpen())         { closeUp.back();          return true }
   if (closeUpActive)            return true   // gliding in or out: let it land
+  if (typingDesk.isOpen())      { exitDesk();              return true }
+  if (deskActive)               return true
   if (hsStage?.isOpen())        { hsStage.close();         return true }
   if (messageLeaves?.isOpen())  { messageLeaves.skip();    return true }
   if (aboutOverlay.isOpen())    { aboutOverlay.close();    return true }
@@ -484,6 +491,14 @@ hudLeftEl.innerHTML = `
 `
 document.body.appendChild(hudLeftEl)
 const icCountEl = document.getElementById('ic-count')
+/** An island found: the counter takes a breath and its new pip jumps (styles: the HUD's "Glass keys"). */
+function hudBreath(pip) {
+  for (const [el, cls] of [[hudLeftEl.querySelector('.hud-progress'), 'is-pulse'], [pip, 'is-new']]) {
+    if (!el) continue
+    el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls)
+    el.addEventListener('animationend', () => el.classList.remove(cls), { once: true })
+  }
+}
 const hpPips = [...hudLeftEl.querySelectorAll('.hp-pip')]
 
 // ─── Discovery toast ─────────────────────────────────────────────────────────
@@ -1047,6 +1062,7 @@ perfMark('world_download_start')
       // the signpost where he lands; then the grass, the flowers and what lives in them
       try { setupWaypost() } catch (err) { console.warn('[meadow] no signpost:', err) }
       try { setupTelescope() } catch (err) { console.warn('[meadow] no telescope to look through:', err) }
+      try { setupDesk() } catch (err) { console.warn('[meadow] no typing desk:', err) }
       await yieldToMain()
       try { setupMeadowLife(model) } catch (err) { console.warn('[meadow] the grass stays bare:', err) }
       await yieldToMain()
@@ -1100,6 +1116,7 @@ perfMark('world_download_start')
       //  over the loading screen's picture of the planet, which already shows it: `npm run test:handover` catches that)
       for (const list of Object.values(builtGround)) for (const g of list) model.attach(g)     // (ground: rays must still find it)
       if (gardenPath) adopt(gardenPath.group)
+      if (desk) adopt(desk.group)
       if (cairns) adopt(cairns.group)
       if (summit) adopt(summit.group)
       if (lavaWorks) adopt(lavaWorks.group)
@@ -2419,6 +2436,115 @@ function setupTelescope() {
   })
   ringFor(scopePoi, { at: (i, out) => out.copy(_scAt) })
 }
+// ── The Typing Desk ──────────────────────────────────────────────────────────
+// A desk on the meadow with a monitor, a mouse and Eric's own keyboard (scene/Desk.js). F at it and the camera
+// comes in over the keys: the words to type are on the monitor (ui/TypingDesk.js lays them over its screen),
+// every key he presses goes down on the board, and after 30 seconds his speed can go on the board.
+const DESK_AT = [3.3, -1.1]                   // paces east and north of the island's middle (groundAt)
+const DESK_ZONE = 1.5                         // how near F works
+const DESK_SIZE = 1.1                         // built life-size; a touch larger beside him, as the world's other things are
+let desk = null, deskActive = false           // deskActive: from F until the camera has glided back out
+const typingDesk = new TypingDesk()
+const _dkShot = { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), fov: 30 }
+const _dkPx = [[0, 0], [0, 0], [0, 0], [0, 0]], _dkS = new THREE.Vector3(), _dkAt = new THREE.Vector3()
+function setupDesk() {
+  const at = groundAt(MEADOW_ISLAND, ...DESK_AT)?.clone(), toward = groundAt(MEADOW_ISLAND, ...GARDEN_WAYS[0][0])?.clone()
+  if (!at || !toward) return
+  desk = new Desk()
+  standing(at, toward).decompose(desk.group.position, desk.group.quaternion, _dkS)
+  desk.group.scale.setScalar(DESK_SIZE)
+  _dkAt.copy(at)
+  planetGroup.add(desk.group)
+  // every foot on the grass: the meadow is never quite level
+  desk.group.remove(desk.body)                 // (so the rays that find the ground do not find the desk)
+  settle(desk.body, [...desk.feet, [desk.chairAt.x, desk.chairAt.z]], groundUnder(desk.group))
+  desk.group.add(desk.body)
+  lightWithIsland(desk.group, MEADOW_ISLAND)
+  const deskPoi = addPoi({
+    key: 'desk', target: desk.frame, island: MEADOW_ISLAND, arrow: false,
+    color: 0x8FBDEA, iconKey: 'keyboard', title: 'The Typing Desk', sub: 'how fast do you type', foundSub: 'go again',
+    range: DESK_ZONE,
+    measure: () => desk.frame.getWorldPosition(_jbPos).distanceTo(modelGroup.position),
+    open: openDesk,
+  })
+  ringFor(deskPoi, { at: (i, out) => out.copy(_dkAt) })
+}
+footing.block(() => desk?.frame, { w: 1.44, d: 0.72 })
+footing.block(() => desk?.frame, { r: 0.3, x: 0.16, z: 0.84 })                 // its chair
+/**
+ * The picture while he is at the desk. Typing: from the chair, the monitor above and the keyboard below. Reading
+ * the result or the board: square on to the monitor, as near as fits. A phone types on its own keyboard and has
+ * the words in a panel of the page, so it stands back and sees the whole desk.
+ */
+function deskShot() {
+  const g = desk.body, aspect = camSystem.camera.aspect   // (the body: it leans a little with the ground, and the picture must sit square to it)
+  const v = desk.view(typingDesk.phone ? 'whole' : typingDesk.view === 'test' ? 'keys' : 'read', aspect, _dkShot)
+  g.updateWorldMatrix(true, false)
+  g.localToWorld(v.pos); g.localToWorld(v.look)
+  _dkShot.up.set(0, 1, 0).transformDirection(g.matrixWorld)
+  return _dkShot
+}
+function openDesk() {
+  if (!desk || deskActive) return
+  deskActive = true
+  syncOverlayInputGate()
+  camSystem.setShot(deskShot, reducedMotion ? 0.01 : 0.9)
+  charFadeTo = 0
+  document.body.classList.add('closeup-open')
+  setTimeout(() => {
+    if (!deskActive) return
+    desk.chair.visible = typingDesk.phone        // the camera sits where the chair's back is
+    desk.setScreen(!typingDesk.phone)
+    typingDesk.open()
+  }, reducedMotion ? 0 : 620)
+}
+function exitDesk() {
+  if (!deskActive) return
+  typingDesk.close()
+  desk.setScreen(false); desk.releaseAll()
+  desk.chair.visible = true
+  document.body.classList.remove('closeup-open')
+  camSystem.clearShot(reducedMotion ? 0.01 : 0.7)
+  charFadeTo = 1
+  setTimeout(() => { deskActive = false; syncOverlayInputGate() }, reducedMotion ? 20 : 720)
+}
+typingDesk.onExit = exitDesk
+typingDesk.onKey = (code, down) => desk?.press(code, down)
+typingDesk.onTap = (code) => desk?.tap(code)
+// the result is read close up, the words are typed from the chair: the camera glides between the two
+typingDesk.onView = () => { if (deskActive && !typingDesk.phone) camSystem.setShot(deskShot, reducedMotion ? 0.01 : 0.55) }
+function tickDesk(dt) {
+  if (!desk) return
+  desk.update(dt)
+  if (!typingDesk.isOpen()) return
+  typingDesk.tick(performance.now())
+  // where the monitor's screen is in the picture this frame: the words are laid onto exactly that
+  const cam = camSystem.camera, c = desk.screenCorners()
+  let seen = true
+  for (let i = 0; i < 4; i++) {
+    _dkS.copy(c[i]).project(cam)
+    if (_dkS.z > 1) seen = false
+    _dkPx[i][0] = (_dkS.x + 1) / 2 * innerWidth; _dkPx[i][1] = (1 - _dkS.y) / 2 * innerHeight
+  }
+  typingDesk.place(seen ? _dkPx : null)
+}
+/** The desk's caps have a shader of their own: built in a quiet moment after he lands, not on the first key. */
+function warmDesk() { if (desk) return renderer.compileAsync(desk.group, camSystem.camera, scene).catch(() => {}) }
+
+// ── The buttons' sound: Akko Lavenders (typing/keySound.js) ───────────────────
+// A press when anything is clicked or tapped, the same very quietly when the mouse comes to rest on it.
+const PRESSABLE = 'button, a[href], [role="button"], [role="tab"], summary, select, input[type="checkbox"], input[type="radio"], input[type="range"]'
+let _hovered = null
+document.addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse') return
+  const b = e.target.closest?.(PRESSABLE)
+  if (b === _hovered) return
+  _hovered = b
+  if (b && !b.disabled) uiHover()
+}, { passive: true })
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.(PRESSABLE); if (b && !b.disabled) { loadKeys('lavender'); uiPress() } }, { passive: true })
+{ const tick = sfx.click.bind(sfx); sfx.click = () => { if (!uiPress()) tick() } }       // (the old tick stands in until the recordings have come)
+
 function setupMeadowLife(model) {
   const ground = []
   islandObjects[MEADOW_ISLAND]?.traverse(o => { if (o.isMesh) ground.push(o) })
@@ -2428,6 +2554,7 @@ function setupMeadowLife(model) {
   if (doodleBoard) clear.push({ at: doodleBoard.group.position.clone(), r: BOARD_ZONE, low: 0.34 })
   if (jukeboxProp) clear.push({ at: jukeboxProp.group.position.clone(), r: JUKEBOX_ZONE, low: 0.34 })
   if (waypost) clear.push({ at: waypost.foot.clone(), r: 0.3 })
+  if (desk) clear.push({ at: _dkAt.clone(), r: DESK_ZONE, low: 0.34 })
   if (_scopeRoot) {
     const at = planetGroup.worldToLocal(new THREE.Box3().setFromObject(_scopeRoot).getCenter(new THREE.Vector3()))
     clear.push({ at: surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(at.clone()), new Set(_scopeRoot.children.concat(_scopeRoot)))?.position ?? at, r: 0.5 })
@@ -2452,6 +2579,7 @@ const GARDEN_WAYS = [
   [[0.3, -0.75], [-0.5, -0.55], [-1.15, -0.4]],                                    // to the Jukebox's circle
   [[0.3, -0.75], [0.25, 0.2], [0.4, 1.1]],                                         // to the Doodle Wall's
   [[0.3, -0.75], [1.0, -0.5], [1.45, 0.32], [2.05, 0.75], [2.45, 0.98]],           // past the signpost to the telescope
+  [[0.3, -0.75], [1.15, -0.95], [1.85, -1.02]],                                    // to the Typing Desk's circle
 ]
 const GARDEN_BEDS = [                                                              // kind: 0 daisies, 1 tulips, 2 lavender
   { way: 0, from: 0.2, to: 0.45, kind: 1, tints: ['#f2514a', '#ffd23e'] },
@@ -4366,6 +4494,9 @@ if (import.meta.env.DEV) {
     eruptLava,
     groundAt,
     get fishing() { return fishing },
+    get desk() { return desk },
+    typing: typingDesk,
+    openDesk, exitDesk,
     get message() { return messageLeaves },
     // Lucky, for testing: __ew.lucky.goto(0) turns the planet so waiting spot 0 is under you,
     // __ew.lucky.here() sits him beside you, __ew.lucky.forget() has him waiting again next load
@@ -4448,6 +4579,7 @@ document.addEventListener('keydown', e => {
     }
   }
 
+  if ((key === 'e' || key === 'f') && !e.repeat) uiPress()
   if (key === 'e') {
     if (islandUIState === 'detail') closeIslandPanel()
     else { ui.pressPopup(); openIslandPanel() }
@@ -4898,6 +5030,7 @@ function animate() {
   afloat.update(dt, reducedMotion)
   tickPirateShip(dt)
   tickMeadow(dt)
+  tickDesk(dt)
   tickMountain(dt)
   tickMoment(dt)
   tickArctic(dt)
@@ -5194,6 +5327,7 @@ function animate() {
       if (islandUIState !== 'near' || ui._lastIsland !== activeIslandName) {
         islandUIState    = 'near'
         ui._lastIsland   = activeIslandName
+        document.documentElement.style.setProperty('--ic', ISLANDS[activeIslandName]?.color || '#FBBF24')   // the HUD's glow takes the island's colour
         // Mid-hop the planet spins past other islands; keep their prompts quiet
         if (!_hopTarget) {
           ui.showPopup(ISLANDS[activeIslandName], activeIslandName)
@@ -5211,6 +5345,7 @@ function animate() {
         mapOverlay.markVisited(activeIslandName)
         if (icCountEl) icCountEl.textContent = String(visitedIslands.size)
         hpPips.forEach((p, i) => p.classList.toggle('hp-pip--on', i < visitedIslands.size))
+        hudBreath(hpPips[visitedIslands.size - 1])
         if (visitedIslands.size === ISLAND_NAMES.length && !_allDiscoveredShown) {
           _allDiscoveredShown = true
           showDiscoverToast(`<span class="dt-row">${svgIcon('trophy', 16)}<span><strong>All 6 islands found!</strong> You've seen everything.</span></span>`, 5000)
@@ -5218,6 +5353,7 @@ function animate() {
       }
     } else if (islandUIState === 'near') {
       islandUIState  = 'exploring'
+      document.documentElement.style.setProperty('--ic', '#FBBF24')
       ui._lastIsland = null
       ui.hidePopup()
     }
@@ -5538,6 +5674,8 @@ function animate() {
       .then(() => later(() => whenQuiet(makeStarGuide), 600))
       .then(() => later(() => whenQuiet(warmStarGuide), 600))
       .then(() => later(() => whenQuiet(warmSummit), 600))
+      .then(() => later(() => whenQuiet(warmDesk), 600))
+      .then(() => later(() => loadKeys('lavender'), 300))
       .then(() => later(() => whenQuiet(() => warmHyperJump()), 600))
   }
   if (introSettled && !_introOverlayOpened) {

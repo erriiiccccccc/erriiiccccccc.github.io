@@ -25,6 +25,7 @@ const PROPS = {
   lizard: async () => { const { Lizard } = await load('Lizard'); const l = new Lizard({ ground: () => 13.3, solid: [], spots: [[0, 0], [1, 0]] }), g = new THREE.Group(); g.add(l.group); return { object: g, update: (dt) => { l.wait = 9; l.press = q.has('up') ? 1 : 0; l.update(dt, true, null, false); if (q.has('run')) { l.run = 1; } l.group.position.set(0, 0, 0); l.group.quaternion.identity() }, thing: l } },
   cannon: async () => { const { Cannon } = await load('Cannon'); const c = new Cannon(); return { object: c.group, update: (dt) => c.update(dt), thing: c } },
   catch: async () => { const { Catch, KINDS } = await load('Catches'); const g = new THREE.Group(), all = (q.get('kind') ? [q.get('kind')] : KINDS).map((k, i, l) => { const c = new Catch(k); c.group.position.set((i - (l.length - 1) / 2) * 0.32, 0.8, 0); c.group.rotation.y = num('turn', 90) * Math.PI / 180; g.add(c.group); return c }); return { object: g, update: (dt) => all.forEach(c => c.flap(dt, num('flap', 0.15))) } },
+  desk: async () => { const { Desk } = await load('Desk'); const d = new Desk(); if (q.has('keys')) for (const c of q.get('keys').split(',')) d.press(c, true); return { object: d.group, update: (dt) => d.update(dt), thing: d } },
   dolphin: async () => { const { Dolphin } = await load('Dolphins'); const d = new Dolphin(); return { object: d.group, update: (dt) => d.swim?.(dt), thing: d } },
 }
 

@@ -36,7 +36,7 @@ if (SIZES.some(([w, h]) => !(w >= 280 && h >= 280))) { console.error('Sizes are 
 // Runs in the page: text inside any open panel that is cut off, or off screen with no way to scroll to it.
 const AUDIT = () => {
   const vw = innerWidth, vh = innerHeight, bad = []
-  const roots = [...document.querySelectorAll('#world-panel, #about-overlay, .cu, [id^="cu-"], #map-overlay, #stargaze.is-open')].filter(r => r.offsetParent !== null || getComputedStyle(r).position === 'fixed')
+  const roots = [...document.querySelectorAll('#world-panel, #about-overlay, .cu, [id^="cu-"], #map-overlay, #stargaze.is-open, #typing.is-open')].filter(r => r.offsetParent !== null || getComputedStyle(r).position === 'fixed')
   const scrolls = (e) => {
     for (let p = e.parentElement; p; p = p.parentElement) {
       const c = getComputedStyle(p)
@@ -159,7 +159,7 @@ try {
       await closePanel()
     }
 
-    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'cairn', 'basalt', 'flagpole'].includes(k)))
+    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'desk', 'cairn', 'basalt', 'flagpole'].includes(k)))
     await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
     for (const key of pois) {
       await step(`10-closeup-${key}`, async () => { await p.evaluate(k => window.__ew.openPoi(k), key); await p.waitForTimeout(4500) })
@@ -185,6 +185,19 @@ try {
     })
     await p.keyboard.press('Escape'); await p.waitForTimeout(1800)
     if (await p.evaluate(() => window.__ew.stars.isOpen())) { problems++; console.log(`FAIL [${tag}] the telescope's sky did not close`) }
+    // the Typing Desk: the test opens on the monitor (a phone: in its panel), two words typed are counted, and Escape steps back.
+    // Nothing is put on the board.
+    await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
+    await step('12-desk', async () => {
+      await p.evaluate(() => window.__ew.openPoi('desk'))
+      await p.waitForFunction(() => window.__ew.typing.isOpen(), null, { timeout: 15000 }); await p.waitForTimeout(1500)
+      const words = await p.evaluate(() => { document.querySelector('.td--phone .td-input')?.focus(); return window.__ew.typing.run.words.slice(0, 2) })
+      await p.keyboard.type(words.join(' ') + ' ', { delay: 60 }); await p.waitForTimeout(400)
+      const got = await p.evaluate(() => ({ typed: window.__ew.typing.run.typed.slice(0, 2), state: window.__ew.typing.run.state }))
+      if (got.state !== 'running' || got.typed.join(' ') !== words.join(' ')) throw new Error('the desk did not take the typing: ' + JSON.stringify(got))
+    })
+    await p.keyboard.press('Escape'); await p.waitForTimeout(1800)
+    if (await p.evaluate(() => window.__ew.typing.isOpen() || window.__ew.desk.down.some(d => d > 0.5))) { problems++; console.log(`FAIL [${tag}] the Typing Desk did not close, or a key stayed down`) }
     // a cairn opens the Game Hub at its own project, and a basalt column opens Strata at its own layer
     const standBy = (at) => p.evaluate(([x, y, z]) => {
       const T = window.__ew.THREE, a = new T.Vector3(x, y, z), side = new T.Vector3().crossVectors(a, new T.Vector3(0.3, 1, 0.2)).normalize()
