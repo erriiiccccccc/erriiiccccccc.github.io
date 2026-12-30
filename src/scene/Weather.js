@@ -8,7 +8,8 @@ import { SHEET, weatherSheet } from './weatherSheet.js'
 //   Lava      embers going up, ash and scraps still burning coming down
 //   Desert    sand running on the wind in ribbons, low and fast
 //   Arctic    snow: powder, soft flakes and crystals (Hui Sin's stage has some of its own: Snowfall.js)
-//   Mountain  cherry petals, tumbling down on a slant, and now and then a whole blossom
+//   Mountain  thin cloud drifting past the peak, and flurries of fine snow on a slant (it had cherry petals
+//             until 30 Dec 2026: Eric asked why, on an island with no tree)
 //   Ship      a light sea squall: thin rain, and spray off the bow
 //
 // One draw call each and one shader between them: a card per thing, placed, turned and lit in the vertex
@@ -232,9 +233,9 @@ export const WEATHER = {
   mountain_island: {
     count: 575, box: [26, 12, 26], floor: -2.8, breeze: { steady: 0.55, gusts: 1.0 },
     kinds: [
-      { share: 0.52, shape: TUMBLE, size: [0.14, 0.28], fall: [0.45, 0.85], wander: 0.55, wind: 0.90, tint: ['#ffffff', '#fff2f6', '#ffe0ea'], pic: [S.petal, S.petal2] },
-      { share: 0.05, shape: TUMBLE, size: [0.28, 0.44], fall: [0.40, 0.65], wander: 0.55, wind: 0.75, tint: ['#ffffff'], pic: [S.blossom] },
-      { share: 0.43, shape: SOFT,   size: [0.03, 0.06], fall: [0.25, 0.55], wander: 0.40, wind: 1.10, solid: 0.6, tint: ['#ffe3ee', '#ffffff'] },
+      { share: 0.07, shape: BREATH, size: [1.8, 3.6], fall: [0.01, 0.06], wander: 0.35, wind: 0.70, solid: 0.085, tint: ['#f4f8ff', '#ffffff'] },
+      { share: 0.58, shape: POWDER, size: [0.028, 0.055], fall: [0.35, 0.75], wander: 0.25, wind: 1.20, solid: 0.8, tint: ['#ffffff'] },
+      { share: 0.35, shape: SOFT,   size: [0.05, 0.10], fall: [0.30, 0.60], wander: 0.40, wind: 1.05, solid: 0.7, tint: ['#ffffff', '#eef4ff'] },
     ],
   },
   pirate_ship: {

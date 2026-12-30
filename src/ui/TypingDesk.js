@@ -91,9 +91,9 @@ export class TypingDesk {
             </dl>
             <div class="td-spark" aria-hidden="true"></div>
             <form class="td-form" novalidate>
-              <label for="td-name">Your name, for the board</label>
+              <label for="td-name">Your real name, for the board</label>
               <div class="td-row">
-                <input id="td-name" class="td-name" type="text" maxlength="24" autocomplete="nickname" spellcheck="false" placeholder="Name">
+                <input id="td-name" class="td-name" type="text" maxlength="24" autocomplete="nickname" spellcheck="false" placeholder="Your real name">
                 <button type="submit" class="td-btn td-btn--go"><span>Put it up</span></button>
               </div>
             </form>

@@ -110,7 +110,7 @@ export class CloseUp {
             <div class="cu-covername" id="cu-covername"></div>
             <input class="cu-field" id="cu-title" maxlength="24" placeholder="Name your record" aria-label="Record name (needed)" aria-describedby="cu-titlehelp" autocomplete="off">
             <div class="cu-help" id="cu-titlehelp" aria-live="polite"></div>
-            <input class="cu-field cu-by" id="cu-by" maxlength="24" placeholder="Your name (or leave blank)" aria-label="Your name, optional" autocomplete="off">
+            <input class="cu-field cu-by" id="cu-by" maxlength="24" placeholder="Your real name" aria-label="Your real name, optional" autocomplete="off">
           </div>
           <div class="cu-mix">
             <div class="cu-grid" id="cu-grid"></div>
@@ -137,7 +137,7 @@ export class CloseUp {
             <div class="cu-viewonly"><div class="cu-fold"><button class="cu-press" type="button" data-draw>✎ Draw on the board</button></div></div>
             <div class="cu-drawonly"><div class="cu-fold">
               <div class="cu-tools" id="cu-tools"></div>
-              <input class="cu-field cu-sig" id="cu-sig" maxlength="24" placeholder="Sign it (or leave blank)" aria-label="Your name, optional" autocomplete="off">
+              <input class="cu-field cu-sig" id="cu-sig" maxlength="24" placeholder="Sign with your real name" aria-label="Your real name, optional" autocomplete="off">
               <div class="cu-drawacts"><button class="cu-txt" type="button" data-cancel>Cancel</button><button class="cu-press" type="button" data-pin>Pin it up</button></div>
             </div></div>
           </div>
