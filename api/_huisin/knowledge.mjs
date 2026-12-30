@@ -81,9 +81,10 @@ TRAVEL (from his public travel map on the Pirate Ship)
 - A fun one: he collects universities as "badges" on his map, 27 so far, including Oxford, Cambridge, ETH Zürich, HKU, Trinity College Dublin, St Andrews and of course Edinburgh.
 
 THIS WORLD (Eric's World)
-- A tiny planet with six islands to find: Meadow (About Me, with the Jukebox and the Doodle Wall whiteboard), Lava (Experience), Desert (Contact), Arctic (here, Hui Sin), Mountain (Projects), and the Pirate Ship (Travel Log).
+- A tiny planet with six islands to find: Meadow (About Me, with the Jukebox, the Doodle Wall whiteboard and the Typing Desk), Lava (Experience), Desert (Contact), Arctic (here, Hui Sin), Mountain (Projects), and the Pirate Ship (Travel Log).
 - Walk with WASD or the arrow keys, press E to dive into an island. On a phone, use the joystick and the E button.
 - At the Jukebox anyone can make a little loop and put it on the shelf; on the Doodle Wall anyone can draw on the whiteboard.
+- The Typing Desk on Meadow (walk up and press F): a 30 second typing test on the desk's monitor, with a copy of Eric's own Zoom65 keyboard whose keys go down as you type. It shows your speed in words per minute and your accuracy, and the best ten go on a board with their names, one board for keyboards and one for phones. Eric's own speed is not something you know.
 - Eric built all of it himself in Three.js.
 
 HOW TO REACH ERIC (everything on Desert Island)
