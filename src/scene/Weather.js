@@ -8,7 +8,7 @@ import { SHEET, weatherSheet } from './weatherSheet.js'
 //   Lava      embers going up, ash and scraps still burning coming down
 //   Desert    sand running on the wind in ribbons, low and fast
 //   Arctic    snow: powder, soft flakes and crystals (Hui Sin's stage has some of its own: Snowfall.js)
-//   Mountain  thin cloud drifting past the peak, and flurries of fine snow on a slant (it had cherry petals
+//   Mountain  a wind across the peak: pale ribbons of it, thin cloud drifting past, fine snow blown into streaks (it had cherry petals
 //             until 30 Dec 2026: Eric asked why, on an island with no tree)
 //   Ship      a light sea squall: thin rain, and spray off the bow
 //
@@ -231,11 +231,14 @@ export const WEATHER = {
   },
   arctic_island: { count: 1215, box: [26, 12, 26], floor: -2.8, breeze: { steady: 0.12, gusts: 0.75 }, kinds: SNOW },
   mountain_island: {
-    count: 575, box: [26, 12, 26], floor: -2.8, breeze: { steady: 0.55, gusts: 1.0 },
+    count: 660, box: [26, 12, 26], floor: -2.8, breeze: { steady: 1.7, gusts: 2.4, way: -0.5 },
     kinds: [
+      // the wind itself, made visible: long pale ribbons, and snow drawn out into streaks
+      { share: 0.05, shape: RIBBON, size: [3.0, 6.0], fall: [0.01, 0.05], wander: 0.25, wind: 1.00, solid: 0.20, tint: ['#ffffff', '#eaf2ff'] },
+      { share: 0.14, shape: STREAK, size: [0.20, 0.44], fall: [0.05, 0.25], wander: 0.12, wind: 1.10, solid: 0.5, tint: ['#ffffff', '#eef4ff'] },
       { share: 0.07, shape: BREATH, size: [1.8, 3.6], fall: [0.01, 0.06], wander: 0.35, wind: 0.70, solid: 0.085, tint: ['#f4f8ff', '#ffffff'] },
-      { share: 0.58, shape: POWDER, size: [0.028, 0.055], fall: [0.35, 0.75], wander: 0.25, wind: 1.20, solid: 0.8, tint: ['#ffffff'] },
-      { share: 0.35, shape: SOFT,   size: [0.05, 0.10], fall: [0.30, 0.60], wander: 0.40, wind: 1.05, solid: 0.7, tint: ['#ffffff', '#eef4ff'] },
+      { share: 0.46, shape: POWDER, size: [0.028, 0.055], fall: [0.35, 0.75], wander: 0.25, wind: 1.20, solid: 0.8, tint: ['#ffffff'] },
+      { share: 0.28, shape: SOFT,   size: [0.05, 0.10], fall: [0.30, 0.60], wander: 0.40, wind: 1.05, solid: 0.7, tint: ['#ffffff', '#eef4ff'] },
     ],
   },
   pirate_ship: {
