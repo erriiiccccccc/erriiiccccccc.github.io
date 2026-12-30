@@ -481,14 +481,54 @@ class Sfx {
    * A shell bursts overhead: a soft boom that rolls, then whatever the show does after.
    * @param {'crackle'|'fizz'|'pop'|''} tail  the sparks' own sound
    */
-  burst(tail = '') {
+  burst(tail = '', level = 1, big = false) {
+    if (!this._ok() || this._throttle('burst', 70)) return                 // (a volley is many at once: the ear takes them as one)
+    const g = level, low = big ? 0.8 : 1
+    this.tone(86 * low, { type: 'sine', a: 0.003, d: big ? 1.0 : 0.7, gain: 0.2 * g, to: 40 * low, verb: 0.6 })
+    this.noise({ a: 0.002, d: 0.16, gain: 0.15 * g, type: 'lowpass', f: 1800, fTo: 380, verb: 0.6 })
+    this.noise({ at: 0.05, a: 0.03, d: big ? 2.0 : 1.3, gain: 0.05 * g, type: 'lowpass', f: 300, fTo: 80, verb: 0.8 })
+    if (level < 0.9 && this._throttle('burst-tail', 420)) return           // (and their tails would only be hiss on hiss)
+    if (tail === 'crackle') this._crackle(46, big ? 2.2 : 1.25, { at: 0.5, lo: 2600, hi: 7500, gain: [0.012 * g, 0.045 * g], verb: 0.45 })
+    else if (tail === 'fizz') this.noise({ at: 0.25, a: 0.5, hold: 0.5, d: 1.5, gain: 0.02 * g, type: 'highpass', f: 5200, verb: 0.5 })
+    else if (tail === 'pop') for (let i = 0; i < 5; i++) this.noise({ at: 0.62 + i * 0.045 + Math.random() * 0.05, a: 0.001, d: 0.09, gain: 0.07 * g, type: 'bandpass', f: 1300 + Math.random() * 900, verb: 0.5 })
+  }
+
+  /** What a bigger show wants heard besides its bursts (scene/fireworkShows.js names them). */
+  showCue(name) {
     if (!this._ok()) return
-    this.tone(86, { type: 'sine', a: 0.003, d: 0.7, gain: 0.2, to: 40, verb: 0.6 })
-    this.noise({ a: 0.002, d: 0.16, gain: 0.15, type: 'lowpass', f: 1800, fTo: 380, verb: 0.6 })
-    this.noise({ at: 0.05, a: 0.03, d: 1.3, gain: 0.05, type: 'lowpass', f: 300, fTo: 80, verb: 0.8 })
-    if (tail === 'crackle') this._crackle(46, 1.25, { at: 0.5, lo: 2600, hi: 7500, gain: [0.012, 0.045], verb: 0.45 })
-    else if (tail === 'fizz') this.noise({ at: 0.25, a: 0.5, hold: 0.5, d: 1.5, gain: 0.02, type: 'highpass', f: 5200, verb: 0.5 })
-    else if (tail === 'pop') for (let i = 0; i < 5; i++) this.noise({ at: 0.62 + i * 0.045 + Math.random() * 0.05, a: 0.001, d: 0.09, gain: 0.07, type: 'bandpass', f: 1300 + Math.random() * 900, verb: 0.5 })
+    if (name === 'thump') {                 // a shell leaving the water, somewhere off: a soft low knock
+      if (this._throttle('fw-thump', 90)) return
+      this.tone(96, { type: 'sine', a: 0.002, d: 0.22, gain: 0.09, to: 52, verb: 0.5 })
+      this.noise({ a: 0.001, d: 0.06, gain: 0.05, type: 'lowpass', f: 900, fTo: 260, verb: 0.5 })
+    } else if (name === 'pop') {            // a small flower opening
+      if (this._throttle('fw-pop', 45)) return
+      this.noise({ a: 0.001, d: 0.1, gain: 0.06, type: 'bandpass', f: 900 + Math.random() * 900, q: 0.9, verb: 0.55 })
+      this.tone(150 + Math.random() * 40, { type: 'sine', a: 0.002, d: 0.16, gain: 0.05, to: 70, verb: 0.5 })
+    } else if (name === 'salute') {         // a white crack: sharp, dry, with the sky's echo after it
+      if (this._throttle('fw-salute', 60)) return
+      this.noise({ a: 0.0005, d: 0.045, gain: 0.2, type: 'highpass', f: 1400, verb: 0.35 })
+      this.tone(170, { type: 'sine', a: 0.001, d: 0.18, gain: 0.12, to: 60, verb: 0.6 })
+      this.noise({ at: 0.03, a: 0.02, d: 0.5, gain: 0.03, type: 'lowpass', f: 700, fTo: 160, verb: 0.8 })
+    } else if (name === 'sizzle') {         // the falls: gold pouring for as long as the line burns
+      this.noise({ a: 0.6, hold: 2.6, d: 1.6, gain: 0.03, type: 'highpass', f: 4600, verb: 0.4 })
+      this._crackle(70, 3.8, { at: 0.2, lo: 3200, hi: 8000, gain: [0.008, 0.028], verb: 0.4 })
+    } else if (name === 'climb') {          // the ladder: a roar that climbs with it
+      this.noise({ a: 0.5, hold: 2.0, d: 1.2, gain: 0.05, type: 'bandpass', f: 300, fTo: 1500, q: 0.8, verb: 0.5 })
+      this._crackle(90, 3.2, { at: 0.3, lo: 2400, hi: 7000, gain: [0.01, 0.035], verb: 0.4 })
+    } else if (name === 'rung') {           // and each few rungs catching
+      this.noise({ a: 0.002, d: 0.12, gain: 0.05, type: 'bandpass', f: 1500 + Math.random() * 1500, q: 1.2, verb: 0.4 })
+    } else if (name === 'roar') {           // a dragon going by: low, breathing
+      if (this._throttle('fw-roar', 300)) return
+      this.noise({ a: 0.25, hold: 0.2, d: 0.7, gain: 0.045, type: 'bandpass', f: 180, fTo: 520, q: 1.1, verb: 0.55 })
+      this._crackle(14, 0.9, { lo: 2800, hi: 6500, gain: [0.006, 0.02], verb: 0.4 })
+    }
+  }
+
+  /** A show that is not a common one has just opened: one, two or three bells going up, by its tier (1 Rare, 2 Epic, 3 Legendary). */
+  rareShow(tier = 1) {
+    if (!this._ok()) return
+    const notes = [[0, 7], [0, 7, 12], [0, 4, 7, 12, 16]][Math.min(2, tier - 1)]
+    notes.forEach((n, i) => this._bell(587.33 * Math.pow(2, n / 12), { at: 0.25 + i * 0.11, gain: 0.03 + tier * 0.006, d: 1.1 + tier * 0.3 }))
   }
 
   // ── The message leaves (islands/messageLeaves.js) ─────────────────────────

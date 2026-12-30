@@ -162,7 +162,7 @@ try {
       await closePanel()
     }
 
-    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'desk', 'cairn', 'basalt', 'flagpole', 'logbook', 'paraglider'].includes(k)))
+    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'desk', 'cairn', 'basalt', 'flagpole', 'logbook', 'paraglider', 'cannon'].includes(k)))
     await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
     for (const key of pois) {
       await step(`10-closeup-${key}`, async () => { await p.evaluate(k => window.__ew.openPoi(k), key); await p.waitForTimeout(4500) })
@@ -296,8 +296,26 @@ try {
       const off = await p.evaluate(() => { const ew = window.__ew, him = ew.planet.worldToLocal(new ew.THREE.Vector3(0, 12, 0)); return { far: +(him.angleTo(ew.glide.route.land) * 12).toFixed(2), wing: ew.glider.rig.visible } })
       if (off.wing || !(off.far < 0.6)) throw new Error('he did not land where the flight ends: ' + JSON.stringify(off))
     })
+    // the cannon: a named show goes up, its card says what it was, and a Legendary is not cut short by another F
+    await step('20-cannon', async () => {
+      await p.evaluate(() => window.__ew.dive('pirate_ship')); await p.waitForTimeout(4500); await closePanel()
+      await p.evaluate(() => { const ew = window.__ew, at = ew.planet.worldToLocal(ew.cannon.group.getWorldPosition(new ew.THREE.Vector3())); ew.put(at.toArray().map(n => n / at.length()), 0) })
+      await p.waitForTimeout(2500)
+      await p.evaluate(() => window.__ew.fire('kamuro')); await p.waitForTimeout(3600)
+      const said = await p.evaluate(() => ({ up: document.body.classList.contains('moment-up'), found: window.__ew.luck.seen.size, sparks: window.__ew.fireworks.sim.count }))
+      if (!said.up || said.found !== 1 || !(said.sparks > 500)) throw new Error('the cannon did not show and name its show: ' + JSON.stringify(said))
+    })
+    await step('21-legendary', async () => {
+      await p.waitForFunction(() => window.__ew.cannon.ready && !window.__ew.fireworks.sim.busy, null, { timeout: 30000 })
+      await p.evaluate(() => window.__ew.fire('finale')); await p.waitForTimeout(3500)
+      const chain = await p.evaluate(() => window.__ew.luck.chain)
+      await p.evaluate(() => window.__ew.openPoi('cannon')); await p.waitForTimeout(3600)
+      const now = await p.evaluate(() => ({ chain: window.__ew.luck.chain, sparks: window.__ew.fireworks.sim.count, sky: document.body.classList.contains('sky-watch') }))
+      if (now.chain !== chain || !now.sky || !(now.sparks > 300)) throw new Error('the Grand Finale was cut short or not watched: ' + JSON.stringify({ chain, ...now }))
+    })
+    await p.waitForFunction(() => !document.body.classList.contains('sky-watch'), null, { timeout: 40000 }); await p.waitForTimeout(800)
     if (!phone) {
-      await step('20-map', async () => { await p.keyboard.press('m'); await p.waitForTimeout(1800) })
+      await step('22-map', async () => { await p.keyboard.press('m'); await p.waitForTimeout(1800) })
       await p.keyboard.press('Escape')
     }
     await ctx.close()

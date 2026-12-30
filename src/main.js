@@ -57,7 +57,7 @@ import { Bottle } from './scene/Bottle.js'
 import { BottleNote } from './ui/BottleNote.js'
 import { PirateShip } from './scene/PirateShip.js'
 import { Cannon } from './scene/Cannon.js'
-import { Fireworks, SHOWS } from './scene/Fireworks.js'
+import { Fireworks, SHOWS, TIERS, Luck } from './scene/Fireworks.js'
 import { Dolphins } from './scene/Dolphins.js'
 import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
 import { DesertLife } from './scene/DesertLife.js'
@@ -1463,8 +1463,14 @@ const CANNON_AT = { z: 0.6, side: 1 }         // where along her (toward the bow
 const SHELL = { speed: 12, fuse: 0.95, reach: 8.3, spread: 4.6 }   // how it flies; how far from the muzzle it bursts and how wide a show opens
 const HIS_ROOM = 2.2                          // how much of the picture's edge is kept clear round Eric while the camera watches the sky
 const SHOT_AFTER = 3.3                        // the camera stays on the sky this long after the burst
-const BURST_TAIL = { chrysanthemum: 'crackle', willow: 'fizz', crossette: 'pop', palm: 'fizz' }
-const _showBag = []
+// Which show goes up (scene/fireworkShows.js: four tiers, and firing again and again brings the rare ones nearer).
+// What he has found is forgotten an hour after his last shot, like everything else he does here.
+const luck = new Luck()
+let _cnShot = null                            // what the lit fuse will send up: { show, tier, chain, fresh, seen, of }
+let _cnSpread = SHELL.spread                  // how wide the show the camera is watching opens
+let _cnBusyUntil = 0                          // the cannon waits while a Legendary plays (seconds on the page's clock)
+const _seaC = new THREE.Vector3()             // the planet's middle, in the fireworks' own space, and how far out its sea is
+let _seaR = 11
 let _burstGlow = 0
 const _burstColor = new THREE.Color()
 const _cnP = new THREE.Vector3(), _cnD = new THREE.Vector3(), _cnQ = new THREE.Quaternion()
@@ -1481,7 +1487,7 @@ function cannonView() {
   planetGroup.localToWorld(_cnB.copy(_cnBurst))
   _cnAxis.subVectors(_cnB, here)
   // the picture holds him at one end (and a little room about him) and the whole show at the other
-  const L = _cnAxis.length(), R = (L + SHELL.spread + HIS_ROOM) / 2
+  const L = _cnAxis.length(), R = (L + _cnSpread + HIS_ROOM) / 2
   _cnAxis.normalize()
   _cnView.look.copy(here).addScaledVector(_cnAxis, R - HIS_ROOM)
   // from the side the camera was already on, square to the line from him to the burst
@@ -1493,8 +1499,10 @@ function cannonView() {
   _cnView.pos.copy(_cnView.look).addScaledVector(_cnA, R / Math.tan(half))
   return _cnView
 }
-function lookAtTheSky() {
+function lookAtTheSky(show) {
   if (!cannon || ui.isPanelOpen() || isAnyOverlayOpen()) return
+  // (a big show while a small one is still up: the picture keeps the wider of the two)
+  _cnSpread = _cnShotT < 0 ? (show?.spread ?? SHELL.spread) : Math.max(_cnSpread, show?.spread ?? SHELL.spread)
   cannon.aim(_cnA, _cnB)
   _cnA.addScaledVector(_cnB, SHELL.reach)
   planetGroup.worldToLocal(_cnBurst.copy(_cnA))
@@ -1504,7 +1512,7 @@ function lookAtTheSky() {
     if (_cnSide.lengthSq() < 0.5) _cnSide.set(0, 0, 1)
     camSystem.setShot(cannonView, reducedMotion ? 0.01 : 1.1)
   }
-  _cnShotT = 0.6 + SHELL.fuse + SHOT_AFTER
+  _cnShotT = Math.max(_cnShotT, 0.6 + SHELL.fuse + Math.max(SHOT_AFTER, show?.secs ?? 0))
   document.body.classList.add('sky-watch')        // the prompts step aside (overlay.css)
 }
 function tickCannonView(dt) {
@@ -1515,15 +1523,22 @@ function tickCannonView(dt) {
   if (_cnShotT < 0 || !ours) { _cnShotT = -1; document.body.classList.remove('sky-watch'); if (ours) camSystem.clearShot(reducedMotion ? 0.01 : 1.2) }
 }
 
-function nextShow() {
-  if (!_showBag.length) {
-    const last = nextShow.last
-    _showBag.push(...SHOWS.map(s => s.key))
-    for (let i = _showBag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [_showBag[i], _showBag[j]] = [_showBag[j], _showBag[i]] }
-    if (_showBag.length > 1 && _showBag[_showBag.length - 1] === last) _showBag.unshift(_showBag.pop())
-  }
-  return (nextShow.last = _showBag.pop())
+/** What the shell that just burst was: its tier, its name, how many he has found and how long his chain is. */
+function nameTheShow(shot) {
+  const { show, tier, chain, fresh, seen, of } = shot
+  sayMoment(tier.name + (fresh ? ' · new' : ''), show.name, `${seen} of ${of} found` + (chain >= 2 ? ` · ${chain} in a row` : ''), tier.colour, 2.6 + (show.tier ?? 0) * 0.9)
+  if (show.tier) sfx.rareShow(show.tier)
 }
+/** Dev: send one named show up as if the cannon had rolled it. */
+function fireShow(key) {
+  const show = SHOWS.find(s => s.key === key)
+  if (!show || !cannon) return false
+  _cnForce = show
+  return cannon.fire()
+}
+let _cnForce = null, _cnNamed = null
+const T_SHELL = 0.6 + SHELL.fuse              // from the fuse being lit to the burst, about
+const TIER_OF = (show) => TIERS[show.tier ?? 0]
 
 async function setupPirateShip(model) {
   await pirateShip.pictures
@@ -1549,27 +1564,42 @@ async function setupPirateShip(model) {
     cannon.group.rotation.y = CANNON_AT.side > 0 ? Math.PI / 2 : -Math.PI / 2        // its muzzle (+Z) out over her side
     pirateShip.rig.add(cannon.group)
     lightWithIsland(cannon.group, PIRATE_ISLAND)
-    cannon.onFuse = () => { sfx.fuse(); lookAtTheSky() }
+    // the sea under the sky: the planet is small, so a shell that a show sends up a few steps to one side leaves
+    // from water that is already well below the ship's
+    shipSky.worldToLocal(planetGroup.getWorldPosition(_seaC))
+    _seaR = afloat.seaRadius(_cnD.copy(pirateShip.centre).normalize()) ?? pirateShip.centre.length()
+    fireworks.sea = (x, z) => _seaC.y + Math.sqrt(Math.max(0, _seaR * _seaR - (x - _seaC.x) ** 2 - (z - _seaC.z) ** 2))
+    cannon.onFuse = () => {
+      // the roll is made as the fuse is lit, so the camera knows how far to draw back
+      const now = performance.now() / 1000
+      _cnShot = luck.next(now)
+      if (_cnForce) { const tier = TIER_OF(_cnForce); _cnShot = { ..._cnShot, show: _cnForce, tier }; _cnForce = null }
+      if (_cnShot.show.tier === 3) _cnBusyUntil = now + T_SHELL + (_cnShot.show.secs ?? SHOT_AFTER)
+      sfx.fuse(); lookAtTheSky(_cnShot.show)
+    }
     cannon.onFire = (at, dir) => {
       shipSky.updateWorldMatrix(true, false)
       _cnP.copy(at); shipSky.worldToLocal(_cnP)
       _cnD.copy(dir).applyQuaternion(shipSky.getWorldQuaternion(_cnQ).invert()).normalize()
-      fireworks.launch(nextShow(), _cnP, _cnD, SHELL.speed, SHELL.fuse)
+      fireworks.launch((_cnShot?.show ?? SHOWS[0]).key, _cnP, _cnD, SHELL.speed, SHELL.fuse)
+      _cnNamed = _cnShot
       sfx.cannon()
     }
-    fireworks.onBurst = (show, x, y, z) => {
-      sfx.burst(BURST_TAIL[show.key] || '')
+    fireworks.onBurst = (show, x, y, z, part) => {
+      sfx.burst(show.tail || '', part ? 0.55 : 1, !!show.big)
       burstLight.position.set(x, y, z)
       _burstColor.setRGB(...(show.flash || [1, 0.82, 0.6]))
-      _burstGlow = 1
+      _burstGlow = part ? Math.max(_burstGlow, 0.7) : 1
+      if (!part && _cnNamed) { nameTheShow(_cnNamed); _cnNamed = null }
     }
+    fireworks.onCue = (name) => sfx.showCue(name)
     try { await renderer.compileAsync(cannon.group, camSystem.camera, scene) } catch { /* it compiles when first seen */ }
     const cannonPoi = addPoi({
       key: 'cannon', target: cannon.group, island: PIRATE_ISLAND, arrow: false,
       color: 0xF59E0B, iconKey: 'flame', title: 'The Cannon', sub: 'light the fuse', foundSub: 'once more',
       range: 1.9,
       measure: () => cannon.group.getWorldPosition(_jbPos).distanceTo(modelGroup.position),
-      open: () => { cannon.fire() },
+      open: () => { if (performance.now() / 1000 >= _cnBusyUntil) cannon.fire() },      // (it waits while a Legendary plays)
     })
     ringFor(cannonPoi, { parent: pirateShip.rig, at: (i, out) => out.copy(cannon.group.position) })       // it rocks with her
   }
@@ -4832,9 +4862,9 @@ if (import.meta.env.DEV) {
     get tricks() { return { canPat: canPat(), pat: patLucky, fetch: _fetch && { phase: _fetch.phase, t: _fetch.t }, fetchIn: _fetchIn, stay: _luckyStay, ball: { carried: snowball.carried, lying: snowball.lying, shown: snowball.mesh.visible }, sitting: !!lucky?.sitting } },
     get cam() { return camSystem },
     get cannon() { return cannon },
-    get fireworks() { return fireworks },
+    get fireworks() { return fireworks }, luck,
     get dolphins() { return dolphins },
-    fire(show) { if (show) { _showBag.length = 0; _showBag.push(show) } return cannon?.fire() },
+    fire(show) { return show ? fireShow(show) : cannon?.fire() },
     get onWater() { return onWater },
     bottle: (near = true) => { makeBottle(); return castBottle(true, near) },
     get bottleAt() { return bottle?.out ? bottle.group.position.clone().normalize().toArray() : null },
@@ -4981,7 +5011,7 @@ if (import.meta.env.DEV) {
     },
     // the things that undo themselves, for testing: __ew.kept.flagDown() ends the flag's time
     kept: {
-      get state() { return { flag: summit?.state, flagLeft: Math.round((_flagUntil - Date.now()) / 1000), lucky: luckyFriend, luckyLeft: Math.round((_luckyUntil - Date.now()) / 1000), home: _luckyHome } },
+      get state() { return { flag: summit?.state, flagLeft: Math.round((_flagUntil - Date.now()) / 1000), lucky: luckyFriend, luckyLeft: Math.round((_luckyUntil - Date.now()) / 1000), home: _luckyHome, fireworksFound: luck.seen.size, chain: luck.chain } },
       flagDown() { _flagUntil = 0 },
     },
     get rings() { return poiRings.map(r => ({ key: r.poi.key, laid: r.laid, shown: +r.ring.shown.toFixed(2), dashes: r.ring._dashes.filter(e => !e.off).length, of: r.ring._dashes.length, at: (() => { const p = r.at(Math.max(0, r.which ? r.which() : 0), new THREE.Vector3()); if (!p) return null; if (r.parent) planetGroup.worldToLocal(r.parent.localToWorld(p)); return p.toArray() })() })) },

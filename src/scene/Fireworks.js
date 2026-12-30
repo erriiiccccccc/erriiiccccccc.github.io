@@ -6,13 +6,13 @@
 // there; everything is in that group's own space, so a shell fired over the ship stays over the ship
 // while the planet turns under Eric.
 import * as THREE from 'three'
-import { FireworkSim, SHOWS } from './fireworkShows.js'
+import { FireworkSim, SHOWS, TIERS, LUCK, Luck } from './fireworkShows.js'
 
-export { SHOWS }
+export { SHOWS, TIERS, LUCK, Luck }
 
 export class Fireworks {
   constructor() {
-    this.sim = new FireworkSim(9000)
+    this.sim = new FireworkSim(16000)            // (the Grand Finale's last three shells are about this many sparks)
     this.group = new THREE.Group()
     this.group.name = 'fireworks'
     const geo = new THREE.BufferGeometry()
@@ -62,8 +62,12 @@ export class Fireworks {
     this._u = new THREE.Vector3()
   }
 
-  /** `(show, x, y, z)` when a shell bursts, in the group's own space. */
+  /** `(show, x, y, z, part)` when a shell bursts, in the group's own space. `part`: one burst of a bigger show. */
   set onBurst(fn) { this.sim.onBurst = fn }
+  /** `(name, x, y, z)`: something a show wants heard that is not a burst. */
+  set onCue(fn) { this.sim.onCue = fn }
+  /** `(x, z) => y`: how high the water is under a point, in the group's own space (shells a show sends up leave from it). */
+  set sea(fn) { this.sim.sea = fn }
 
   /** Send a shell up from `from` along `dir` (both in the group's own space; dir a unit vector). */
   launch(show, from, dir, speed, fuse) {
