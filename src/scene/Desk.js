@@ -476,9 +476,9 @@ export class Desk {
 
   /** While someone is at the desk the page draws the test over the screen: the screen itself goes plain. */
   setScreen(live) {
-    this.screenMat.emissiveMap = live ? null : idleTexture()
-    this.screenMat.emissive.set(live ? '#0c1227' : '#ffffff')
-    this.screenMat.needsUpdate = true
+    // (a plain dark picture, not no picture: taking the map away would build the screen's shader again, a long frame)
+    this._plain ??= canvasTexture(4, 4, (x, w, h) => { x.fillStyle = '#0c1227'; x.fillRect(0, 0, w, h) })
+    this.screenMat.emissiveMap = live ? this._plain : idleTexture()
   }
 
   /** A key goes down or comes up. `code`: KeyboardEvent.code. @returns {boolean} whether the board has that key */
