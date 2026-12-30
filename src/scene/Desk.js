@@ -23,7 +23,7 @@ const KB_W = 0.3185, KB_D = 0.114                  // the keyboard's case
 const KB_AT = { x: -0.02, z: 0.2 }                 // its front edge, on the desk
 const KB_TILT = 6.5 * Math.PI / 180
 const PLATE = 0.0165, RIM = 0.0212, CAP_Y = 0.0204 // heights inside the case: the plate, the case's rim, the underside of a cap
-const TRAVEL = 0.0036                              // how far a key goes down
+const TRAVEL = 0.004                               // how far a key goes down
 const SCREEN = { w: 0.598, h: 0.336, y: TOP + 0.262, z: -0.2, tilt: 8 * Math.PI / 180 }
 const CHAIR_AT = { x: 0.16, z: 0.84, turn: -0.42 }
 export const DESK_KEYS = 70                        // room in the shader for every cap
@@ -360,6 +360,8 @@ export class Desk {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\nattribute float aKey;\nuniform float uPress[${DESK_KEYS}];`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed.y -= uPress[int(aKey + 0.5)] * ${TRAVEL.toFixed(5)};`)
+        // a key that is down sits in its neighbours' shade: without that it cannot be told from above
+        .replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb *= 1.0 - 0.3 * uPress[int(aKey + 0.5)];`)
     }
     capMat.customProgramCacheKey = () => 'desk-caps'
     this.caps = add(mergeGeometries(geos), capMat, 0, 0, 0, kb)
