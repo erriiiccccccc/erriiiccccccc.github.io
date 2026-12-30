@@ -73,6 +73,12 @@ import { buildTerrain, mountainShape, volcanoShape, fieldShape, alpShape, ALP_RO
 import { PROJECTS } from './islands/projectsData.js'
 import { openProjectsAt } from './islands/projects.js'
 import { LavaWorks } from './scene/LavaWorks.js'
+import { Forge } from './scene/Forge.js'
+import { Lagoon } from './scene/Lagoon.js'
+import { Obsidian } from './scene/Obsidian.js'
+import { CoolStone } from './scene/CoolStone.js'
+import { WorldLine } from './ui/WorldLine.js'
+import { FORGE_LINES, STONE_LINES } from './data/lavaLines.js'
 import { StarGuide } from './scene/StarGuide.js'
 import { ROLES, openStrataAt } from './islands/experience.js'
 import { FishingSpot } from './scene/FishingSpot.js'
@@ -1073,6 +1079,7 @@ perfMark('world_download_start')
       try { setupMountainTrail() } catch (err) { console.warn('[mountain] no trail:', err) }
       await yieldToMain()
       try { setupLava(model) } catch (err) { console.warn('[lava] the island stays cold:', err) }
+      try { setupLavaThings() } catch (err) { console.warn('[lava] no forge, no spring:', err) }
       await yieldToMain()
 
       // Lucky, Eric's dog, waiting on Arctic (a surprise: no arrow, no marker)
@@ -1127,6 +1134,7 @@ perfMark('world_download_start')
       if (cairns) adopt(cairns.group)
       if (summit) adopt(summit.group)
       if (lavaWorks) adopt(lavaWorks.group)
+      for (const o of [forge?.group, lagoon?.group, obsidian?.group, coolStone?.holder]) if (o) adopt(o)
       if (doodleBoard) adopt(doodleBoard.group)
       for (const poi of POIS) {
         adopt(poi.marker.group)
@@ -3057,6 +3065,132 @@ function eruptLava() {
   if (!lavaWorks || reducedMotion) return
   lavaWorks.erupt(); sfx.rumble()
   _shake = 1
+  _stoneIn = 0.55                                    // and out of all that comes one stone (tickLavaThings)
+}
+
+// ── What else is on Lava (Eric, 30 Dec 2026): a forge that works with nobody at it, a hot spring, obsidian, and the one
+//    stone each eruption throws. In paces east and north of the island's middle. ──
+const LAVA_AT = {
+  forge: [4.45, -1.9], forgeFaces: [3.0, -1.9],            // on the far bank, its front to the river: the bank is two and a half paces wide
+  lagoon: [-3.2, -4.0], lagoonFaces: [-1.6, -2.0],         // in the open field south-west of where he lands; the planks come in from there
+  // [east, north, size]
+  obsidian: [[-0.9, 5.6, 1.3], [-0.5, -6.3, 1.05], [-6.4, -2.9, 1.25], [-1.0, 1.0, 1.0], [2.8, 6.6, 1.1]],
+  // open ground a stone can come down on: the nearest to him that is not on top of him
+  lands: [[-0.7, -1.0], [0.5, -2.6], [-0.8, -3.4], [-3.9, -1.4], [-0.9, -5.2], [-0.6, 1.4], [-1.0, 4.4], [-3.0, 3.4], [3.6, -3.2], [-5.8, -1.9], [0.6, 5.6]],
+}
+let forge = null, lagoon = null, obsidian = null, coolStone = null, lavaLine = null, stonePoi = null
+let _stoneIn = -1, _wade = 0, _soaked = false
+const _forgeBag = [], _stoneBag = [], _lvT = new THREE.Vector3()
+/** The next of `lines`: each is said once before any is said again. */
+function nextLine(bag, lines) {
+  if (!bag.length) bag.push(...lines.filter(l => l !== bag.last))
+  return (bag.last = bag.splice(Math.floor(Math.random() * bag.length), 1)[0])
+}
+function setupLavaThings() {
+  if (!lavaWorks) return
+  const P = ([u, v]) => groundAt(LAVA_ISLAND, u, v)?.clone()
+  const ground = (p) => surfaceAt(LAVA_ISLAND, planetGroup.localToWorld(p.clone()))?.position ?? null
+  lavaLine = new WorldLine({ cam: camSystem, calm: () => reducedMotion })
+  const fAt = P(LAVA_AT.forge), fFaces = P(LAVA_AT.forgeFaces)
+  if (fAt && fFaces) {
+    forge = new Forge({ planet: planetGroup, ground, at: fAt, faces: fFaces })
+    planetGroup.add(forge.group)
+    for (const o of forge.lit) lightWithIsland(o, LAVA_ISLAND)
+    for (const [post, r] of forge.posts) footing.block(() => post, { r })
+    // he has come close: it has stopped and turned to him, and has this to say
+    forge.onWatch = () => lavaLine.say(nextLine(_forgeBag, FORGE_LINES), (out) => forge.headAt(out), { eerie: true, voice: (n) => sfx.phoneVoice(n) })
+  }
+  const lAt = P(LAVA_AT.lagoon), lFaces = P(LAVA_AT.lagoonFaces)
+  if (lAt && lFaces) {
+    lagoon = new Lagoon({ planet: planetGroup, ground, at: lAt, faces: lFaces })
+    planetGroup.add(lagoon.group)
+    for (const o of lagoon.lit) lightWithIsland(o, LAVA_ISLAND)
+    footing.block(() => lagoon.post, { r: 0.3 })
+  }
+  const spots = LAVA_AT.obsidian.map(([u, v, size], i) => ({ at: P([u, v]), size, seed: i + 1 })).filter(o => o.at)
+  if (spots.length) {
+    obsidian = new Obsidian({ ground, spots })
+    planetGroup.add(obsidian.group)
+    lightWithIsland(obsidian.mesh, LAVA_ISLAND)
+    obsidian.posts.forEach((post, i) => footing.block(() => post, { r: 0.3 * spots[i].size }))
+  }
+  coolStone = new CoolStone({ ground })
+  planetGroup.add(coolStone.holder)
+  footing.block(() => coolStone.post, { r: 0.24, when: () => coolStone.state === 'hot' || coolStone.cool })
+  stonePoi = addPoi({
+    key: 'coolstone', target: coolStone.post, island: LAVA_ISLAND, arrow: false,
+    color: 0xFF7043, iconKey: 'flame', title: 'A cool stone', sub: 'it was lava a minute ago', foundSub: 'it was lava a minute ago',
+    range: 1,
+    measure: () => (coolStone.cool ? coolStone.post.getWorldPosition(_jbPos).distanceTo(modelGroup.position) : Infinity),
+    open: () => lavaLine.say(nextLine(_stoneBag, STONE_LINES), (out) => { coolStone.post.getWorldPosition(out); planetGroup.getWorldPosition(_lvT); return out.addScaledVector(_lvT.subVectors(out, _lvT).normalize(), 0.35) }),
+  })
+  ringFor(stonePoi, { offer: () => coolStone.cool, at: (i, out) => out.copy(coolStone.to) })
+}
+/** The one stone: from the pool in the volcano's mouth to open ground near him. */
+function throwStone() {
+  if (!coolStone || !volcano) return
+  const crater = groundAt(LAVA_ISLAND, ...CRATER_AT)
+  if (!crater) return
+  const from = crater.clone().setLength(crater.length() + 0.4)
+  const [hu, hv] = pacesAt(LAVA_ISLAND, _lvHim) || [0, 0]
+  let best = null, far = Infinity
+  for (const [u, v] of LAVA_AT.lands) {
+    const d = Math.hypot(u - hu, v - hv)
+    if (d > 1.0 && d < far) { far = d; best = [u, v] }
+  }
+  const to = best && groundAt(LAVA_ISLAND, ...best)
+  if (to) coolStone.throw(from, to.clone())
+}
+function tickLavaThings(dt, here) {
+  const cam = camSystem.camera, height = renderer.domElement.height, light = THREE.MathUtils.clamp(islandLevel(LAVA_ISLAND), 0, 1)
+  const near = (o) => THREE.MathUtils.clamp(1.25 - o.getWorldPosition(_gmAt).distanceTo(modelGroup.position) / 7, 0, 1)
+  lavaLine?.update(dt)
+  if (lavaLine?.isOpen && (!here || ui.isPanelOpen() || isAnyOverlayOpen())) lavaLine.end()
+  if (forge) {
+    forge.update(dt, { on: here, calm: reducedMotion, him: here && !presentationMode ? modelGroup.position : null, camera: cam, height, light })
+    if (forge.events.length) {
+      const level = near(forge.frame)
+      for (const [what, k] of forge.events) {
+        if (what === 'tink') sfx.forgeTink(level * k)
+        else if (what === 'ting') sfx.anvil(level * k, 0)
+        else if (what === 'ding') sfx.anvil(level, 1)
+        else if (what === 'hiss') sfx.quench(level * k)
+        else if (what === 'puff') sfx.bellows(level * k)
+        else if (what === 'stare') sfx.stare(level)
+      }
+      forge.events.length = 0
+    }
+  }
+  if (lagoon) {
+    lagoon.update(dt, { on: here, calm: reducedMotion, him: _lvHim, stir: Math.min(1, Math.abs(walkVel) / 1.5), camera: cam, height, light })
+    for (const [what] of lagoon.events) {
+      if (what === 'spout') sfx.spout(near(lagoon.post))
+      else {
+        sfx.wade(0.9)
+        if (what === 'in' && !_soaked) { _soaked = true; sayMoment('Lava Island', 'The Hot Spring', 'Milky blue, like the Blue Lagoon in Iceland: the first one Eric ever sat in.', '#8FD3E8', 6.5) }
+      }
+    }
+    lagoon.events.length = 0
+    // he wades: the water is cloudy, so he is simply lowered into it
+    const deep = here && !isTeleporting ? lagoon.depthAt(_lvHim) : 0
+    _wade += (deep - _wade) * Math.min(1, dt * 7)
+    if (_wade < 0.001 && deep === 0) _wade = 0
+  }
+  if (!here) _soaked = false
+  if (obsidian) {
+    obsidian.update(dt, { on: here, calm: reducedMotion, him: here ? _lvHim : null, camera: cam, height })
+    for (const [, i] of obsidian.events) sfx.glass(i, 0.9)
+    obsidian.events.length = 0
+  }
+  if (coolStone) {
+    if (_stoneIn >= 0 && (_stoneIn -= dt) < 0) { _stoneIn = -1; coolStone.crumble(); if (here) throwStone() }
+    coolStone.update(dt, { camera: cam, height, light })
+    for (const [what, k] of coolStone.events) {
+      if (what === 'thud') { sfx.thud(near(coolStone.post)); _shake = Math.max(_shake, 0.45) }
+      else { const level = 0.5 * k * near(coolStone.post); if (level > 0.03) sfx.hiss(level) }
+    }
+    coolStone.events.length = 0
+  }
 }
 function tickLava(dt) {
   if (!lavaWorks) return
@@ -3064,6 +3198,7 @@ function tickLava(dt) {
   planetGroup.worldToLocal(_lvHim.copy(modelGroup.position))
   const lit = lavaWorks.update(dt, { here, him: _lvHim, calm: reducedMotion, light: THREE.MathUtils.clamp(islandLevel(LAVA_ISLAND), 0, 1), camera: camSystem.camera, height: renderer.domElement.height })
   if (lit >= 0) sfx.basalt(lit)
+  tickLavaThings(dt, here)
   if (lavaWorks.near !== _basaltWas) {
     _basaltWas = lavaWorks.near
     if (lavaWorks.near >= 0) {
@@ -4632,6 +4767,7 @@ if (import.meta.env.DEV) {
     get fishing() { return fishing },
     get swing() { return { tree: swingTree, on: swinging } },
     get hoop() { return hoop }, get rally() { return rally },
+    get forge() { return forge }, get lagoon() { return lagoon }, get obsidian() { return obsidian }, get stone() { return coolStone }, erupt: () => eruptLava(),
     get desk() { return desk },
     typing: typingDesk,
     openDesk, exitDesk,
@@ -5781,7 +5917,7 @@ function animate() {
 
   if (!presentationMode) {
     const carried = swinging?.on ? swinging.lift : null                // the swing carries him, as a jump lifts him
-    modelGroup.position.set(carried ? carried.x : 0, charWorldY + teleportLift + (carried ? carried.y : 0), carried ? carried.z : 0)
+    modelGroup.position.set(carried ? carried.x : 0, charWorldY + teleportLift + (carried ? carried.y : 0) - _wade, carried ? carried.z : 0)
     modelGroup.rotation.x = swinging?.on ? swinging.lean : 0
     modelGroup.scale.setScalar(teleportScale * _trySize)
     character.group.position.set(0, charWorldY + teleportLift, 0)

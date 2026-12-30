@@ -547,6 +547,69 @@ class Sfx {
     this.noise({ a: 0.001, d: lerpN(0.03, 0.05, hard), gain: lerpN(0.02, 0.075, hard) * level, type: 'bandpass', f: lerpN(2200, 3400, hard), q: 1.1, verb: 0.22 })
     if (hard > 0.7) this.noise({ at: -0, a: 0.03, d: 0.16, gain: 0.03 * level, type: 'bandpass', f: 1400, fTo: 3600, q: 1.6, verb: 0.2 })
   }
+  // ── Lava's forge, hot spring, obsidian and stone ──
+  /** The hammer on hot iron: a dull knock, a short ring under it. */
+  forgeTink(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    const k = 0.97 + Math.random() * 0.06
+    this.tone(190, { a: 0.001, d: 0.09, gain: 0.1 * level, to: 110, verb: 0.2 })
+    for (const [f, g, d] of [[1480, 0.032, 0.13], [2310, 0.018, 0.08]]) this.tone(f * k, { type: 'triangle', a: 0.001, d, gain: g * level, verb: 0.3 })
+    this.noise({ a: 0.001, d: 0.035, gain: 0.06 * level, type: 'bandpass', f: 3200, q: 0.9, verb: 0.25 })
+  }
+  /** The hammer on the bare anvil: `big` 0 a tap as it rebounds, 1 a full blow that rings on, as in the films. */
+  anvil(level = 1, big = 0) {
+    if (!this._ok() || level < 0.03) return
+    const long = lerpN(0.22, 1, big), loud = lerpN(0.45, 1, big) * level, verb = lerpN(0.3, 0.7, big)
+    for (const [f, g, d] of [[1174, 0.07, 2.6], [1181, 0.03, 2.4], [2724, 0.04, 1.7], [4350, 0.022, 1.0], [6340, 0.01, 0.6]]) this.tone(f, { a: 0.001, d: d * long, gain: g * loud, verb })
+    if (big > 0.1) this.tone(160, { a: 0.001, d: 0.12, gain: 0.12 * loud * big, to: 70, verb: 0.3 })
+    this.noise({ a: 0.001, d: 0.03, gain: 0.07 * loud, type: 'bandpass', f: 4200, q: 0.8, verb })
+  }
+  /** The forge has stopped, and turned to look: the air goes low and thin. */
+  stare(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    this.tone(49, { a: 0.9, d: 1.9, gain: 0.07 * level, to: 46, verb: 0.4 })
+    for (const f of [1397, 1405]) this.tone(f, { at: 0.3, a: 1.1, d: 1.3, gain: 0.004 * level, verb: 0.6 })
+  }
+  /** Hot iron goes into the trough. */
+  quench(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    this.noise({ a: 0.03, hold: 0.45, d: 1.3, gain: 0.07 * level, type: 'highpass', f: 2600, fTo: 4800, q: 0.5, verb: 0.3 })
+    this.noise({ a: 0.05, hold: 0.3, d: 0.9, gain: 0.035 * level, type: 'bandpass', f: 700, fTo: 380, q: 0.7, verb: 0.2 })
+    this._crackle(9, 1.3, { lo: 3000, hi: 8000, gain: [0.008 * level, 0.03 * level], d: [0.006, 0.02], verb: 0.25 })
+  }
+  /** One push of the bellows: it breathes out. */
+  bellows(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    this.noise({ a: 0.16, hold: 0.1, d: 0.34, gain: 0.05 * level, type: 'bandpass', f: 340, fTo: 760, q: 0.6, verb: 0.2 })
+    this.noise({ at: 0.1, a: 0.2, d: 0.5, gain: 0.02 * level, type: 'lowpass', f: 220, verb: 0.1 })
+  }
+  /** Obsidian rings as he passes: glass, one note for each spray. */
+  glass(n = 0, level = 1) {
+    if (!this._ok() || level < 0.03) return
+    const f = 1568 * Math.pow(2, [0, 3, 7, 10, 12, 15, 19][n % 7] / 12)
+    for (const [k, g, d, at] of [[1, 0.035, 1.6, 0], [2.01, 0.014, 1.0, 0], [1.5, 0.018, 1.3, 0.09], [2.99, 0.006, 0.6, 0.09]]) this.tone(f * k, { at, a: 0.004, d, gain: g * level, verb: 0.7 })
+    this.noise({ a: 0.001, d: 0.02, gain: 0.012 * level, type: 'highpass', f: 7000, verb: 0.5 })
+  }
+  /** The stone the volcano threw comes down. */
+  thud(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    this.tone(92, { a: 0.002, d: 0.34, gain: 0.2 * level, to: 40, verb: 0.35 })
+    this.noise({ a: 0.001, d: 0.12, gain: 0.1 * level, type: 'lowpass', f: 900, fTo: 200, verb: 0.3 })
+    this._crackle(7, 0.5, { at: 0.05, lo: 700, hi: 2600, gain: [0.01 * level, 0.04 * level], d: [0.01, 0.04], verb: 0.3 })
+  }
+  /** The spouter by the hot spring goes off: a gurgle, then water thrown up and falling back. */
+  spout(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    for (let i = 0; i < 5; i++) this.tone(150 + Math.random() * 120, { at: i * 0.14, a: 0.01, d: 0.09, gain: 0.03 * level, to: 320 + Math.random() * 200, verb: 0.2 })
+    this.noise({ at: 0.75, a: 0.25, hold: 1.5, d: 1.1, gain: 0.06 * level, type: 'bandpass', f: 1500, fTo: 2600, q: 0.5, verb: 0.3 })
+    this.noise({ at: 0.9, a: 0.4, hold: 1.2, d: 1.4, gain: 0.03 * level, type: 'highpass', f: 5200, verb: 0.3 })
+  }
+  /** He steps into the hot spring (or out of it). */
+  wade(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    this.noise({ a: 0.02, d: 0.3, gain: 0.05 * level, type: 'bandpass', f: 900, fTo: 420, q: 0.8, verb: 0.3 })
+    for (let i = 0; i < 4; i++) this.tone(420 + Math.random() * 500, { at: 0.05 + i * 0.07, a: 0.004, d: 0.06, gain: 0.014 * level, to: 900 + Math.random() * 600, verb: 0.3 })
+  }
   /** The letter lands inside the phone box. */
   thunk() {
     if (!this._ok()) return

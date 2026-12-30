@@ -82,6 +82,8 @@ export default defineConfig({
           if (id.includes('/scene/Desk') || id.includes('/ui/TypingDesk') || id.includes('/src/typing/') || id.includes('/_shelf/typingRun')) return 'desk'
           // Meadow's code-built things: the tree and its swing, the two games, the grass and the garden path
           if (/\/scene\/(SwingTree|Hoop|Rally|courtKit|MeadowLife|GardenPath)\./.test(id)) return 'meadow'
+          // Lava's: the volcano's works, the forge, the hot spring, the obsidian and the stone
+          if (/\/scene\/(LavaWorks|Forge|Lagoon|Obsidian|CoolStone)\./.test(id)) return 'lava'
           if (id.includes('/scene/Asteroids') || id.includes('/scene/Flyers')
             || id.includes('/scene/Comet') || id.includes('/scene/Aurora')) {
             return 'sky-deferred'
