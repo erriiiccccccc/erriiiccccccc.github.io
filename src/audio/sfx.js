@@ -42,6 +42,7 @@ const SURFACE = {
 
 const AMB_LEVEL = 0.35       // ambience bus at rest: about -44 dB, just under the footsteps
 const rand = (a, b) => a + Math.random() * (b - a)
+const lerpN = (a, b, t) => a + (b - a) * t
 
 class Sfx {
   constructor() {
@@ -512,6 +513,39 @@ class Sfx {
   whoosh() {
     if (!this._ok()) return
     this.noise({ a: 0.12, d: 0.6, gain: 0.035, type: 'bandpass', f: 380, fTo: 1900, q: 1.4, verb: 0.2 })
+  }
+  // Meadow's two games, which play by themselves. `level`: 0..1 by how near he is.
+  /** The basketball on the court. */
+  ball(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    this.tone(168, { a: 0.002, d: 0.11, gain: 0.085 * level, to: 74, verb: 0.2 })
+    this.noise({ a: 0.001, d: 0.045, gain: 0.04 * level, type: 'bandpass', f: 620, fTo: 380, q: 0.9, verb: 0.2 })
+  }
+  /** Nothing but net. */
+  swish(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    this.noise({ a: 0.018, d: 0.3, gain: 0.05 * level, type: 'highpass', f: 3200, fTo: 1300, verb: 0.25 })
+    this.noise({ at: 0.05, a: 0.02, d: 0.16, gain: 0.022 * level, type: 'bandpass', f: 900, fTo: 500, q: 1.2, verb: 0.2 })
+  }
+  /** Off the rim. */
+  rim(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    for (const [f, g, d] of [[523, 0.05, 0.3], [787, 0.03, 0.22], [1296, 0.018, 0.14]]) this.tone(f, { type: 'triangle', a: 0.002, d, gain: g * level, verb: 0.3 })
+    this.noise({ a: 0.001, d: 0.05, gain: 0.04 * level, type: 'bandpass', f: 1500, q: 1.5, verb: 0.2 })
+  }
+  /** A dunk: the hands on the rim, the rim springing back, the net. */
+  slam(level = 1) {
+    if (!this._ok() || level < 0.03) return
+    this.tone(120, { a: 0.002, d: 0.2, gain: 0.13 * level, to: 48, verb: 0.3 })
+    for (const [f, g, at] of [[392, 0.045, 0], [588, 0.03, 0.02], [392, 0.02, 0.16], [588, 0.012, 0.3]]) this.tone(f, { at, type: 'triangle', a: 0.002, d: 0.26, gain: g * level, verb: 0.35 })
+    this.noise({ at: 0.03, a: 0.02, d: 0.32, gain: 0.05 * level, type: 'highpass', f: 2800, fTo: 1200, verb: 0.25 })
+  }
+  /** A racket meets the shuttle: `hard` 0 a touch at the net, 1 a smash. */
+  shuttle(level = 1, hard = 0.4) {
+    if (!this._ok() || level < 0.03) return
+    this.tone(lerpN(820, 1250, hard), { a: 0.001, d: lerpN(0.05, 0.035, hard), gain: lerpN(0.03, 0.075, hard) * level, to: lerpN(420, 520, hard), type: 'triangle', verb: 0.22 })
+    this.noise({ a: 0.001, d: lerpN(0.03, 0.05, hard), gain: lerpN(0.02, 0.075, hard) * level, type: 'bandpass', f: lerpN(2200, 3400, hard), q: 1.1, verb: 0.22 })
+    if (hard > 0.7) this.noise({ at: -0, a: 0.03, d: 0.16, gain: 0.03 * level, type: 'bandpass', f: 1400, fTo: 3600, q: 1.6, verb: 0.2 })
   }
   /** The letter lands inside the phone box. */
   thunk() {

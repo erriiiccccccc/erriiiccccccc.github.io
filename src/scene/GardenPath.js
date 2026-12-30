@@ -81,9 +81,10 @@ export class GardenPath {
     // each way: a stone a stride, a little to one side and then the other
     this.lines = ways.map(pts => new THREE.CatmullRomCurve3(pts, false, 'centripetal'))
     this.lines.forEach((line, w) => {
-      const long = line.getLength(), n = Math.max(2, Math.round((long - 0.75) / GAP))
+      const lead = line.getPointAt(0).distanceTo(hub) < 0.05 ? 0.75 : 0.42          // clear of the ring where the ways meet; a way that branches off another starts a stride on
+      const long = line.getLength(), n = Math.max(2, Math.round((long - lead) / GAP))
       for (let i = 0; i <= n; i++) {
-        const t = (0.75 + (long - 0.75) * i / n) / long, p = line.getPointAt(t), tan = line.getTangentAt(t), up = p.clone().normalize(), side = V().crossVectors(tan, up).normalize(), seed = 100 + w * 97 + i * 7
+        const t = Math.min(1, (lead + (long - lead) * i / n) / long), p = line.getPointAt(t), tan = line.getTangentAt(t), up = p.clone().normalize(), side = V().crossVectors(tan, up).normalize(), seed = 100 + w * 97 + i * 7
         place(p.clone().addScaledVector(side, (i % 2 ? 1 : -1) * 0.045 + (hash(seed) - 0.5) * 0.05), p.clone().add(tan), seed, 0.185 + hash(seed * 2.1) * 0.04)
       }
     })

@@ -77,6 +77,10 @@ import { StarGuide } from './scene/StarGuide.js'
 import { ROLES, openStrataAt } from './islands/experience.js'
 import { FishingSpot } from './scene/FishingSpot.js'
 import { Fishing } from './islands/fishing.js'
+import { Swinging } from './islands/swing.js'
+import { SwingTree } from './scene/SwingTree.js'
+import { Hoop } from './scene/Hoop.js'
+import { Rally } from './scene/Rally.js'
 import { PhoneCalls } from './islands/phoneCalls.js'
 import { MessageFlight } from './scene/MessageFlight.js'
 import { createMessageLeaves } from './islands/messageLeaves.js'
@@ -986,18 +990,14 @@ perfMark('world_download_start')
         const skip = new Set(); scope.traverse(o => skip.add(o))
         const toCam = new THREE.Vector3(0, 0, 1)
           .applyQuaternion(planetGroup.getWorldQuaternion(new THREE.Quaternion()).invert())
-        let spot = surfaceAt(MEADOW_ISLAND, at, skip)
-        if (spot) {
-          const back = toCam.clone().addScaledVector(spot.normal, -toCam.dot(spot.normal)).normalize()
-          const behind = planetGroup.localToWorld(spot.position.clone().addScaledVector(back, -2.6))
-          spot = surfaceAt(MEADOW_ISLAND, behind, skip) || spot
-        }
+        const wallAt = groundAt(MEADOW_ISLAND, ...MEADOW_AT.wall)
+        const spot = wallAt ? surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(wallAt.clone()), skip) : surfaceAt(MEADOW_ISLAND, at, skip)
         if (spot) {
           doodleBoard = new DoodleBoard(BOARD_ZONE / SIZE)
           doodleBoard.setDrawings(BOARD_DRAWINGS)
           doodleBoard.group.scale.setScalar(SIZE)
           doodleBoard.group.position.copy(spot.position)
-          doodleBoard.group.quaternion.copy(faceTowards(spot, spot.position.clone().addScaledVector(toCam, 10)))
+          doodleBoard.group.quaternion.copy(faceTowards(spot, groundAt(MEADOW_ISLAND, ...MEADOW_AT.wallFaces) ?? spot.position.clone().addScaledVector(toCam, 10)))
           planetGroup.add(doodleBoard.group)
           closeUp.board = doodleBoard
         }
@@ -1031,7 +1031,9 @@ perfMark('world_download_start')
       // Somewhere near the old telescope where its whole music circle lands
       // on the meadow, clear of the whiteboard.
       const scopeAt = model.localToWorld(new THREE.Vector3().fromArray(MEADOW_ANCHOR))
-      const spot = (scopeAt && ringSpot(MEADOW_ISLAND, scopeAt, JUKEBOX_ZONE, doodleBoard?.group, BOARD_ZONE))
+      const jukeAt = groundAt(MEADOW_ISLAND, ...MEADOW_AT.jukebox)
+      const spot = (jukeAt && surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(jukeAt.clone())))
+        || (scopeAt && ringSpot(MEADOW_ISLAND, scopeAt, JUKEBOX_ZONE, doodleBoard?.group, BOARD_ZONE))
         || dropOntoIsland(MEADOW_ISLAND, scopeAt, [0.36, 0.28, 0.2, 0])
       if (spot) {
         jukeboxProp = new Gramophone(JUKEBOX_ZONE / SIZE, JUKEBOX_SIZE)
@@ -1063,6 +1065,8 @@ perfMark('world_download_start')
       try { setupWaypost() } catch (err) { console.warn('[meadow] no signpost:', err) }
       try { setupTelescope() } catch (err) { console.warn('[meadow] no telescope to look through:', err) }
       try { setupDesk() } catch (err) { console.warn('[meadow] no typing desk:', err) }
+      try { setupSwing() } catch (err) { console.warn('[meadow] no tree, no swing:', err) }
+      try { setupCourts() } catch (err) { console.warn('[meadow] no games:', err) }
       await yieldToMain()
       try { setupMeadowLife(model) } catch (err) { console.warn('[meadow] the grass stays bare:', err) }
       await yieldToMain()
@@ -1117,6 +1121,9 @@ perfMark('world_download_start')
       for (const list of Object.values(builtGround)) for (const g of list) model.attach(g)     // (ground: rays must still find it)
       if (gardenPath) adopt(gardenPath.group)
       if (desk) adopt(desk.group)
+      if (swingTree) adopt(swingTree.group)
+      if (hoop) adopt(hoop.group)
+      if (rally) adopt(rally.group)
       if (cairns) adopt(cairns.group)
       if (summit) adopt(summit.group)
       if (lavaWorks) adopt(lavaWorks.group)
@@ -1285,6 +1292,19 @@ const TELESCOPE_NODE = 'telescope'
 // The point of the meadow the Doodle Wall and the Jukebox are placed from, in the world file's own space:
 // beside where Eric lands. (It is where the telescope stood until 24 Dec 2026.)
 const MEADOW_ANCHOR = [0.07028, 1.10284, -0.15985]
+// Where Meadow's things stand, in paces east and north of its middle (groundAt). They were all within three
+// paces of where he lands until 30 Dec 2026: Eric found it hard to walk between them, so they are spread over
+// the whole island and their circles are a little smaller. (The telescope is the world file's: it stays.)
+const MEADOW_AT = {
+  land: [0.3, -0.75],
+  signpost: [1.55, -1.35],
+  wall: [2.5, 4.1], wallFaces: [0.6, 1.2],
+  jukebox: [-3.7, 0.3],
+  desk: [4.05, -2.0],
+  swing: [0.32, 2.75], swingFaces: [0.5, -2],          // the seat; the tree's trunk stands a stride and a half to its west
+  hoop: [-4.1, 3.4], hoopFaces: [-2.24, 5.77],            // the ground under the rim, and a place out on its court
+  court: [0.5, -3.9], courtAlong: [3, -3.9],           // the badminton net's middle, and a place further along the court
+}
 const MEADOW_ISLAND  = 'meadow_island'
 /** @type {Array<{key,island,marker,range,near,found,iconKey,title,sub,foundSub,color,open}>} */
 const POIS = []
@@ -1295,9 +1315,9 @@ let _subPromptPoi = null   // whose prompt is currently on screen
 let jukeboxProp   = null
 // The props the game builds are made at Eric's old size and then set to SIZE as a whole (group.scale),
 // so each is built with its numbers as they were and its circle comes out at the radius here.
-const JUKEBOX_ZONE = 2.2 * SIZE   // radius of the gramophone's music circle
+const JUKEBOX_ZONE = 1.85 * SIZE  // radius of the gramophone's music circle
 const JUKEBOX_SIZE = 1.3          // the gramophone itself, a size up from the other props
-const BOARD_ZONE   = 1.5 * SIZE   // radius of the whiteboard's circle (smaller than the jukebox's)
+const BOARD_ZONE   = 1.35 * SIZE  // radius of the whiteboard's circle (smaller than the jukebox's)
 const worldJukebox = new WorldJukebox()
 let doodleBoard   = null   // the Doodle Wall's whiteboard on Meadow
 let _prevActiveIslandForLerp = null
@@ -2332,10 +2352,9 @@ function tickLuckyTricks(dt, moving) {
 // ── Meadow, alive: the grass, the flowers, butterflies and fireflies (scene/MeadowLife.js) ────
 let meadowLife = null, waypost = null
 const _mlHim = new THREE.Vector3(), _mlDog = new THREE.Vector3()
-// The signpost (scene/Waypost.js) stands a few steps ahead of where he lands, to his right: planet space.
-const WAYPOST_AT = [1.5, 12, -0.85]
+// The signpost (scene/Waypost.js) stands a few steps from where he lands, to his right (MEADOW_AT).
 function setupWaypost() {
-  const at = surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(new THREE.Vector3().fromArray(WAYPOST_AT)))?.position
+  const at = groundAt(MEADOW_ISLAND, ...MEADOW_AT.signpost)?.clone()
   if (!at) return
   const ways = WALK_ORDER.filter(n => n !== MEADOW_ISLAND && islandDirs[n]).map(n => ({ name: n, title: ISLANDS[n].section, line: ISLANDS[n].name, colour: ISLANDS[n].color, dir: islandDirs[n] }))
   const here = ISLANDS[MEADOW_ISLAND]
@@ -2344,7 +2363,7 @@ function setupWaypost() {
   const wayPoi = addPoi({
     key: 'waypost', target: waypost.frame, island: MEADOW_ISLAND, arrow: false,
     color: 0xE8C27A, iconKey: 'compass', title: 'The Signpost', sub: 'open the map', foundSub: 'open the map',
-    range: 1.35,
+    range: 1.05,
     measure: () => waypost.frame.getWorldPosition(_jbPos).distanceTo(modelGroup.position),
     open: () => { if (!mapOverlay.isOpen()) mapOverlay.toggle() },
   })
@@ -2430,7 +2449,7 @@ function setupTelescope() {
   const scopePoi = addPoi({
     key: 'scope', target: _scopeRoot, island: MEADOW_ISLAND, arrow: false,
     color: 0xB9C8FF, iconKey: 'telescope', title: 'The Telescope', sub: 'look at the sky', foundSub: 'look again',
-    range: 1.7,
+    range: 1.3,
     measure: () => planetGroup.localToWorld(_jbPos.copy(_scAt)).distanceTo(modelGroup.position),
     open: openStarGuide,
   })
@@ -2440,15 +2459,14 @@ function setupTelescope() {
 // A desk on the meadow with a monitor, a mouse and Eric's own keyboard (scene/Desk.js). F at it and the camera
 // comes in over the keys: the words to type are on the monitor (ui/TypingDesk.js lays them over its screen),
 // every key he presses goes down on the board, and after 10 seconds his speed can go on the board.
-const DESK_AT = [3.3, -1.1]                   // paces east and north of the island's middle (groundAt)
-const DESK_ZONE = 1.5                         // how near F works
+const DESK_ZONE = 1.25                        // how near F works
 const DESK_SIZE = 1.1                         // built life-size; a touch larger beside him, as the world's other things are
 let desk = null, deskActive = false           // deskActive: from F until the camera has glided back out
 const typingDesk = new TypingDesk()
 const _dkShot = { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), fov: 30 }
 const _dkPx = [[0, 0], [0, 0], [0, 0], [0, 0]], _dkS = new THREE.Vector3(), _dkAt = new THREE.Vector3()
 function setupDesk() {
-  const at = groundAt(MEADOW_ISLAND, ...DESK_AT)?.clone(), toward = groundAt(MEADOW_ISLAND, ...GARDEN_WAYS[0][0])?.clone()
+  const at = groundAt(MEADOW_ISLAND, ...MEADOW_AT.desk)?.clone(), toward = groundAt(MEADOW_ISLAND, ...MEADOW_AT.land)?.clone()
   if (!at || !toward) return
   desk = new Desk()
   standing(at, toward).decompose(desk.group.position, desk.group.quaternion, _dkS)
@@ -2468,6 +2486,90 @@ function setupDesk() {
     open: openDesk,
   })
   ringFor(deskPoi, { at: (i, out) => out.copy(_dkAt) })
+}
+// ── The tree and its swing (scene/SwingTree.js, islands/swing.js) ──────────────────────────────
+let swingTree = null, swinging = null
+const _swHole = new THREE.Vector4()
+const _swHim = new THREE.Vector3(), _swCam = new THREE.Vector3(), _swMid = new THREE.Vector3(), _swAt = new THREE.Vector3()
+function setupSwing() {
+  const at = groundAt(MEADOW_ISLAND, ...MEADOW_AT.swing)?.clone(), faces = groundAt(MEADOW_ISLAND, ...MEADOW_AT.swingFaces)?.clone()
+  if (!at || !faces) return
+  const ground = (p) => surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(p.clone()))?.position ?? null
+  swingTree = new SwingTree({ planet: planetGroup, ground, at, faces })
+  planetGroup.add(swingTree.group)
+  lightWithIsland(swingTree.group, MEADOW_ISLAND)
+  _swAt.copy(at)
+  swinging = new Swinging({ tree: swingTree, anim: animCtrl, cam: camSystem, calm: () => reducedMotion, ...WALKED })
+  const swingPoi = addPoi({
+    key: 'swing', target: swingTree.frame, island: MEADOW_ISLAND, arrow: false,
+    color: 0xA8D672, iconKey: 'leaf', title: 'The Swing', sub: 'sit a while', foundSub: 'sit a while',
+    range: 1.1,
+    measure: () => animCtrl.canSit && isGrounded ? swingTree.frame.getWorldPosition(_jbPos).distanceTo(modelGroup.position) : Infinity,
+    open: () => swinging.sit(),
+  })
+  ringFor(swingPoi, { offer: () => !swinging?.on, at: (i, out) => out.copy(_swAt) })
+}
+footing.block(() => swingTree?.trunk, { r: 0.4 })
+
+// ── Meadow's two games, which play by themselves (scene/Hoop.js, scene/Rally.js). He walks through both. ──
+let hoop = null, rally = null
+const _gmAt = new THREE.Vector3()
+function setupCourts() {
+  const ground = (p) => surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(p.clone()))?.position ?? null
+  const place = (uv) => groundAt(MEADOW_ISLAND, ...uv)?.clone()
+  const stand = (thing) => {
+    planetGroup.add(thing.group)
+    lightWithIsland(thing.group, MEADOW_ISLAND)
+    meshToIsland.set(thing.court, MEADOW_ISLAND); footing.ground(thing.court)        // its court is ground: he walks on the paint, not through it
+    return thing
+  }
+  const a = place(MEADOW_AT.hoop), b = place(MEADOW_AT.hoopFaces), c = place(MEADOW_AT.court), d = place(MEADOW_AT.courtAlong)
+  if (a && b) try { hoop = stand(new Hoop({ planet: planetGroup, ground, at: a, faces: b })) } catch (err) { console.warn('[meadow] no hoop:', err) }
+  if (c && d) try { rally = stand(new Rally({ planet: planetGroup, ground, at: c, along: d })) } catch (err) { console.warn('[meadow] no badminton:', err) }
+}
+/** How loud a game is from where he stands: full within a few paces, nothing far off. */
+const _gameLevel = (thing) => THREE.MathUtils.clamp(1.25 - thing.frame.getWorldPosition(_gmAt).distanceTo(modelGroup.position) / 6.5, 0, 1)
+function tickCourts(dt, here) {
+  const on = here && sceneStarted && !isTeleporting                                 // nothing plays before the game begins, nor with nobody on the island
+  if (hoop) {
+    hoop.update(dt, { on, calm: reducedMotion })
+    if (hoop.events.length) {
+      const level = _gameLevel(hoop)
+      for (const e of hoop.events) e === 'bounce' ? sfx.ball(level) : e === 'swish' ? sfx.swish(level) : e === 'rim' ? sfx.rim(level) : sfx.slam(level)
+      hoop.events.length = 0
+    }
+  }
+  if (rally) {
+    rally.update(dt, { on, calm: reducedMotion })
+    if (rally.events.length) {
+      const level = _gameLevel(rally)
+      for (const [, hard] of rally.events) sfx.shuttle(level, hard)
+      rally.events.length = 0
+    }
+  }
+}
+function tickSwing(dt, here) {
+  if (!swingTree) return
+  swinging.update(dt, !here || isTeleporting || isAnyOverlayOpen() || ui.isPanelOpen() || presentationMode)
+  // the crown thins when it comes between the camera and him
+  let under = 0
+  if (here && !swinging.on) {
+    const f = swingTree.frame, c = swingTree.crown
+    f.worldToLocal(_swHim.copy(modelGroup.position)); f.worldToLocal(_swCam.copy(camSystem.camera.position))
+    _swHim.y += 0.9
+    _swMid.copy(c.mid)
+    // nearest point of the line from the camera to him to the crown's middle, the crown taken as a ball pressed flat
+    const ax = _swCam.x - _swHim.x, ay = (_swCam.y - _swHim.y) * c.squash, az = _swCam.z - _swHim.z
+    const mx = _swMid.x - _swHim.x, my = (_swMid.y - _swHim.y) * c.squash, mz = _swMid.z - _swHim.z
+    const t = THREE.MathUtils.clamp((ax * mx + ay * my + az * mz) / (ax * ax + ay * ay + az * az || 1), 0, 1)
+    under = 1 - THREE.MathUtils.smoothstep(Math.hypot(mx - ax * t, my - ay * t, mz - az * t), c.r * 0.8, c.r * 1.05)
+  }
+  if (under > 0 || swingTree.hole.look.y > 0) {                                     // where he is on the screen: the window in the leaves is over him
+    const cam = camSystem.camera, at = _swHole.set(modelGroup.position.x, modelGroup.position.y + 0.8, modelGroup.position.z, 1).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix)
+    swingTree.hole.at.set(at.x / at.w, at.y / at.w, 1.7 * cam.projectionMatrix.elements[5] / at.w, at.w - 0.2)
+    swingTree.hole.look.x = cam.aspect
+  }
+  swingTree.update(dt, { calm: reducedMotion, under })
 }
 footing.block(() => desk?.frame, { w: 1.44, d: 0.72 })
 footing.block(() => desk?.frame, { r: 0.3, x: 0.16, z: 0.84 })                 // its chair
@@ -2555,6 +2657,8 @@ function setupMeadowLife(model) {
   if (jukeboxProp) clear.push({ at: jukeboxProp.group.position.clone(), r: JUKEBOX_ZONE, low: 0.34 })
   if (waypost) clear.push({ at: waypost.foot.clone(), r: 0.3 })
   if (desk) clear.push({ at: _dkAt.clone(), r: DESK_ZONE, low: 0.34 })
+  if (swingTree) { clear.push({ at: planetGroup.worldToLocal(swingTree.trunk.getWorldPosition(new THREE.Vector3())), r: 0.55 }); clear.push({ at: _swAt.clone(), r: 1.1, low: 0.34 }) }
+  for (const t of [hoop, rally]) if (t) for (const [x, z, r] of t.clearings) clear.push({ at: new THREE.Vector3(x, 0, z).applyMatrix4(t.inPlanet), r })
   if (_scopeRoot) {
     const at = planetGroup.worldToLocal(new THREE.Box3().setFromObject(_scopeRoot).getCenter(new THREE.Vector3()))
     clear.push({ at: surfaceAt(MEADOW_ISLAND, planetGroup.localToWorld(at.clone()), new Set(_scopeRoot.children.concat(_scopeRoot)))?.position ?? at, r: 0.5 })
@@ -2573,26 +2677,34 @@ function setupMeadowLife(model) {
   meadowLife = new MeadowLife({ ground, planet: planetGroup, clear, beds: gardenPath?.plants, much: 0.4 + 0.6 * qualitySettings.particleScale })
   planetGroup.add(meadowLife.group)
 }
-// The garden path, in paces east and north of the island's middle (groundAt). Every way starts where he lands.
+// The garden path, in paces east and north of the island's middle (groundAt). The first ways start where he
+// lands; the others branch off one of those.
 const GARDEN_WAYS = [
   [[0.3, -0.75], [-0.8, -1.7], [-2.1, -2.5], [-3.3, -3.6], [-4.35, -4.45]],        // down to the dock
-  [[0.3, -0.75], [-0.5, -0.55], [-1.15, -0.4]],                                    // to the Jukebox's circle
-  [[0.3, -0.75], [0.25, 0.2], [0.4, 1.1]],                                         // to the Doodle Wall's
-  [[0.3, -0.75], [1.0, -0.5], [1.45, 0.32], [2.05, 0.75], [2.45, 0.98]],           // past the signpost to the telescope
-  [[0.3, -0.75], [1.15, -0.95], [1.85, -1.02]],                                    // to the Typing Desk's circle
+  [[0.3, -0.75], [-0.7, -0.45], [-1.5, -0.1], [-2.3, 0.15]],                       // to the Jukebox's circle
+  [[0.3, -0.75], [0.2, 0.2], [-0.05, 1.0], [-0.1, 1.45]],                          // north, to the tree
+  [[-0.1, 1.45], [0.75, 2.15], [1.4, 2.85], [1.95, 3.25]],                         // from the tree to the Doodle Wall
+  [[-0.1, 1.45], [-1.2, 1.5], [-2.0, 2.0], [-2.4, 2.75], [-2.55, 3.25]],           // from the tree to the hoop
+  [[0.3, -0.75], [1.1, -0.35], [1.7, 0.2], [2.15, 0.5]],                           // to the telescope
+  [[0.3, -0.75], [1.3, -0.72], [2.2, -1.05], [2.95, -1.5]],                        // past the signpost to the Typing Desk
+  [[0.3, -0.75], [0.5, -1.45], [0.58, -2.05], [0.5, -2.6]],                        // south, to the court
 ]
 const GARDEN_BEDS = [                                                              // kind: 0 daisies, 1 tulips, 2 lavender
   { way: 0, from: 0.2, to: 0.45, kind: 1, tints: ['#f2514a', '#ffd23e'] },
   { way: 0, from: 0.58, to: 0.88, kind: 2, tints: ['#8f7af2', '#c080ee'] },
-  { way: 2, from: 0.5, to: 0.92, kind: 1, tints: ['#ff8a3c', '#e964a4'] },
-  { way: 3, from: 0.42, to: 0.74, kind: 0, tints: ['#ffffff', '#ffd6e8'] },
+  { way: 2, from: 0.45, to: 0.85, kind: 1, tints: ['#ff8a3c', '#e964a4'] },
+  { way: 3, from: 0.3, to: 0.8, kind: 0, tints: ['#ffffff', '#ffd6e8'] },
+  { way: 6, from: 0.5, to: 0.9, kind: 2, tints: ['#8f7af2', '#c080ee'] },
+  { way: 7, from: 0.4, to: 0.85, kind: 0, tints: ['#ffffff', '#fff1a6'] },
 ]
-const GARDEN_SHRUBS = [[1.15, -1.5, 0.5], [-1.3, -1.2, 0.42], [-2.95, -2.55, 0.5], [-3.5, -4.4, 0.46], [-4.75, -3.85, 0.4], [0.95, 0.8, 0.42], [-0.5, 0.4, 0.36]]
+const GARDEN_SHRUBS = [[2.4, -0.3, 0.5], [-1.3, -1.2, 0.42], [-2.95, -2.55, 0.5], [-3.5, -4.4, 0.46], [-4.75, -3.85, 0.4], [0.95, 0.8, 0.42], [-0.5, 0.4, 0.36]]
 let gardenPath = null
 for (let i = 0; i < GARDEN_SHRUBS.length; i++) footing.block(() => gardenPath?.shrubPosts?.[i], { r: GARDEN_SHRUBS[i][2] * 0.4 })
 function tickMeadow(dt) {
-  if (!meadowLife) return
   const here = activeIslandName === MEADOW_ISLAND
+  tickSwing(dt, here)
+  tickCourts(dt, here)
+  if (!meadowLife) return
   planetGroup.worldToLocal(_mlHim.copy(modelGroup.position))
   const dog = luckyFriend && lucky?.group.visible ? planetGroup.worldToLocal(_mlDog.copy(lucky.group.position)) : null
   meadowLife.update(dt, { here, him: _mlHim, dog, calm: reducedMotion, light: THREE.MathUtils.clamp(islandLevel(MEADOW_ISLAND), 0, 1), camera: camSystem.camera, height: renderer.domElement.height, begun: sceneStarted })
@@ -2629,6 +2741,17 @@ function groundAt(name, u, v) {
   const a = Math.hypot(u, v) / 12, t = _isT.set(0, 0, 0).addScaledVector(e, u).addScaledVector(n, v)
   const dir = a < 1e-6 ? d.clone() : d.clone().multiplyScalar(Math.cos(a)).addScaledVector(t.normalize(), Math.sin(a))
   return surfaceAt(name, planetGroup.localToWorld(dir.multiplyScalar(12)))?.position ?? null
+}
+/** The other way round: a point of the planet (planet space) as paces east and north of an island's middle. */
+function pacesAt(name, p) {
+  const d = islandDirs[name]
+  if (!d) return null
+  const ref = Math.abs(d.y) > 0.9 ? _isRef.set(0, 0, -1) : _isRef.set(0, 1, 0)
+  const e = _isE.crossVectors(ref, d).normalize(), n = _isN.crossVectors(d, e)
+  const dir = _isT.copy(p).normalize(), a = Math.acos(THREE.MathUtils.clamp(dir.dot(d), -1, 1))
+  if (a < 1e-6) return [0, 0]
+  dir.addScaledVector(d, -dir.dot(d)).normalize()
+  return [dir.dot(e) * a * 12, dir.dot(n) * a * 12]
 }
 /** The same spot as a direction from the planet's middle, whether or not the island reaches that far. */
 function groundDir(name, u, v) {
@@ -3002,6 +3125,24 @@ let _arcticAwake = 0                          // the animals go on for a while a
 // Where he sits and which way he looks, planet space: back to the igloo's tunnel, out over the snow to the sea.
 const FISH_AT = [10.75, -1.82, -1.08], FISH_FACES = [0, -0.86, -0.51]
 let fishingSpot = null, fishing = null
+// Walking him to a seat: he stands still at the top of the world and the planet turns, so these bring a point of it nearer under him.
+const WALKED = {
+  where: (p) => { const w = planetGroup.localToWorld(_fsW.copy(p)); w.y = 0; return w },
+  stepTo: (p, d) => {
+    const w = planetGroup.localToWorld(_fsW.copy(p)), r = floorY || w.length(), left = Math.acos(THREE.MathUtils.clamp(w.y / w.length(), -1, 1)), a = Math.min(left, d / r)
+    if (left < 1e-5) return 0
+    planetGroup.quaternion.premultiply(_fsQ.setFromAxisAngle(_walkAxis.set(-w.z, 0, w.x).normalize(), a))
+    planetGroup.updateMatrixWorld(true)
+    return (left - a) * r
+  },
+  turnTo: (way, dt, quick = 9) => {
+    const to = Math.atan2(way.x, -way.z), off = Math.atan2(Math.sin(to - heading), Math.cos(to - heading))
+    heading += off * (1 - Math.exp(-quick * dt))
+    return Math.abs(off)
+  },
+}
+/** Whichever seat has him: the fishing chair or the swing (each has `on`, `walking`, `pace`, `press()`, `stand()`). */
+const sat = () => (fishing?.on ? fishing : swinging?.on ? swinging : null)
 const _fsP = new THREE.Vector3(), _fsW = new THREE.Vector3(), _fsQ = new THREE.Quaternion()
 function setupFishing(model) {
   const thing = (n) => findInWorld(model, 'arctic:' + n)
@@ -3012,20 +3153,7 @@ function setupFishing(model) {
   fishing = new Fishing({
     spot: fishingSpot, anim: animCtrl, cam: camSystem, calm: () => reducedMotion,
     hand: () => _handL,
-    // he stands still at the top of the world and the planet turns: these bring a point of it nearer under him
-    where: (p) => { const w = planetGroup.localToWorld(_fsW.copy(p)); w.y = 0; return w },
-    stepTo: (p, d) => {
-      const w = planetGroup.localToWorld(_fsW.copy(p)), r = floorY || w.length(), left = Math.acos(THREE.MathUtils.clamp(w.y / w.length(), -1, 1)), a = Math.min(left, d / r)
-      if (left < 1e-5) return 0
-      planetGroup.quaternion.premultiply(_fsQ.setFromAxisAngle(_walkAxis.set(-w.z, 0, w.x).normalize(), a))
-      planetGroup.updateMatrixWorld(true)
-      return (left - a) * r
-    },
-    turnTo: (way, dt, quick = 9) => {
-      const to = Math.atan2(way.x, -way.z), off = Math.atan2(Math.sin(to - heading), Math.cos(to - heading))
-      heading += off * (1 - Math.exp(-quick * dt))
-      return Math.abs(off)
-    },
+    ...WALKED,
   })
   const chairPoi = addPoi({
     key: 'fishing', target: fishingSpot.frame, island: ARCTIC_ISLAND, arrow: false,
@@ -3413,11 +3541,16 @@ class PropFade {
   }
 }
 const wayFader = new PropFade(() => waypost?.group), boardFader = new PropFade(() => doodleBoard?.group)
+// The tree stands behind the Jukebox's list too, and the hoop behind its horn; on the About Me screen the hoop's
+// gloves would float by his shoulder. (The tree stays there: it is his backdrop.)
+const treeFader = new PropFade(() => swingTree?.group), hoopFader = new PropFade(() => hoop?.group)
 let wayFadeTo = 1, boardFadeTo = 1
 function updateWayFade(dt) {
   // ...and the signpost steps out from behind his legs on the About Me screen
   wayFader.update(dt, presentationMode || aboutOverlay.isOpen() ? 0 : wayFadeTo)
   boardFader.update(dt, boardFadeTo)
+  treeFader.update(dt, wayFadeTo)
+  hoopFader.update(dt, presentationMode || aboutOverlay.isOpen() ? 0 : wayFadeTo)
 }
 // Would any of the Doodle Wall stand under the Jukebox's list, in the picture that close-up is about to take?
 let _cuCam = null
@@ -3647,6 +3780,7 @@ scene.add(character.group)
 // --- 3D Model ---
 const modelGroup = new THREE.Group()
 modelGroup.position.set(0, PLANET_RADIUS + 0.9, 0)
+modelGroup.rotation.order = 'YXZ'                // (so the swing can lean him about his own side-to-side line, whichever way he faces)
 scene.add(modelGroup)
 let fbxInScene = false
 
@@ -3856,7 +3990,7 @@ document.addEventListener('keyup', e => {
 
 function tryJump() {
   if (!isGrounded || !modelLoaded) return
-  if (fishing?.on) { fishing.stand(); return }                       // up out of the chair first
+  if (sat()) { sat().stand(); return }                               // up out of the chair, or off the swing, first
 
   // triggerJump picks the right variant (idle/walk/run jump) automatically
   if (!animCtrl.triggerJump()) return
@@ -4422,6 +4556,7 @@ if (import.meta.env.DEV) {
         island: p.island,
         range:  +p.range.toFixed(2),
         dist:   +p.marker.distanceTo(modelGroup.position).toFixed(2),
+        at:     pacesAt(p.island, planetGroup.worldToLocal(p.marker.group.getWorldPosition(new THREE.Vector3())))?.map(n => +n.toFixed(2)),
         near:   p.near,
         found:  p.found,
       }))
@@ -4493,7 +4628,10 @@ if (import.meta.env.DEV) {
     openStars: openStarGuide,
     eruptLava,
     groundAt,
+    pacesAt,
     get fishing() { return fishing },
+    get swing() { return { tree: swingTree, on: swinging } },
+    get hoop() { return hoop }, get rally() { return rally },
     get desk() { return desk },
     typing: typingDesk,
     openDesk, exitDesk,
@@ -4545,7 +4683,7 @@ document.addEventListener('keydown', e => {
   // ESC always closes the topmost layer (overlays first, then detail panel)
   if (e.key === 'Escape') {
     if (closeAnyOpenOverlay()) { e.preventDefault(); return }
-    if (fishing?.on) { fishing.stand(); e.preventDefault(); return }
+    if (sat()) { sat().stand(); e.preventDefault(); return }
     if (islandUIState === 'detail') { closeIslandPanel(); e.preventDefault(); return }
   }
 
@@ -4585,7 +4723,7 @@ document.addEventListener('keydown', e => {
     else { ui.pressPopup(); openIslandPanel() }
   }
   // F opens whatever point of interest you're standing next to
-  if (key === 'f' && fishing?.on) { if (!e.repeat) fishing.press(); return }
+  if (key === 'f' && sat()) { if (!e.repeat) sat().press(); return }
   if (key === 'f') { ui.pressSubPopup(); openPoi() }
   // While a detail panel is open, only Esc / E / X act — ignore the map key
   if (key === 'm' && !ui.isPanelOpen()) mapOverlay.toggle()
@@ -5113,13 +5251,13 @@ function animate() {
   // Movement is allowed in the air — keeps forward momentum through the jump
   // mid climb he does not steer: the hop takes him where it was going
   if (_hop && isGrounded) { _hop = null; _climbRest = 0.7 }
-  const climbing = !!_hop || !!fishing?.on
+  const climbing = !!_hop || !!sat()
   const wantFwd = keys.has('w') || keys.has('arrowup') || tFwd
   // in the fishing chair: any step gets him up (the key that walked him there has to be let go first)
-  if (fishing?.on) {
+  if (sat()) {
     const step = wantFwd || tBwd || tLft || tRgt || ['s', 'a', 'd', 'arrowdown', 'arrowleft', 'arrowright'].some(k => keys.has(k))
     if (!step) _satFree = true
-    else if (_satFree) fishing.stand()
+    else if (_satFree) sat().stand()
     idleTimer = 0; walkVel = 0
   } else _satFree = false
   // he does not walk straight on across the deck and off the far side because the key was still down
@@ -5195,7 +5333,7 @@ function animate() {
       } else {
         walkVel = 0                                      // against a wall he has no speed stored up
       }
-    } else if (fishing?.on) {
+    } else if (sat()) {
       needSurfaceRay = true                              // he is being walked to the chair, or sits in it
     } else if (footing.ready && floorY !== null && isGrounded && !_hop && Math.abs(walkVel) <= 0.001) {
       // standing still: if he has been set down inside something (after a fall, a warp, a prop moved
@@ -5288,7 +5426,7 @@ function animate() {
     // No random idle emotes while exploring — the inspected character stays calm
     animCtrl.emotesEnabled = !presentationMode && !aboutOverlay.isOpen()
     // AnimationController owns all state decisions — just feed it inputs
-    animCtrl.update(dt, moving || !!fishing?.walking, sprint && moving, !isGrounded, fishing?.on ? fishing.pace : walkVel * (floorY || 11.7))
+    animCtrl.update(dt, moving || !!sat()?.walking, sprint && moving, !isGrounded, sat() ? sat().pace : walkVel * (floorY || 11.7))
     // Mouse tracking for About overlay: applied AFTER mixer so offsets sit on
     // top of the animation pose rather than fighting it
     if (aboutOverlay.isOpen() && !IS_TOUCH) aboutTrackingTick()
@@ -5383,7 +5521,7 @@ function animate() {
       poi.marker.update(dt, poi.near, reducedMotion)
       if (poi.near && dist < nearestDist) { nearest = poi; nearestDist = dist }
     }
-    activePoi = fishing?.on ? null : nearest
+    activePoi = sat() ? null : nearest
     tickRings(dt)
     // The gramophone's circle: step in and it plays a random loop from the
     // shelf, fading as you walk out. F opens the shelf (and stops it).
@@ -5642,7 +5780,9 @@ function animate() {
   }
 
   if (!presentationMode) {
-    modelGroup.position.set(0, charWorldY + teleportLift, 0)
+    const carried = swinging?.on ? swinging.lift : null                // the swing carries him, as a jump lifts him
+    modelGroup.position.set(carried ? carried.x : 0, charWorldY + teleportLift + (carried ? carried.y : 0), carried ? carried.z : 0)
+    modelGroup.rotation.x = swinging?.on ? swinging.lean : 0
     modelGroup.scale.setScalar(teleportScale * _trySize)
     character.group.position.set(0, charWorldY + teleportLift, 0)
     character.group.scale.setScalar(teleportScale * SIZE)

@@ -5,8 +5,8 @@
 // Logitech Superlight 2); and Eric's own keyboard, his Zoom65 V3 as it stands on his desk: a light blue
 // aluminium case, 65 blank caps that fade from white in the top row to blue in the bottom one, a knurled
 // knob at the top right, and a black coiled cable that lies along the back of the board and then goes
-// up to the monitor. A chair is pushed back from it. (The rest of the top is left bare: Eric has his own
-// things to put there.)
+// up to the monitor. A chair is pushed back from it. Round them, his own things (DeskThings.js): three
+// photos in frames, his cactus in its highland cow pot and a bottle of water.
 //
 // Every cap goes down when its key is pressed (`press(code, down)`), with no hands: all 65 are one mesh,
 // and the vertex shader lowers each by its own amount.
@@ -16,6 +16,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, grain, mat, reflection, bake } from './propKit.js'
+import { photoFrame, cowPot, waterBottle } from './DeskThings.js'
 
 const TOP = 0.73                                   // the desk's top
 const DESK_W = 1.4, DESK_D = 0.68
@@ -266,6 +267,16 @@ export class Desk {
     add(mouseGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0, 0, mouse)
     const wheel = add(new THREE.CylinderGeometry(0.0072, 0.0072, 0.0058, 18), mat('#17181b', { rough: 0.8 }), 0, 0.0205, -0.033, mouse)
     wheel.rotation.z = Math.PI / 2
+
+    // ── his own things (scene/DeskThings.js): three photos, his cactus in its highland cow pot, a bottle of water ──
+    const stand = (thing, x, z, turn, size = 1) => { thing.position.set(x, TOP, z); thing.rotation.y = turn; thing.scale.setScalar(size); this.body.add(thing); return thing }
+    this.photos = [
+      stand(photoFrame({ w: 0.15, h: 0.2, url: '/desk/us.webp', style: 'walnut' }), -0.5, -0.17, 0.3),
+      stand(photoFrame({ w: 0.19, h: 0.1425, url: '/desk/family.webp', style: 'oak' }), 0.42, -0.2, -0.18),
+      stand(photoFrame({ w: 0.14, h: 0.105, url: '/desk/little.webp', style: 'white', lean: 0.24 }), 0.605, -0.16, -0.5),
+    ]
+    stand(cowPot(), -0.565, 0.045, -Math.PI / 2 + 0.55, 1.15)                // its face turned to the chair
+    stand(waterBottle(), 0.595, 0.06, 0.4)
 
     // ── the keyboard ──
     const kb = new THREE.Group()

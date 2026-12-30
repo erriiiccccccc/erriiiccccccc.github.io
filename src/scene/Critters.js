@@ -271,8 +271,86 @@ const FOX = {
   home: 5.5,               // he is this far off (or gone) for a while: it wanders back
 }
 
+// A fox comes from the world file as one mesh in one colour of fur, with no face at all (it never had
+// one). It is given the least that makes a face: the faces that meet at the tip of its snout go dark for a
+// nose, and one small dark eye is set on each side of its head, flat on the fur. They are part of its own
+// mesh, so they turn and nod with its head.
+const FACE_DARK = [0.012, 0.01, 0.012]
+function giveFace(mesh) {
+  const b = new SoftBody(mesh, { tail: true })                 // read once, for where its head is
+  const { ra, rh, rw, n, L, f, u, s, o } = b
+  const index = mesh.geometry.index?.array
+  if (!index) return
+  let tip = 0
+  for (let i = 1; i < n; i++) if (ra[i] > ra[tip]) tip = i
+  const headLen = ra[tip] - b.neckA
+  const EXTRA = 2 * 7 + 3 * 16
+  const pos = new Float32Array((n + EXTRA) * 3), col = new Float32Array((n + EXTRA) * 3).fill(1), idx = Array.from(index)
+  const put = (i, a, h, w) => { pos[i * 3] = o.x + f.x * a + u.x * h + s.x * w; pos[i * 3 + 1] = o.y + f.y * a + u.y * h + s.y * w; pos[i * 3 + 2] = o.z + f.z * a + u.z * h + s.z * w }
+  for (let i = 0; i < n; i++) put(i, ra[i], rh[i], rw[i])
+
+  let made = n
+  // the nose: a small dark cap over the very tip of the snout, cut from the faces that meet there and laid a hair above them
+  const atTip = (i) => Math.abs(ra[i] - ra[tip]) + Math.abs(rh[i] - rh[tip]) + Math.abs(rw[i] - rw[tip]) < L * 0.006
+  const T = [ra[tip], rh[tip], rw[tip]], cap = headLen * FACE.nose
+  for (let t = 0, done = 0; t < index.length && done < 16; t += 3) {
+    const tri = [index[t], index[t + 1], index[t + 2]], at = tri.findIndex(atTip)
+    if (at < 0) continue
+    const first = made
+    for (let c = 0; c < 3; c++) {
+      const i = tri[(at + c) % 3]
+      let a = ra[i] - T[0], h = rh[i] - T[1], w = rw[i] - T[2]
+      const len = Math.hypot(a, h, w)
+      if (c && len > cap) { a *= cap / len; h *= cap / len; w *= cap / len }
+      if (!c) { a = h = w = 0 }
+      put(made, T[0] + a + headLen * 0.012, T[1] + h * 1.06, T[2] + w * 1.06); col.set(FACE_DARK, made * 3); made++
+    }
+    idx.push(first, first + 1, first + 2)
+    done++
+  }
+
+  // the eyes: where a line through the head from side to side comes out, a little back and up from the nose
+  const aE = ra[tip] - headLen * FACE.back, hE = rh[tip] + headLen * FACE.up, r = headLen * FACE.size
+  for (const side of [-1, 1]) {
+    let best = null
+    for (let t = 0; t < index.length; t += 3) {
+      const [i, j, k] = [index[t], index[t + 1], index[t + 2]]
+      const d = (ra[j] - ra[i]) * (rh[k] - rh[i]) - (ra[k] - ra[i]) * (rh[j] - rh[i])
+      if (Math.abs(d) < 1e-12) continue
+      const wj = ((aE - ra[i]) * (rh[k] - rh[i]) - (ra[k] - ra[i]) * (hE - rh[i])) / d, wk = ((ra[j] - ra[i]) * (hE - rh[i]) - (aE - ra[i]) * (rh[j] - rh[i])) / d
+      if (wj < 0 || wk < 0 || wj + wk > 1) continue
+      const w = rw[i] + (rw[j] - rw[i]) * wj + (rw[k] - rw[i]) * wk
+      if (!best || side * w > side * best.w) best = { w, i, j, k }
+    }
+    if (!best) continue
+    // the fur's own slope there, so the eye lies flat on it
+    const A = new THREE.Vector3(ra[best.i], rh[best.i], rw[best.i]), N = new THREE.Vector3(ra[best.j], rh[best.j], rw[best.j]).sub(A).cross(new THREE.Vector3(ra[best.k], rh[best.k], rw[best.k]).sub(A)).normalize()
+    if (N.z * side < 0) N.negate()
+    const T1 = new THREE.Vector3(1, 0, 0).addScaledVector(N, -N.x).normalize(), T2 = new THREE.Vector3().crossVectors(N, T1)
+    const C = new THREE.Vector3(aE, hE, best.w).addScaledVector(N, r * 0.22)
+    const c = made
+    put(made, C.x, C.y, C.z); col.set(FACE_DARK, made * 3); made++
+    for (let q = 0; q < 6; q++) {
+      const ang = q / 6 * Math.PI * 2, P = C.clone().addScaledVector(T1, Math.cos(ang) * r * FACE.long).addScaledVector(T2, Math.sin(ang) * r).addScaledVector(N, -r * 0.2)
+      put(made, P.x, P.y, P.z); col.set(FACE_DARK, made * 3); made++
+    }
+    for (let q = 0; q < 6; q++) { const p0 = c + 1 + q, p1 = c + 1 + (q + 1) % 6; idx.push(c, p0, p1, c, p1, p0) }   // seen from either side
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, made * 3), 3))
+  g.setAttribute('color', new THREE.BufferAttribute(col.slice(0, made * 3), 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  mesh.geometry = g                                            // its own: two foxes drawn from one model no longer share it
+  mesh.material.vertexColors = true
+  mesh.material.needsUpdate = true
+}
+// where an eye sits, in lengths of the head (nose tip to neck): how far back from the nose, how far above it, how big, how long for its height
+const FACE = { back: 0.3, up: 0.2, size: 0.05, long: 1.25, nose: 0.085 }
+
 class Fox extends Critter {
   constructor(mesh) {
+    try { giveFace(mesh) } catch (err) { console.warn('[arctic] a fox keeps its plain face:', err) }
     super(mesh, { tail: true })
     this.sitting = Math.random() < 0.5
     this.mood = rand(3, 14)              // seconds to its next change of mind

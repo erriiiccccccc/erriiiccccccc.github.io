@@ -80,6 +80,8 @@ export default defineConfig({
           if (id.includes('/travel/')) return 'travel'
           // the Typing Desk: its model, its screen and its test (clean.mjs rides along: the test uses its sums)
           if (id.includes('/scene/Desk') || id.includes('/ui/TypingDesk') || id.includes('/src/typing/') || id.includes('/_shelf/typingRun')) return 'desk'
+          // Meadow's code-built things: the tree and its swing, the two games, the grass and the garden path
+          if (/\/scene\/(SwingTree|Hoop|Rally|courtKit|MeadowLife|GardenPath)\./.test(id)) return 'meadow'
           if (id.includes('/scene/Asteroids') || id.includes('/scene/Flyers')
             || id.includes('/scene/Comet') || id.includes('/scene/Aurora')) {
             return 'sky-deferred'

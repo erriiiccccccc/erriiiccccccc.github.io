@@ -1,4 +1,4 @@
-// Key sounds: recordings of real switches (public/keys/CREDITS.txt says whose).
+// Key sounds: recordings of real switches (the Monkeytype project's clips).
 //   oilking   the Typing Desk's keyboard: Eric's Oil King V2s
 //   lavender  the game's buttons: Akko Lavenders (a press when one is clicked, the same very quietly on hover)
 // Each set is ten presses that take turns, never the same one twice running. A set is fetched the first
