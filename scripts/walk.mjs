@@ -53,6 +53,9 @@ const AUDIT = () => {
     if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue
     const b = e.getBoundingClientRect()
     if (!b.width || !b.height) continue
+    // the Typing Desk's words roll through a window three lines high: the lines still to come are below it on purpose
+    const win = e.closest('.td-lines')?.parentElement.getBoundingClientRect()
+    if (win && (b.top >= win.bottom - 1 || b.bottom <= win.top + 1)) continue
     let hidden = false
     for (let p = e; p; p = p.parentElement) { const c = getComputedStyle(p); if (c.visibility === 'hidden' || +c.opacity < 0.05 || c.display === 'none') { hidden = true; break } }
     if (hidden) continue

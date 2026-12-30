@@ -1,10 +1,12 @@
 // The Typing Desk on Meadow: a desk set up the way a keyboard person sets one up.
 //
 // An oak writing desk on tapered walnut legs with brass feet and one shallow drawer. On it a 27 inch
-// monitor on a round foot, with a light bar along its top; a navy desk mat with space drawn on it; a
-// black mouse; a plant, a mug on a cork coaster; and Eric's own keyboard, his Zoom65 V3 as it stands
-// on his desk: a light blue aluminium case, 65 blank caps that fade from cream at the left to blue at
-// the right, a knurled knob at the top right, a coiled cable. A chair is pushed back from it.
+// monitor on a round foot, with a light bar along its top; a plain black desk mat; his white mouse (a
+// Logitech Superlight 2); and Eric's own keyboard, his Zoom65 V3 as it stands on his desk: a light blue
+// aluminium case, 65 blank caps that fade from white in the top row to blue in the bottom one, a knurled
+// knob at the top right, and a black coiled cable that lies along the back of the board and then goes
+// up to the monitor. A chair is pushed back from it. (The rest of the top is left bare: Eric has his own
+// things to put there.)
 //
 // Every cap goes down when its key is pressed (`press(code, down)`), with no hands: all 65 are one mesh,
 // and the vertex shader lowers each by its own amount.
@@ -50,8 +52,8 @@ export function codeFor(ch) {
   return CHAR_CODE[ch] || ''
 }
 
-// the caps' colours, left to right
-const FADE = [[0, '#f4efe3'], [0.07, '#f2eee4'], [0.2, '#dcebf3'], [0.45, '#b7d6f0'], [0.72, '#8bbcec'], [1, '#5a9de6']]
+// the caps' colours, from the top row down to the bottom one
+const FADE = [[0, '#f7f5ee'], [0.16, '#f1f3f1'], [0.38, '#d3e5f2'], [0.6, '#aed1f0'], [0.82, '#84b8ec'], [1, '#5a9de6']]
 const _c = new THREE.Color(), _c2 = new THREE.Color()
 function fade(t, out) {
   let i = 1
@@ -124,38 +126,7 @@ function panel(w, h, thick, r, soft) { const g = slab(w, h, thick, r, soft); g.r
 /** Something turned on a lathe: [radius, height] pairs from the bottom up. */
 const turned = (profile, seg = 28) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg)
 
-let _matArt = null, _idle = null, _fabric = null
-/** The desk mat: deep navy, the Earth, a few stars, a small lander drawn in white line. */
-function matTexture() {
-  if (_matArt) return _matArt
-  return (_matArt = canvasTexture(1024, 456, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, w, h)
-    g.addColorStop(0, '#1b2c58'); g.addColorStop(1, '#14224a')
-    x.fillStyle = g; x.fillRect(0, 0, w, h)
-    let seed = 11
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(232, 240, 255, ${0.25 + rnd() * 0.65})`; const r = 0.8 + rnd() * 1.7; x.beginPath(); x.arc(rnd() * w, rnd() * h, r, 0, 7); x.fill() }
-    // the Earth, low on the left: sea, a few landmasses, a thin ring of air
-    const ex = 92, ey = 340, er = 156
-    x.save(); x.beginPath(); x.arc(ex, ey, er, 0, 7); x.clip()
-    x.fillStyle = '#42a0d4'; x.fillRect(ex - er, ey - er, er * 2, er * 2)
-    x.fillStyle = '#93d8c4'
-    for (const [dx, dy, rx, ry, a] of [[-60, -60, 62, 34, 0.5], [40, -20, 48, 60, -0.3], [-20, 60, 70, 30, 0.2], [95, 70, 40, 24, 0.9], [-110, 20, 30, 44, 0.1]]) { x.beginPath(); x.ellipse(ex + dx, ey + dy, rx, ry, a, 0, 7); x.fill() }
-    x.restore()
-    x.strokeStyle = 'rgba(190, 230, 255, 0.6)'; x.lineWidth = 5; x.beginPath(); x.arc(ex, ey, er + 6, 0, 7); x.stroke()
-    // an orbit across the mat, and a little lander riding it
-    x.strokeStyle = 'rgba(232, 240, 255, 0.55)'; x.lineWidth = 2.5; x.setLineDash([3, 13]); x.beginPath(); x.ellipse(ex + 330, ey - 10, 520, 256, -0.12, 3.75, 5.9); x.stroke(); x.setLineDash([])
-    x.save(); x.translate(912, 112); x.rotate(-0.2); x.scale(0.78, 0.78)
-    x.fillStyle = '#f4f1e8'; x.strokeStyle = '#14224a'; x.lineWidth = 5; x.lineJoin = 'round'
-    const box = (bx, by, bw, bh) => { x.beginPath(); x.rect(bx, by, bw, bh); x.fill(); x.stroke() }
-    box(-48, -34, 96, 60); box(-30, -62, 60, 28)
-    x.beginPath(); x.moveTo(-48, 26); x.lineTo(-78, 64); x.moveTo(48, 26); x.lineTo(78, 64); x.moveTo(-92, 64); x.lineTo(-64, 64); x.moveTo(64, 64); x.lineTo(92, 64); x.strokeStyle = '#f4f1e8'; x.lineWidth = 6; x.stroke()
-    x.fillStyle = '#5ec6d8'; x.strokeStyle = '#14224a'; x.lineWidth = 4; x.beginPath(); x.arc(0, -6, 15, 0, 7); x.fill(); x.stroke()
-    x.restore()
-    // its stitched edge
-    x.strokeStyle = 'rgba(150, 178, 226, 0.6)'; x.lineWidth = 3; x.setLineDash([9, 7]); x.strokeRect(9, 9, w - 18, h - 18)
-  }))
-}
+let _idle = null, _fabric = null
 /** The monitor while nobody is at it: the test, waiting. */
 function idleTexture() {
   if (_idle) return _idle
@@ -163,7 +134,7 @@ function idleTexture() {
     const g = x.createLinearGradient(0, 0, 0, h)
     g.addColorStop(0, '#16203f'); g.addColorStop(1, '#0c1227')
     x.fillStyle = g; x.fillRect(0, 0, w, h)
-    x.fillStyle = '#fbbf24'; x.font = '600 34px ui-monospace, Consolas, monospace'; x.fillText('30', 44, 84)
+    x.fillStyle = '#fbbf24'; x.font = '600 34px ui-monospace, Consolas, monospace'; x.fillText('10', 44, 84)
     let seed = 4
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
     for (let row = 0; row < 3; row++) {
@@ -195,13 +166,13 @@ function leg(top, foot, r0, r1, shoe = 0.07) {
 }
 
 /**
- * The mouse: one closed shell, drawn as a mouse is in plan (a soft oblong, a little narrower at the front),
- * low over the buttons and humped under the palm, with the seam between its two buttons and the line
- * where they end drawn into its colour.
+ * The mouse, a white Superlight: one closed shell, the same on both sides, drawn as it is in plan (a soft
+ * egg, a little narrower at the front), low over the buttons and humped under the palm, with the seam
+ * between its two buttons and the line where they end drawn into its colour as a thin shadow.
  */
 function mouseGeometry() {
-  const N = 34, L = 0.058, WD = 0.031, HM = 0.037
-  const pos = [], col = [], idx = [], body = new THREE.Color('#646876'), seam = new THREE.Color('#16171c'), side = new THREE.Color('#7d8291')   // (graphite, not black: black is lost on the navy mat)
+  const N = 40, L = 0.0625, WD = 0.0318, HM = 0.04
+  const pos = [], col = [], idx = [], body = new THREE.Color('#f3f3f0'), seam = new THREE.Color('#9c9d9b'), side = new THREE.Color('#e9e9e6')
   for (let i = 0; i <= N; i++) {
     const t = i / N * 2 - 1                                      // -1 at the front (toward the monitor), 1 under the wrist
     for (let j = 0; j <= N; j++) {
@@ -213,26 +184,13 @@ function mouseGeometry() {
       const y = high * Math.pow(Math.max(0, 1 - Math.pow(rim, 3.2)), 0.42)
       pos.push(x * wide, y, z * L)
       const top = rim < 0.8
-      const c = (Math.abs(sx) < 0.045 && t < -0.12 && top) || (Math.abs(t + 0.1 - sx * sx * 0.1) < 0.035 && rim < 0.93) ? seam : (rim > 0.86 ? side : body)
+      const c = (Math.abs(sx) < 0.03 && t < -0.12 && top) || (Math.abs(t + 0.1 - sx * sx * 0.1) < 0.026 && rim < 0.93) ? seam : (rim > 0.9 ? side : body)
       col.push(c.r, c.g, c.b)
     }
   }
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const p = i * (N + 1) + j, q = p + N + 1; idx.push(p, q, p + 1, p + 1, q, q + 1) }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals()
-  return g
-}
-
-/** One leaf: a long blade that arches over, folded a little along its rib. */
-function leafGeometry(len, wide, arch) {
-  const N = 7, pos = [], idx = []
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, w = wide * Math.sin(Math.PI * Math.pow(t, 0.75)) * (1 - t * 0.25), y = t * len * Math.cos(t * arch), out = t * len * Math.sin(t * arch)
-    pos.push(-w, y + w * 0.35, out, 0, y, out, w, y + w * 0.35, out)
-  }
-  for (let i = 0; i < N; i++) { const a = i * 3; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4) }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals()
   return g
 }
 
@@ -271,10 +229,9 @@ export class Desk {
     }
     add(new THREE.BoxGeometry(1.105, 0.03, 0.018), walnut, 0, 0.3, -0.2355)                                    // a rail between the back legs
 
-    // ── the desk mat ──
-    add(slab(0.9, 0.4, 0.003, 0.012, 0.001), mat('#16254c', { rough: 0.95 }), 0.03, TOP, 0.105).castShadow = false
-    const art = add(new THREE.PlaneGeometry(0.896, 0.396), mat('#ffffff', { rough: 0.95, map: matTexture() }), 0.03, TOP + 0.0032, 0.105)
-    art.rotation.x = -Math.PI / 2; art.castShadow = false
+    // ── the desk mat: plain black cloth ──
+    const pad = add(slab(0.9, 0.4, 0.0034, 0.012, 0.001), mat('#111215', { rough: 0.97 }), 0.03, TOP, 0.105)
+    pad.castShadow = false; pad.receiveShadow = false      // (black shows no shadow, only the shadow map's stripes)
     const onMat = TOP + 0.0034
 
     // ── the monitor: a round foot, a slim neck, a 27 inch panel leaning back, a light bar along its top ──
@@ -284,8 +241,6 @@ export class Desk {
     const neck = add(new THREE.CylinderGeometry(0.015, 0.017, neckTop.distanceTo(neckFoot), 18), satin)
     neck.position.copy(neckTop).add(neckFoot).multiplyScalar(0.5)
     neck.quaternion.setFromUnitVectors(V(0, 1, 0), neckTop.clone().sub(neckFoot).normalize())
-    const tidy = add(new THREE.TorusGeometry(0.024, 0.0038, 8, 22), graphite, 0, TOP + 0.1, SCREEN.z - 0.07)   // the ring the cables run through
-    tidy.rotation.x = Math.PI / 2
     const head = new THREE.Group()
     head.position.set(0, SCREEN.y, SCREEN.z); head.rotation.x = -SCREEN.tilt
     this.body.add(head)
@@ -308,8 +263,8 @@ export class Desk {
     const mouse = new THREE.Group()
     mouse.position.set(0.31, onMat, 0.14); mouse.rotation.y = 0.14
     this.body.add(mouse)
-    add(mouseGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), 0, 0, 0, mouse)
-    const wheel = add(new THREE.CylinderGeometry(0.0068, 0.0068, 0.0056, 16), mat('#5a5e68', { rough: 0.85 }), 0, 0.0188, -0.031, mouse)
+    add(mouseGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0, 0, mouse)
+    const wheel = add(new THREE.CylinderGeometry(0.0072, 0.0072, 0.0058, 18), mat('#17181b', { rough: 0.8 }), 0, 0.0205, -0.033, mouse)
     wheel.rotation.z = Math.PI / 2
 
     // ── the keyboard ──
@@ -344,8 +299,8 @@ export class Desk {
         const g = capGeometry(wu, row)
         g.translate(x, CAP_Y, z)
         const n = g.attributes.position.count, col = new Float32Array(n * 3), key = new Float32Array(n).fill(k)
-        // the fade runs across the whole board, so a wide cap is a little bluer at its right end
-        for (let i = 0; i < n; i++) { fade((g.attributes.position.getX(i) / U + 8) / 16, _c); col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b }
+        // the fade runs down the whole board, row to row, so a cap is a little bluer at its front edge
+        for (let i = 0; i < n; i++) { fade(1 - (frontRow - g.attributes.position.getZ(i)) / (5 * U), _c); col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b }
         g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aKey', new THREE.BufferAttribute(key, 1))
         geos.push(g)
       }
@@ -378,41 +333,21 @@ export class Desk {
       }
     }
 
-    // its cable: out of the back of the case, a coil, and away behind the monitor
+    // its cable, black: out of the back of the case, a turn, a coil lying along the back of the board, and
+    // then straight back and up into the underside of the monitor
     const backY = onMat + Math.sin(KB_TILT) * KB_D + 0.011, backZ = KB_AT.z - Math.cos(KB_TILT) * KB_D
-    const px = KB_AT.x - 0.09
-    const lead = [V(px, backY, backZ + 0.002), V(px, backY, backZ - 0.022), V(px - 0.012, onMat + 0.012, backZ - 0.05), V(px - 0.04, onMat + 0.0085, backZ - 0.066)]
+    const px = KB_AT.x - 0.09, lie = onMat + 0.0083, CR = 0.0062, mx = 0.112
+    const lead = [V(px, backY, backZ + 0.002), V(px, backY, backZ - 0.02), V(px + 0.003, onMat + 0.012, backZ - 0.04), V(px + 0.018, lie, backZ - 0.05)]
     const coil = []
-    const c0 = V(px - 0.06, onMat + 0.0085, backZ - 0.074), c1 = V(px - 0.2, onMat + 0.0085, backZ - 0.112), dir = c1.clone().sub(c0), side = V(-dir.z, 0, dir.x).normalize()
-    for (let i = 0; i <= 160; i++) { const t = i / 160, a = t * Math.PI * 2 * 16; coil.push(c0.clone().addScaledVector(dir, t).addScaledVector(side, Math.cos(a) * 0.0062).add(V(0, Math.sin(a) * 0.0062, 0))) }
-    const tail = [V(px - 0.24, TOP + 0.007, backZ - 0.13), V(px - 0.3, TOP + 0.005, SCREEN.z - 0.02), V(px - 0.2, TOP + 0.005, SCREEN.z - 0.1), V(-0.03, TOP + 0.02, SCREEN.z - 0.075), V(-0.012, TOP + 0.1, SCREEN.z - 0.072)]
-    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...lead, ...coil, ...tail], false, 'centripetal'), 460, 0.0021, 5), mat('#eaeff5', { rough: 0.6 })).castShadow = false
-    add(new THREE.CylinderGeometry(0.0034, 0.0034, 0.014, 10), mat('#cfd6de', { rough: 0.3, metal: 0.9, env }), px, backY, backZ - 0.006).rotation.x = Math.PI / 2   // the plug's metal sleeve
-
-    // ── a plant at the back left: a turned clay pot, a dozen arching leaves ──
-    const pot = V(-0.53, TOP, -0.19)
-    add(turned([[0, 0], [0.036, 0], [0.047, 0.07], [0.051, 0.072], [0.051, 0.084], [0.045, 0.084], [0.043, 0.074], [0, 0.074]], 26), mat('#c8724a', { rough: 0.85, side: THREE.DoubleSide }), pot.x, pot.y, pot.z)
-    add(turned([[0, 0.003], [0.058, 0.003], [0.06, 0.008], [0.05, 0.008], [0.048, 0.004], [0, 0.004]], 26), mat('#b9643f', { rough: 0.85 }), pot.x, pot.y - 0.003, pot.z)
-    const leaves = []
-    for (let i = 0; i < 13; i++) {
-      const t = i / 13, inner = i % 3 === 0, g = leafGeometry(inner ? 0.2 : 0.15 + (i % 4) * 0.012, inner ? 0.02 : 0.024, inner ? 0.75 : 1.25 + (i % 5) * 0.09)
-      g.rotateY(t * Math.PI * 2 + (i % 2) * 0.4); g.translate(pot.x, pot.y + 0.07, pot.z)
-      const col = new Float32Array(g.attributes.position.count * 3)
-      _c.set(inner ? '#58a05a' : i % 2 ? '#3f8a4c' : '#4b9655')
-      for (let k = 0; k < col.length; k += 3) { col[k] = _c.r; col[k + 1] = _c.g; col[k + 2] = _c.b }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-      leaves.push(g.toNonIndexed())
-    }
-    add(mergeGeometries(leaves), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }))
-    for (const g of leaves) g.dispose()
-
-    // ── a mug on a cork coaster, at the back right ──
-    const mug = V(0.52, TOP, -0.13), cream = mat('#f3ead9', { rough: 0.35, side: THREE.DoubleSide })
-    add(new THREE.CylinderGeometry(0.052, 0.052, 0.005, 28), mat('#c49a6c', { rough: 0.95 }), mug.x, mug.y + 0.0025, mug.z)
-    add(turned([[0, 0.002], [0.034, 0.002], [0.038, 0.006], [0.04, 0.085], [0.0375, 0.085], [0.0355, 0.012], [0, 0.012]], 30), cream, mug.x, mug.y + 0.005, mug.z)
-    add(new THREE.CircleGeometry(0.0368, 26), mat('#4a2c19', { rough: 0.3 }), mug.x, mug.y + 0.078, mug.z).rotation.x = -Math.PI / 2
-    const handle = add(new THREE.TorusGeometry(0.024, 0.0052, 10, 20, Math.PI * 1.15), cream, mug.x + 0.04, mug.y + 0.05, mug.z)
-    handle.rotation.z = -Math.PI * 0.575
+    const c0 = V(px + 0.034, lie, backZ - 0.052), c1 = V(px + 0.184, lie, backZ - 0.052), dir = c1.clone().sub(c0)
+    for (let i = 0; i <= 180; i++) { const t = i / 180, a = t * Math.PI * 2 * 18; coil.push(c0.clone().addScaledVector(dir, t).add(V(0, Math.sin(a) * CR, Math.cos(a) * CR))) }
+    const under = SCREEN.y - 0.006 - (SCREEN.h + 0.024) / 2
+    const tail = [V(px + 0.2, onMat + 0.004, backZ - 0.056), V(mx, onMat + 0.003, backZ - 0.085), V(mx, TOP + 0.004, SCREEN.z + 0.07), V(mx, TOP + 0.012, SCREEN.z + 0.03), V(mx, under - 0.03, SCREEN.z + 0.02), V(mx, under + 0.004, SCREEN.z + 0.019)]
+    const rubber = mat('#131417', { rough: 0.7 })
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...lead, ...coil, ...tail], false, 'centripetal'), 520, 0.0021, 5), rubber).castShadow = false
+    const sleeve = mat('#2a2d33', { rough: 0.35, metal: 0.85, env })
+    add(new THREE.CylinderGeometry(0.0034, 0.0034, 0.014, 10), sleeve, px, backY, backZ - 0.006).rotation.x = Math.PI / 2   // the plug's metal sleeve
+    add(new THREE.CylinderGeometry(0.0034, 0.0034, 0.012, 10), sleeve, mx, under - 0.004, SCREEN.z + 0.019)                 // and the one at the monitor
 
     // ── the chair, pushed back from the desk and turned a little, as he left it ──
     const chair = this.chair = new THREE.Group()

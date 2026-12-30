@@ -8,7 +8,7 @@ import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypt
 import { TYPING } from './clean.mjs'
 
 const MAX_AGE = 2 * 60 * 60 * 1000
-const sign = (secret, body) => createHmac('sha256', secret).update(body).digest('base64url').slice(0, 22)
+const sign = (secret, body) => createHmac('sha256', secret).update(body).digest('hex').slice(0, 32)   // (hex: a dash here would be read as the ticket's own divider)
 
 /** The signing key, made from a secret the server already holds (never the secret itself). */
 export const ticketKey = (secret) => createHash('sha256').update(`typing-desk-ticket:${secret}`).digest()

@@ -2439,7 +2439,7 @@ function setupTelescope() {
 // ── The Typing Desk ──────────────────────────────────────────────────────────
 // A desk on the meadow with a monitor, a mouse and Eric's own keyboard (scene/Desk.js). F at it and the camera
 // comes in over the keys: the words to type are on the monitor (ui/TypingDesk.js lays them over its screen),
-// every key he presses goes down on the board, and after 30 seconds his speed can go on the board.
+// every key he presses goes down on the board, and after 10 seconds his speed can go on the board.
 const DESK_AT = [3.3, -1.1]                   // paces east and north of the island's middle (groundAt)
 const DESK_ZONE = 1.5                         // how near F works
 const DESK_SIZE = 1.1                         // built life-size; a touch larger beside him, as the world's other things are

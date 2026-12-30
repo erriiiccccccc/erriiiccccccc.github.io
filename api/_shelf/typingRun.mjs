@@ -1,4 +1,4 @@
-// One go at the Typing Desk: 30 seconds of common words, measured the way Monkeytype measures.
+// One go at the Typing Desk: 10 seconds of common words, measured the way Monkeytype measures.
 //
 // Letters go into the word he is on; a space moves to the next; backspace goes back, into the word
 // before too if it was left wrong. Letters past a word's end are kept (and count against him). The
@@ -15,7 +15,7 @@ import { TYPING, typingStats, cleanName, cleanBoard, rudeName } from './clean.mj
 const WORDS = ('the be of and a to in he have it that for they with as not on she at by this we you do but from or which one would all will there say who make when can more if no man out other so what time up go about than into could state only new year some take come these know see use get like then first any work now may such give over think most even find day also after way many must look before great back through long where much should well people down own just because good each those feel seem how high too place little world very still nation hand old life tell write become here show house both between need mean call develop under last right move thing general school never same another begin while number part turn real leave might want point form off child few small since against ask late home interest large person end open public follow during present without again hold govern around possible head consider word program problem however lead system set order eye plan run keep face fact group play stand increase early course change help line').split(' ')
 const EXTRA = 8                    // letters past a word's end that are kept
 const BACK = '\b', BACK_WORD = '\x7f'   // how a backspace is written in a run's keys
-const MAX_KEYS = 2400              // no 30 seconds holds more presses and backspaces than this
+const MAX_KEYS = 1200              // no run holds more presses and backspaces than this
 
 /** The same numbers every time from one seed (mulberry32). */
 function dealer(seed) {
@@ -143,7 +143,7 @@ export function replay({ seed, keys, at }) {
   for (const ch of keys) {
     if (ch === BACK || ch === BACK_WORD) { run.backspace(ch === BACK_WORD); continue }
     const t = at[k++]
-    if (!Number.isInteger(t) || t < last || t >= end) return null   // in order, inside the 30 seconds
+    if (!Number.isInteger(t) || t < last || t >= end) return null   // in order, inside the run's seconds
     last = t
     const before = run.keys
     run.type(ch, t)
@@ -180,12 +180,12 @@ export function cleanScore(raw) {
   // the same. And a real keyboard gives its keys one at a time, not a handful in the same instant.
   // (A phone's keyboard does hand over several letters at once, so its board is spared these two.)
   const gaps = run.at_.slice(1).map((t, i) => t - run.at_[i])
-  if (board === 'keys' && gaps.length >= 40) {
+  if (board === 'keys' && gaps.length >= 20) {
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length
     const spread = Math.sqrt(gaps.reduce((a, b) => a + (b - mean) ** 2, 0) / gaps.length) / (mean || 1)
     if (spread < TYPING.minSpread) return no('too even to be typed', 422)
     if (gaps.filter(g => g <= 2).length > gaps.length * 0.12) return no('too fast to be typed', 422)
-    if (new Set(gaps).size < Math.min(12, gaps.length / 4)) return no('too even to be typed', 422)
+    if (new Set(gaps).size < Math.min(10, gaps.length / 4)) return no('too even to be typed', 422)
   }
   return { ok: true, score: { board, name, ...s } }
 }

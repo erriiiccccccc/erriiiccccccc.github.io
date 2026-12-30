@@ -96,10 +96,10 @@ export function cleanPattern(raw) {
 }
 
 // ── The Typing Desk ─────────────────────────────────────────────────────────
-// One test for the whole world: 30 seconds of common words. Two boards, one for real keyboards and one
+// One test for the whole world: 10 seconds of common words (Eric, 30 Dec 2026: it was 30). Two boards, one for real keyboards and one
 // for phones. The speed is worked out here from what was typed, never taken from the visitor's own sum.
 export const TYPING = {
-  secs: 30,
+  secs: 10,
   show: 20,                         // places on a board
   keep: 25,                         // how many are stored per board: the rest are deleted
   cap:  { keys: 250, phone: 150 },  // words a minute nobody types for 30 seconds
