@@ -66,8 +66,10 @@ export class Fireworks {
   set onBurst(fn) { this.sim.onBurst = fn }
   /** `(name, x, y, z)`: something a show wants heard that is not a burst. */
   set onCue(fn) { this.sim.onCue = fn }
-  /** `(x, z) => y`: how high the water is under a point, in the group's own space (shells a show sends up leave from it). */
-  set sea(fn) { this.sim.sea = fn }
+  /** The ship's guns: `{ n, at(i) => [x, y, z] }` in the group's own space, gun 0 the cannon itself. A show's later shells leave them. */
+  set battery(b) { this.sim.battery = b }
+  /** `(i, x, y, z, dx, dy, dz)`: a show has fired gun `i`, and which way. */
+  set onGun(fn) { this.sim.onGun = fn }
 
   /** Send a shell up from `from` along `dir` (both in the group's own space; dir a unit vector). */
   launch(show, from, dir, speed, fuse) {

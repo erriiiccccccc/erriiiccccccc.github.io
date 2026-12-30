@@ -496,10 +496,10 @@ class Sfx {
   /** What a bigger show wants heard besides its bursts (scene/fireworkShows.js names them). */
   showCue(name) {
     if (!this._ok()) return
-    if (name === 'thump') {                 // a shell leaving the water, somewhere off: a soft low knock
-      if (this._throttle('fw-thump', 90)) return
-      this.tone(96, { type: 'sine', a: 0.002, d: 0.22, gain: 0.09, to: 52, verb: 0.5 })
-      this.noise({ a: 0.001, d: 0.06, gain: 0.05, type: 'lowpass', f: 900, fTo: 260, verb: 0.5 })
+    if (name === 'gun') {                   // one of her guns going off in a show: the cannon's thump, smaller and drier
+      if (this._throttle('fw-gun', 80)) return
+      this.tone(108, { type: 'sine', a: 0.002, d: 0.3, gain: 0.13, to: 44, verb: 0.35 })
+      this.noise({ a: 0.001, d: 0.07, gain: 0.11, type: 'lowpass', f: 2200, fTo: 520, verb: 0.35 })
     } else if (name === 'pop') {            // a small flower opening
       if (this._throttle('fw-pop', 45)) return
       this.noise({ a: 0.001, d: 0.1, gain: 0.06, type: 'bandpass', f: 900 + Math.random() * 900, q: 0.9, verb: 0.55 })

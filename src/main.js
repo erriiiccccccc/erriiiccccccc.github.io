@@ -57,6 +57,7 @@ import { Bottle } from './scene/Bottle.js'
 import { BottleNote } from './ui/BottleNote.js'
 import { PirateShip } from './scene/PirateShip.js'
 import { Cannon } from './scene/Cannon.js'
+import { Broadside } from './scene/Broadside.js'
 import { Fireworks, SHOWS, TIERS, Luck } from './scene/Fireworks.js'
 import { Dolphins } from './scene/Dolphins.js'
 import { PhoneBox, SITE_SCALE } from './scene/PhoneBox.js'
@@ -247,6 +248,7 @@ shipSky.add(burstLight)
 const dolphins = new Dolphins(ripples)
 planetGroup.add(dolphins.group)
 let cannon = null
+let broadside = null                         // the guns in her hull, which the big shows fire (scene/Broadside.js)
 
 // --- Lighting ---
 const lighting = new Lighting()
@@ -1455,8 +1457,9 @@ function tickRings(dt) {
 
 // ── The Pirate Ship: her cloth, her cannon, the dolphins alongside ──────────
 // The cannon stands on the main deck at her rail, muzzle out over the sea. F by it: the barrel swings
-// up, the fuse burns, and a shell goes up to burst over the water. Which show it is comes out of a
-// bag that is emptied before it is refilled, so all of them are seen before any comes round again.
+// up, the fuse burns, and a shell goes up to burst over the water. The big shows go on from there, and
+// everything more they send up leaves a gun: the cannon again, or the guns in her hull on its side
+// (Eric, 30 Dec 2026: "alot of these fireworks seem to require more than one cannons").
 const PIRATE_ISLAND = 'pirate_ship'
 const CANNON_SIZE = 0.8                       // the cannon is built life-size for a taller man; this sets it beside Eric
 const CANNON_AT = { z: 0.6, side: 1 }         // where along her (toward the bow from her middle) and at which rail (1: starboard)
@@ -1469,11 +1472,9 @@ const luck = new Luck()
 let _cnShot = null                            // what the lit fuse will send up: { show, tier, chain, fresh, seen, of }
 let _cnSpread = SHELL.spread                  // how wide the show the camera is watching opens
 let _cnBusyUntil = 0                          // the cannon waits while a Legendary plays (seconds on the page's clock)
-const _seaC = new THREE.Vector3()             // the planet's middle, in the fireworks' own space, and how far out its sea is
-let _seaR = 11
 let _burstGlow = 0
 const _burstColor = new THREE.Color()
-const _cnP = new THREE.Vector3(), _cnD = new THREE.Vector3(), _cnQ = new THREE.Quaternion()
+const _cnP = new THREE.Vector3(), _cnD = new THREE.Vector3(), _cnQ = new THREE.Quaternion(), _cnG = new THREE.Vector3()
 
 // While a shell is up, the camera draws back until both he and the burst are in the picture, at any
 // shape of screen, and comes home after. Where the burst will be is kept in the planet's own space,
@@ -1564,11 +1565,24 @@ async function setupPirateShip(model) {
     cannon.group.rotation.y = CANNON_AT.side > 0 ? Math.PI / 2 : -Math.PI / 2        // its muzzle (+Z) out over her side
     pirateShip.rig.add(cannon.group)
     lightWithIsland(cannon.group, PIRATE_ISLAND)
-    // the sea under the sky: the planet is small, so a shell that a show sends up a few steps to one side leaves
-    // from water that is already well below the ship's
-    shipSky.worldToLocal(planetGroup.getWorldPosition(_seaC))
-    _seaR = afloat.seaRadius(_cnD.copy(pirateShip.centre).normalize()) ?? pirateShip.centre.length()
-    fireworks.sea = (x, z) => _seaC.y + Math.sqrt(Math.max(0, _seaR * _seaR - (x - _seaC.x) ** 2 - (z - _seaC.z) ** 2))
+    // her guns: the cannon, then the ones in her hull on its side, the nearest first. Whatever a show sends up
+    // after its first shell leaves one of these mouths, with a flash and smoke there
+    const ports = pirateShip.gunPorts(CANNON_AT.side).sort((a, b) => Math.abs(a.z - CANNON_AT.z) - Math.abs(b.z - CANNON_AT.z))
+    broadside = new Broadside(ports, CANNON_AT.side)
+    pirateShip.rig.add(broadside.group)
+    fireworks.battery = {
+      n: 1 + broadside.count,
+      at: (i) => {
+        if (i === 0) cannon.mouth(_cnG); else broadside.mouth(i - 1, _cnG)
+        shipSky.updateWorldMatrix(true, false)
+        shipSky.worldToLocal(_cnG)
+        return [_cnG.x, _cnG.y, _cnG.z]
+      },
+    }
+    fireworks.onGun = (i) => {
+      if (i === 0) cannon.again(reducedMotion); else broadside.fire(i - 1, reducedMotion)
+      sfx.showCue('gun')
+    }
     cannon.onFuse = () => {
       // the roll is made as the fuse is lit, so the camera knows how far to draw back
       const now = performance.now() / 1000
@@ -1581,7 +1595,9 @@ async function setupPirateShip(model) {
       shipSky.updateWorldMatrix(true, false)
       _cnP.copy(at); shipSky.worldToLocal(_cnP)
       _cnD.copy(dir).applyQuaternion(shipSky.getWorldQuaternion(_cnQ).invert()).normalize()
-      fireworks.launch((_cnShot?.show ?? SHOWS[0]).key, _cnP, _cnD, SHELL.speed, SHELL.fuse)
+      const show = _cnShot?.show ?? SHOWS[0]
+      cannon.stayUp(SHELL.fuse + (show.secs ?? 0))     // (a show that goes on may fire it again: it stays up for it)
+      fireworks.launch(show.key, _cnP, _cnD, SHELL.speed, SHELL.fuse)
       _cnNamed = _cnShot
       sfx.cannon()
     }
@@ -1636,6 +1652,7 @@ function tickPirateShip(dt) {
     planetGroup.updateMatrixWorld(true)
   }
   cannon?.update(dt, reducedMotion)
+  broadside?.update(dt)
   tickCannonView(dt)
   fireworks.update(dt, camSystem.camera, renderer.domElement.height)
   if (_burstGlow > 0.001) {
@@ -4862,6 +4879,7 @@ if (import.meta.env.DEV) {
     get tricks() { return { canPat: canPat(), pat: patLucky, fetch: _fetch && { phase: _fetch.phase, t: _fetch.t }, fetchIn: _fetchIn, stay: _luckyStay, ball: { carried: snowball.carried, lying: snowball.lying, shown: snowball.mesh.visible }, sitting: !!lucky?.sitting } },
     get cam() { return camSystem },
     get cannon() { return cannon },
+    get broadside() { return broadside },
     get fireworks() { return fireworks }, luck,
     get dolphins() { return dolphins },
     fire(show) { return show ? fireShow(show) : cannon?.fire() },

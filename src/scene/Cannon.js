@@ -18,7 +18,7 @@ const TRUN_H = 0.66                  // and this high above the deck
 const REST = 5 * Math.PI / 180       // the muzzle's tilt as it stands
 const AIMED = 52 * Math.PI / 180     // and when it is about to fire
 const T_AIM = 0.9, T_FUSE = 0.55     // seconds to swing up, then for the fuse to burn
-const T_HOLD = 2.6                   // how long it stays up after the shot before coming down
+const T_HOLD = 2.6                   // how long it stays up after the shot before coming down (a show that goes on asks for longer)
 const T_LOWER = 1.3
 const READY = 1.5                    // after the shot, how soon it can be fired again
 
@@ -79,7 +79,7 @@ function endGrainTexture() {
     x.fillStyle = g; x.fillRect(0, 0, w, h)
   }))
 }
-function puffTexture() {
+export function puffTexture() {
   if (_puff) return _puff
   return (_puff = canvasTexture(96, 96, (x, w, h) => {
     let seed = 3
@@ -92,7 +92,7 @@ function puffTexture() {
     }
   }))
 }
-function flashTexture() {
+export function flashTexture() {
   if (_flash) return _flash
   return (_flash = canvasTexture(128, 128, (x, w, h) => {
     const g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2)
@@ -119,6 +119,7 @@ export class Cannon {
     this._t = -1                     // seconds since it was fired; below zero: at rest
     this._from = REST
     this._shot = false
+    this._hold = T_HOLD              // how long it stays up after this shot
     this._kick = 0; this._kickV = 0  // the carriage's recoil along its own Z, and how fast
     this._time = 0
 
@@ -335,7 +336,20 @@ export class Cannon {
     this._t = up ? T_AIM : 0
     this._shot = false
     this._fuseLit = false
+    this._hold = T_HOLD
     return true
+  }
+
+  /** Stay up this long after the shot (a show that goes on, and may fire it again). */
+  stayUp(seconds) { this._hold = Math.max(T_HOLD, seconds) }
+
+  /** It goes off again where it stands, for a show that fires it more than once: the flash, the smoke, a shorter kick. */
+  again(calm = false) { if (this._shot) this._puff(calm, 0.6) }
+
+  /** Where its mouth is now, in the world. */
+  mouth(out) {
+    this.group.updateWorldMatrix(true, true)
+    return this._muzzle.getWorldPosition(out)
   }
 
   /** Where shells leave it and which way, in the world, as it would stand fully aimed (for aiming the camera). */
@@ -362,8 +376,8 @@ export class Cannon {
         this._shot = true
         this._elev = AIMED
         this._bang(calm)
-      } else if (t > T_AIM + T_FUSE + T_HOLD) {
-        const k = (t - T_AIM - T_FUSE - T_HOLD) / T_LOWER
+      } else if (t > T_AIM + T_FUSE + this._hold) {
+        const k = (t - T_AIM - T_FUSE - this._hold) / T_LOWER
         this._elev = AIMED + (REST - AIMED) * ease(Math.min(1, k))
         if (k >= 1) this._t = -1
       }
@@ -405,7 +419,15 @@ export class Cannon {
     const at = this._muzzle.getWorldPosition(this._v)
     const dir = this._d.set(0, 0, 1).applyQuaternion(this._muzzle.getWorldQuaternion(this._q)).normalize()
     this.onFire?.(at, dir)
-    this._kickV = calm ? 0 : -2.4
+    this._puff(calm, 1)
+  }
+
+  /** What a shot looks like: the carriage thrown back, the flash, the smoke. `k`: how hard. */
+  _puff(calm, k) {
+    this.group.updateWorldMatrix(true, true)
+    const at = this._muzzle.getWorldPosition(this._v)
+    const dir = this._d.set(0, 0, 1).applyQuaternion(this._muzzle.getWorldQuaternion(this._q)).normalize()
+    this._kickV = calm ? 0 : -2.4 * k
     this._flash.material.opacity = 1
     this._flash.material.rotation = Math.random() * 6
     this._flash.scale.setScalar(0.5)

@@ -277,6 +277,39 @@ export class PirateShip {
   }
 
   /**
+   * The guns in her hull on one side (1: starboard): the face of each muzzle, in her own frame, bow first. They are part
+   * of her one mesh, so they are found by their shape: what stands furthest out from her side, between the water and the deck.
+   */
+  gunPorts(sign = 1) {
+    this.rig.updateWorldMatrix(true, false)
+    const inv = new THREE.Matrix4().copy(this.rig.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3(), side = []
+    let far = 0
+    for (const mesh of this._meshes) {
+      const pos = mesh.geometry.attributes.position
+      mesh.updateWorldMatrix(true, false)
+      m.copy(inv).multiply(mesh.matrixWorld)
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m)
+        if (v.x * sign <= 0 || v.y < 0.3 || v.y > 1.3) continue
+        side.push(v.clone())
+        far = Math.max(far, v.x * sign)
+      }
+    }
+    const faces = side.filter(p => p.x * sign > far - 0.08).sort((a, b) => b.z - a.z), ports = []
+    let run = []
+    const close = () => {
+      if (run.length >= 6) {
+        const c = run.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / run.length)
+        ports.push({ x: Math.max(...run.map(p => p.x * sign)) * sign, y: c.y, z: c.z })
+      }
+      run = []
+    }
+    for (const p of faces) { if (run.length && run[run.length - 1].z - p.z > 0.4) close(); run.push(p) }
+    close()
+    return ports
+  }
+
+  /**
    * @param {number} dt
    * @param {boolean} calm               reduced motion: she lies still
    * @param {THREE.Vector3|null} rider   where he stands on her deck (the planet's own space), or null when he is not aboard

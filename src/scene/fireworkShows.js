@@ -10,9 +10,15 @@
 // fuse bursts into its show. `SHOWS` is the list; add one by adding a function to it.
 //
 // Since 30 Dec 2026 a show can be more than one burst (Eric: "huge combo of fireworks", "those china
-// videos", "disneyland type"): it can ask for something `after` a while, send more shells up off the
-// water (`rise`), and say what should be heard (`cue`). Every show has a tier, and `Luck` at the foot
-// of this file deals them: the rare ones are rare, and firing again and again brings them nearer.
+// videos", "disneyland type"): it can ask for something `after` a while, send more shells up (`shell`),
+// and say what should be heard (`cue`). Every show has a tier, and `Luck` at the foot of this file
+// deals them: the rare ones are rare, and firing again and again brings them nearer.
+//
+// Everything leaves a gun (Eric, 30 Dec 2026: "alot of these fireworks seem to require more than one
+// cannons"). The ship has a `battery`: gun 0 is the cannon he fires, the others are the guns in her
+// hull, and a show's later shells, comets and dragons go up from those mouths (`gun`, `bang`,
+// `shell`), never from bare water or out of thin air. Whoever draws the ship is told each time one
+// goes off (`onGun`), for its flash, its smoke and its sound.
 
 const TAU = Math.PI * 2
 
@@ -58,8 +64,9 @@ export class FireworkSim {
     this.onCue = null                         // (name, x, y, z): something to be heard that is not a burst
     this.face = { rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0 }   // the viewer's right and up: flat shapes (the heart) face them
     this.gravity = 3.2
-    this.floor = null                         // how high the water is under the show (set when a shell is launched)
-    this.sea = null                           // (x, z) => how high the water is there, where it is not flat (the planet is small)
+    this.mouth = null                         // the cannon's last shot: { at, dir, speed, fuse } (set when a shell is launched)
+    this.battery = null                       // the ship's guns: { n, at(i) => [x, y, z] }, gun 0 the cannon itself; none: all leaves its mouth
+    this.onGun = null                         // (i, x, y, z, dx, dy, dz): gun `i` has gone off, and which way
     this._later = []                          // what is still to happen: { t, fn }
   }
 
@@ -68,8 +75,56 @@ export class FireworkSim {
   /** Do `fn(sim)` this many seconds from now. */
   after(delay, fn) { this._later.push({ t: this.time + delay, fn }) }
 
-  /** How high the water is under a point: where shells sent up by a show leave from. */
-  seaY(x, z) { return this.sea ? this.sea(x, z) : (this.floor ?? 0) }
+  /** How many guns the ship has. */
+  get guns() { return Math.max(1, this.battery?.n ?? 1) }
+
+  /** Where gun `i` fires from. Past the last they come round again; gun 0 is the cannon's own mouth. */
+  gun(i) {
+    const n = this.guns
+    i = ((i % n) + n) % n
+    return this.battery?.at(i) || this.mouth?.at || [0, 0, 0]
+  }
+
+  /** The guns, from the left of the picture to the right: a show sends each shell up from the gun on its own side. */
+  across() {
+    const { H } = axes(this), list = []
+    for (let i = 0; i < this.guns; i++) { const a = this.gun(i); list.push([a[0] * H[0] + a[2] * H[2], i]) }
+    return list.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(e => e[1])
+  }
+  /** The gun for a place `u` across the picture, -1 (far left) to 1 (far right). */
+  gunFor(u) {
+    const order = this.across(), f = (Math.max(-1, Math.min(1, u)) + 1) / 2 * (order.length - 1)
+    return order[u < 0 ? Math.floor(f + 1e-6) : Math.ceil(f - 1e-6)]
+  }
+
+  /** Gun `i` goes off toward `d` (a unit vector): sparks from its mouth, and whoever draws it is told. Returns its mouth. */
+  bang(i, d, c = PAL.gold, n = 9) {
+    const a = this.gun(i)
+    mine(this, a, d, c, n)
+    this.onGun?.(((i % this.guns) + this.guns) % this.guns, a[0], a[1], a[2], d[0], d[1], d[2])
+    return a
+  }
+
+  /** A shell from gun `i` that is at `b` when its fuse ends, where `then(sim, x, y, z)` happens. `o.sparks`: at its mouth. */
+  shell(i, b, fuse, then, o = {}) {
+    const a = this.gun(i), v = this._toward(a, b, fuse), l = Math.hypot(v[0], v[1], v[2]) || 1
+    this.bang(i, [v[0] / l, v[1] / l, v[2] / l], o.c1 || PAL.gold, o.sparks ?? 9)
+    return this.rise(a, b, fuse, then, o)
+  }
+
+  /** How fast a shell must leave `a` to be at `b` after `fuse` seconds, climbing the way the cannon's does. */
+  _toward(a, b, fuse) {
+    const k = 0.55, g = this.gravity * 0.55, E = (1 - Math.exp(-k * fuse)) / k
+    return [(b[0] - a[0]) / E, (b[1] - a[1] + g * fuse / k) / E - g / k, (b[2] - a[2]) / E]
+  }
+
+  /** Where the cannon's shell is `t` seconds after it left the mouth, and (at `out`) how it is moving. */
+  flown(t, out = null) {
+    const m = this.mouth, k = 0.55, g = this.gravity * 0.55, e = Math.exp(-k * t), E = (1 - e) / k
+    const vx = m.dir[0] * m.speed, vy = m.dir[1] * m.speed, vz = m.dir[2] * m.speed
+    if (out) { out[0] = vx * e; out[1] = (vy + g / k) * e - g / k; out[2] = vz * e }
+    return [m.at[0] + vx * E, m.at[1] + (vy + g / k) * E - g * t / k, m.at[2] + vz * E]
+  }
 
   /** Something to be heard. */
   cue(name, x = 0, y = 0, z = 0) { this.onCue?.(name, x, y, z) }
@@ -79,9 +134,8 @@ export class FireworkSim {
    * cannon's does: fast at first, slowing, shedding sparks.
    */
   rise(a, b, fuse, then, o = {}) {
-    const k = 0.55, g = this.gravity * 0.55, E = (1 - Math.exp(-k * fuse)) / k
-    return this.spawn(SHELL, a[0], a[1], a[2], (b[0] - a[0]) / E, (b[1] - a[1] + g * fuse / k) / E - g / k, (b[2] - a[2]) / E,
-      o.c0 || PAL.white, o.c1 || PAL.gold, fuse, o.size ?? 0.3, k, 0.55, o.trail ?? 0.016, 0.4, then)
+    const v = this._toward(a, b, fuse)
+    return this.spawn(SHELL, a[0], a[1], a[2], v[0], v[1], v[2], o.c0 || PAL.white, o.c1 || PAL.gold, fuse, o.size ?? 0.3, 0.55, 0.55, o.trail ?? 0.016, 0.4, then)
   }
 
   spawn(kind, x, y, z, vx, vy, vz, c0, c1, life, size, drag, grav, trail = 0, tw = 0, then = null, split = 0) {
@@ -121,9 +175,10 @@ export class FireworkSim {
    */
   launch(show, from, dir, speed = 15, fuse = 1.05) {
     const s = SHOWS.find(k => k.key === show) || SHOWS[0]
-    this.floor = from[1] - 1.1                 // the cannon's mouth is about this far over the water
+    this.mouth = { at: [from[0], from[1], from[2]], dir: [dir[0], dir[1], dir[2]], speed, fuse }
     this.spawn(SHELL, from[0], from[1], from[2], dir[0] * speed, dir[1] * speed, dir[2] * speed,
       PAL.white, PAL.gold, fuse, 0.34, 0.55, 0.55, 0.012, 0.4, (sim, x, y, z) => sim.burst(s.key, x, y, z))
+    s.onWay?.(this)                            // (what a show does while its shell is still climbing)
   }
 
   /** A show, bursting at a point. `part`: it is one burst of a bigger show, not the show the cannon fired. */
@@ -254,12 +309,12 @@ function bloom(sim, x, y, z, n, v, c0, c1, o = {}) {
 const crackle = (n = 6, c = PAL.silver, v = 2.1) => (s, px, py, pz) => {
   for (const d of ball(n, s.rnd)) s.star(px, py, pz, d[0] * v, d[1] * v, d[2] * v, PAL.white, c, { life: 0.4 + s.rnd() * 0.35, size: 0.24, drag: 3, grav: 0.3, tw: 1 })
 }
-/** Sparks thrown up off the water where a shell leaves it. */
-function mine(sim, a, c = PAL.gold, n = 14) {
+/** Sparks thrown out of a gun's mouth at `a` along `d`, the way it fired. */
+function mine(sim, a, d, c = PAL.gold, n = 9) {
   const r = sim.rnd
   for (let i = 0; i < n; i++) {
-    const t = r() * TAU, s = r() * 0.9
-    sim.star(a[0], a[1], a[2], Math.cos(t) * s, 2.2 + r() * 2.8, Math.sin(t) * s, PAL.white, c, { life: 0.45 + r() * 0.4, size: 0.22, drag: 1.6, grav: 1, tw: 0.6 })
+    const v = 1.6 + r() * 3.4
+    sim.star(a[0], a[1], a[2], d[0] * v + (r() - 0.5) * 1.5, d[1] * v + (r() - 0.5) * 1.5, d[2] * v + (r() - 0.5) * 1.5, PAL.white, c, { life: 0.3 + r() * 0.35, size: 0.2, drag: 2.2, grav: 0.8, tw: 0.6 })
   }
 }
 /** A gold crown: long tails that hang and fall a long way, with glitter where they end. `k`: how big. */
@@ -280,10 +335,63 @@ function salute(sim, x, y, z) {
 }
 const DEG = Math.PI / 180
 
+const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l] }
+
+// ── the Sky Ladder ───────────────────────────────────────────────────────────
+const LADDER_BURN = 4.2                 // seconds a rung burns: long enough for the whole ladder to stand alight at once
+/**
+ * The ladder's line: the way the cannon's shell flies to where it bursts, and on from there the way it was going,
+ * bending up until it stands straight. One entry per rung: where it is (`p`), the way the ladder runs there (`d`),
+ * how far up the ladder it is (`s`) and when the fire reaches it (`t`, seconds after the shot).
+ */
+function ladderLine(sim) {
+  const m = sim.mouth, gap = 0.5, rungs = [], v = [0, 0, 0]
+  let last = m.at, run = 0, next = 0.3
+  const step = (p, d, t) => {
+    run += Math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]); last = p
+    if (run < next) return false
+    rungs.push({ p, d, s: run, t }); next += gap
+    return true
+  }
+  for (let t = 0.004; t <= m.fuse; t += 0.004) { const p = sim.flown(t, v); step(p, unit(v), t + 0.03) }
+  const B = sim.flown(m.fuse, v), d = unit(v)
+  const Q1 = [B[0] + d[0] * 3, B[1] + d[1] * 3, B[2] + d[2] * 3], Q2 = [Q1[0], Q1[1] + 4.4, Q1[2]]
+  let t = m.fuse + 0.15
+  for (let u = 0.002; u <= 1; u += 0.002) {
+    const a = 1 - u
+    const p = [a * a * B[0] + 2 * a * u * Q1[0] + u * u * Q2[0], a * a * B[1] + 2 * a * u * Q1[1] + u * u * Q2[1], a * a * B[2] + 2 * a * u * Q1[2] + u * u * Q2[2]]
+    const way = unit([a * (Q1[0] - B[0]) + u * (Q2[0] - Q1[0]), a * (Q1[1] - B[1]) + u * (Q2[1] - Q1[1]), a * (Q1[2] - B[2]) + u * (Q2[2] - Q1[2])])
+    if (step(p, way, t + 0.105)) t += 0.105
+  }
+  return rungs
+}
+/** Rung `i` catches: the rung itself, and the two rails from it as far as the next. */
+function lightRung(sim, rungs, i, burn) {
+  const r = sim.rnd, { N, H } = axes(sim)
+  // its two ends: across the ladder, square to the way it runs and as flat to whoever is watching as it can be.
+  // The ladder comes out of the cannon's mouth narrow and opens to its full width a few rungs up.
+  const ends = (R) => {
+    let w = [N[1] * R.d[2] - N[2] * R.d[1], N[2] * R.d[0] - N[0] * R.d[2], N[0] * R.d[1] - N[1] * R.d[0]]
+    if (Math.hypot(w[0], w[1], w[2]) < 0.2) w = H
+    w = unit(w)
+    const k = Math.min(1, R.s / 3.4), half = 0.14 + 0.91 * k * k * (3 - 2 * k)
+    return [[R.p[0] - w[0] * half, R.p[1] - w[1] * half, R.p[2] - w[2] * half], [R.p[0] + w[0] * half, R.p[1] + w[1] * half, R.p[2] + w[2] * half], half]
+  }
+  // (a spark of it burns where it is; the big ones at each joint drip fire)
+  const spark = (p, big) => sim.star(p[0], p[1], p[2], (r() - 0.5) * 0.1, 0.04 + r() * 0.08, (r() - 0.5) * 0.1, PAL.white, big ? PAL.gold : PAL.amber,
+    { life: burn * (0.9 + r() * 0.2), size: big ? 0.44 : 0.33, drag: 1, grav: 0, tw: 0.4, trail: big ? 0.11 : 0 })
+  const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]
+  const [L, R, half] = ends(rungs[i]), n = Math.max(2, Math.round(half / 1.05 * 8))
+  for (let j = 1; j < n; j++) spark(mix(L, R, j / n), j === n >> 1 && i % 2 === 0)
+  const up = rungs[i + 1] ? ends(rungs[i + 1]) : null
+  for (let j = 0; j < 5; j++) { spark(up ? mix(L, up[0], j / 5) : L, j === 0); spark(up ? mix(R, up[1], j / 5) : R, j === 0); if (!up) break }
+}
+
 // ── the shows ────────────────────────────────────────────────────────────────
 // Each: key, its tier (0 Common, 1 Rare, 2 Epic, 3 Legendary), the name a visitor sees, a line about it, and
 // make(sim, x, y, z). Also, where they are not the usual: `spread` (how wide the show opens, for the camera), `secs`
-// (how long it goes on after its first burst), `flash` (its light's colour), `tail` (its sparks' own sound).
+// (how long it goes on after its first burst), `flash` (its light's colour), `tail` (its sparks' own sound), and
+// `onWay(sim)` (what it does while its shell is still climbing).
 export const SHOWS = [
   {
     key: 'peony', tier: 0, name: 'Peony', blurb: 'The classic: a round ball of colour with a bright heart of another.',
@@ -557,99 +665,117 @@ export const SHOWS = [
     },
   },
   {
-    key: 'falls', tier: 2, name: 'Golden Falls', spread: 9.5, secs: 7, blurb: 'A line of fire lights across the sky and pours gold down to the sea for as long as it burns.',
+    key: 'falls', tier: 2, name: 'Golden Falls', spread: 9.5, secs: 7, blurb: 'The shell throws a comet to each hand. The line they draw across the sky catches, and pours gold down to the sea for as long as it burns.',
     flash: PAL.gold,
     make(sim, x, y, z) {
-      const r = sim.rnd, { H } = axes(sim), wide = 13, burn = 3.6, top = y + 1.2
-      // it lights from the middle out to both ends
+      const r = sim.rnd, { H } = axes(sim), wide = 13, burn = 3.6, out = 0.5
+      // the line the two comets draw: level in the middle and drooping toward its ends, as anything thrown does
+      const at = (u) => [x + H[0] * u * wide, y + 0.35 - 3.6 * u * u, z + H[2] * u * wide]
+      // the comets themselves: a bright head going out each way from the burst, throwing sparks back
+      for (const sd of [-1, 1]) {
+        for (let n = 0; n * 0.014 < out; n++) {
+          sim.after(n * 0.014, s => {
+            const p = at(sd * 0.5 * (n * 0.014 / out))
+            s.star(p[0], p[1], p[2], 0, 0, 0, PAL.white, PAL.gold, { life: 0.08, size: 1.0, drag: 1, grav: 0 })
+            s.star(p[0], p[1], p[2], -H[0] * sd * 2 + (r() - 0.5), 0.5 + r(), -H[2] * sd * 2 + (r() - 0.5), PAL.white, PAL.amber, { life: 0.4, size: 0.22, drag: 1.4, grav: 0.4, tw: 0.5 })
+          })
+        }
+      }
+      // what they leave burning behind them
       for (let i = 0; i < 46; i++) {
-        const u = i / 45 - 0.5
-        sim.after(Math.abs(u) * 1.0, s => s.star(x + H[0] * u * wide, top, z + H[2] * u * wide, 0, 0, 0, PAL.white, PAL.gold, { life: burn + 0.5 - Math.abs(u), size: 0.3, drag: 1, grav: 0, tw: 0.35 }))
+        const u = i / 45 - 0.5, p = at(u)
+        sim.after(Math.abs(u) * 2 * out, s => s.star(p[0], p[1], p[2], 0, 0, 0, PAL.white, PAL.gold, { life: burn + 0.5 - Math.abs(u), size: 0.3, drag: 1, grav: 0, tw: 0.35 }))
       }
       for (let k = 0; k < burn / 0.055; k++) {
         sim.after(0.1 + k * 0.055, s => {
-          const open = Math.min(1, (k * 0.055 + 0.15) / 0.5)
+          const open = Math.min(1, (k * 0.055 + 0.15) / out)
           for (let i = 0; i < 15; i++) {
-            const u = (r() - 0.5) * open
-            s.star(x + H[0] * u * wide, top, z + H[2] * u * wide, (r() - 0.5) * 0.3, -0.4 - r() * 1.3, (r() - 0.5) * 0.3, PAL.white, r() < 0.8 ? PAL.gold : PAL.amber,
+            const p = at((r() - 0.5) * open)
+            s.star(p[0], p[1], p[2], (r() - 0.5) * 0.3, -0.4 - r() * 1.3, (r() - 0.5) * 0.3, PAL.white, r() < 0.8 ? PAL.gold : PAL.amber,
               { life: 2.7 * (0.65 + r() * 0.7), size: 0.2 + r() * 0.09, drag: 0.8, grav: 1.1, tw: 0.55 })
           }
         })
       }
-      sim.cue('sizzle', x, top, z)
+      sim.cue('sizzle', x, y, z)
     },
   },
   {
-    key: 'bouquet', tier: 2, name: 'Bouquet', spread: 9.5, secs: 5.4, blurb: 'The cannon calls, and five shells answer off the water: five flowers at once, each its own colour, and gold over them all.',
+    key: 'bouquet', tier: 2, name: 'Bouquet', spread: 9.5, secs: 5.4, blurb: 'The cannon calls, and the guns in her hull answer: five flowers at once, each its own colour, and gold over them all.',
     flash: PAL.gold,
     make(sim, x, y, z) {
-      const r = sim.rnd, { H } = axes(sim), foot = (px, pz) => [px, sim.seaY(px, pz), pz]
+      const r = sim.rnd, { H } = axes(sim)
       bloom(sim, x, y, z, 70, 2.6, PAL.white, PAL.gold, { life: 1.1, size: 0.26, drag: 1.8, grav: 0.3, tw: 1, jit: 0.5 })
       const cols = ['rose', 'cyan', 'violet', 'mint', 'red', 'blue', 'lime', 'pink'], from = Math.floor(r() * cols.length)
       const side = [-6.2, -3.1, 0, 3.1, 6.2], up = [-1.6, 0.9, 2.6, 0.9, -1.6]
       side.forEach((sx, i) => sim.after(0.35 + i * 0.1, s => {
-        const a = foot(x + H[0] * sx * 0.7, z + H[2] * sx * 0.7), b = [x + H[0] * sx, y + up[i], z + H[2] * sx], c = PAL[cols[(from + i) % cols.length]]
-        mine(s, a, c); s.cue('thump', a[0], a[1], a[2])
-        s.rise(a, b, 0.85, (q, px, py, pz) => {
+        const b = [x + H[0] * sx, y + up[i], z + H[2] * sx], c = PAL[cols[(from + i) % cols.length]]
+        s.shell(s.gunFor(sx / 6.2), b, 0.85, (q, px, py, pz) => {
           q.flash(px, py, pz, c)
           bloom(q, px, py, pz, 150, 5.6, PAL.white, c, { life: 1.7, size: 0.33, drag: 1.55, grav: 0.42, trail: 0.07, tw: 0.25 })
           bloom(q, px, py, pz, 44, 2.5, PAL.white, PAL.gold, { life: 1.4, size: 0.28, drag: 1.6, grav: 0.4, tw: 0.6 })
           q.onBurst?.(SHOWS[0], px, py, pz, true)
-        })
+        }, { c1: c })
       }))
-      sim.after(2.2, s => { const a = foot(x, z), b = [x, y + 3.4, z]; mine(s, a); s.cue('thump', a[0], a[1], a[2]); s.rise(a, b, 0.8, (q, px, py, pz) => { q.flash(px, py, pz); crown(q, px, py, pz, 0.92, 110); q.onBurst?.(SHOWS.find(k => k.key === 'kamuro'), px, py, pz, true) }) })
+      // and the cannon once more, for the gold
+      sim.after(2.2, s => s.shell(0, [x, y + 3.4, z], 0.8, (q, px, py, pz) => { q.flash(px, py, pz); crown(q, px, py, pz, 0.92, 110); q.onBurst?.(SHOWS.find(k => k.key === 'kamuro'), px, py, pz, true) }))
     },
   },
   {
-    key: 'ladder', tier: 3, name: 'Sky Ladder', spread: 12, secs: 9, blurb: 'A ladder of fire that climbs rung by rung from the sea, past where shells burst, up toward the stars.',
+    key: 'ladder', tier: 3, name: 'Sky Ladder', spread: 13, secs: 9, blurb: 'A ladder of fire that climbs out of the cannon behind its shell, rung by rung, past where shells burst and up toward the stars.',
     flash: PAL.gold,
+    // the lower rungs catch behind the shell while it is still climbing
+    onWay(sim) {
+      const rungs = ladderLine(sim), fuse = sim.mouth.fuse
+      rungs.forEach((R, i) => { if (R.t <= fuse) sim.after(R.t, s => { lightRung(s, rungs, i, LADDER_BURN); if (i % 4 === 0) s.cue('rung', R.p[0], R.p[1], R.p[2]) }) })
+      sim.cue('climb', sim.mouth.at[0], sim.mouth.at[1], sim.mouth.at[2])
+    },
     make(sim, x, y, z) {
-      const r = sim.rnd, { H } = axes(sim), fl = sim.seaY(x, z)
+      const rungs = ladderLine(sim), fuse = sim.mouth.fuse
       bloom(sim, x, y, z, 60, 2.4, PAL.white, PAL.gold, { life: 0.9, size: 0.26, drag: 1.8, grav: 0.3, tw: 1, jit: 0.5 })
-      const rungs = 28, gap = 0.5, half = 1.05, each = 0.095, burn = 3.3, t0 = 0.45
-      // (a spark of it burns where it is; the big ones at each joint drip fire)
-      const spark = (s, px, py, pz, big) => s.star(px, py, pz, (r() - 0.5) * 0.1, 0.04 + r() * 0.08, (r() - 0.5) * 0.1, PAL.white, big ? PAL.gold : PAL.amber,
-        { life: burn * (0.9 + r() * 0.2), size: big ? 0.44 : 0.33, drag: 1, grav: 0, tw: 0.4, trail: big ? 0.11 : 0 })
-      for (let i = 0; i < rungs; i++) {
-        sim.after(t0 + i * each, s => {
-          const h = fl + 0.3 + i * gap
-          // the two rails, and the rung between them
-          for (const sd of [-1, 1]) for (let j = 0; j < 5; j++) spark(s, x + H[0] * sd * half, h + (j / 5) * gap, z + H[2] * sd * half, j === 0)
-          for (let j = 1; j < 8; j++) { const u = (j / 8 - 0.5) * 2 * half; spark(s, x + H[0] * u, h, z + H[2] * u, j === 4 && i % 2 === 0) }
-          if (i % 4 === 0) s.cue('rung', x, h, z)
-        })
-      }
+      // and on up from where the shell burst, slower the higher it gets
+      rungs.forEach((R, i) => { if (R.t > fuse) sim.after(R.t - fuse, s => { lightRung(s, rungs, i, LADDER_BURN); if (i % 4 === 0) s.cue('rung', R.p[0], R.p[1], R.p[2]) }) })
       // it is lit to the top: the sky opens over it
-      const topT = t0 + rungs * each + 0.25, top = fl + 0.3 + rungs * gap + 1.4
-      sim.after(topT, s => {
-        s.flash(x, top, z, PAL.white, 8)
-        bloom(s, x, top, z, 130, 5.6, PAL.white, PAL.silver, { life: 2.2, size: 0.3, drag: 1.7, grav: 0.2, tw: 1, jit: 0.4 })
-        crown(s, x, top, z, 0.82, 120)
-        s.onBurst?.(SHOWS.find(k => k.key === 'kamuro'), x, top, z, true)
+      const end = rungs[rungs.length - 1], top = [end.p[0], end.p[1] + 1.2, end.p[2]]
+      sim.after(end.t - fuse + 0.3, s => {
+        s.flash(top[0], top[1], top[2], PAL.white, 8)
+        bloom(s, top[0], top[1], top[2], 130, 5.6, PAL.white, PAL.silver, { life: 2.2, size: 0.3, drag: 1.7, grav: 0.2, tw: 1, jit: 0.4 })
+        crown(s, top[0], top[1], top[2], 0.82, 120)
+        s.onBurst?.(SHOWS.find(k => k.key === 'kamuro'), top[0], top[1], top[2], true)
       })
-      sim.cue('climb', x, fl, z)
     },
   },
   {
-    key: 'dragons', tier: 3, name: 'Two Dragons', spread: 11, secs: 9, blurb: 'A gold dragon and a red one swim round the sky after a pearl, closer and closer, until they have it.',
+    key: 'dragons', tier: 3, name: 'Two Dragons', spread: 11, secs: 9, blurb: 'The cannon throws up a pearl. A gold dragon and a red one leave her guns after it and swim round the sky, closer and closer, until they have it.',
     flash: PAL.red,
     make(sim, x, y, z) {
-      const r = sim.rnd, { H, D } = axes(sim), turn = r() * TAU, way = r() < 0.5 ? 1 : -1, T = 4.6, tick = 0.02
+      const r = sim.rnd, { H, D } = axes(sim), turn = r() * TAU, way = r() < 0.5 ? 1 : -1, T = 4.6, tick = 0.02, join = 0.24
       const cy = y + 1
-      // the pearl they are after: a small bright ball that waits in the middle
+      // the pearl they are after: a small bright ball that waits in the middle (it is what the cannon's shell was)
       bloom(sim, x, cy, z, 46, 0.5, PAL.white, PAL.rose, { life: T + 0.2, size: 0.3, drag: 2.2, grav: 0, tw: 0.7, jit: 0.9 })
-      const head = (k, s) => {
+      // the ring each swims round it, closing
+      const ring = (k, s) => {
         const th = Math.PI * k + way * TAU * 1.4 * s + turn, rr = 9.4 * Math.pow(1 - s, 0.8) + 1.3 * Math.sin(TAU * 7 * s + k * 2) * (1 - s * 0.75)
         const px = Math.cos(th) * rr, py = Math.sin(th) * rr * 0.56, pz = Math.sin(th * 2 + k) * 1.1 * (1 - s)
         return [x + H[0] * px + D[0] * pz, cy + py, z + H[2] * px + D[2] * pz]
       }
+      // Each leaves a gun: the gold one the cannon, the red one the gun in her hull beside it. It climbs out the way the
+      // gun threw it and bends into its ring as it comes up to it.
+      const from = [0, 1].map(k => sim.gun(k)), to = from.map((a, k) => { const p = ring(k, join); return [p[0] - a[0], p[1] - a[1], p[2] - a[2]] })
+      const head = (k, s) => {
+        const p = ring(k, s)
+        if (s >= join) return p
+        const u = s / join, w = u * u * (3 - 2 * u), a = from[k], e = u * 0.85
+        return [(a[0] + to[k][0] * e) * (1 - w) + p[0] * w, (a[1] + to[k][1] * e) * (1 - w) + p[1] * w, (a[2] + to[k][2] * e) * (1 - w) + p[2] * w]
+      }
       const skin = [[PAL.gold, PAL.amber, PAL.white], [PAL.red, PAL.ember, PAL.gold]]
+      sim.after(0.25, s => { for (let k = 0; k < 2; k++) s.bang(k, unit(to[k]), skin[k][0], 16) })
       for (let k = 0; k < 2; k++) {
         for (let n = 0; n * tick < T; n++) {
           sim.after(0.25 + n * tick, s => {
             const u = n * tick / T, p = head(k, u), q = head(k, Math.max(0, u - 0.004)), [body, cool, spine] = skin[k]
+            const fat = 0.72 * Math.min(1, 0.25 + u / 0.07)          // (it comes out of the gun thin)
             // the body: what the head leaves where it has been, thick, and thinner toward the tail as it goes out
-            for (let j = 0; j < 4; j++) s.star(p[0] + (r() - 0.5) * 0.72, p[1] + (r() - 0.5) * 0.72, p[2] + (r() - 0.5) * 0.72, (r() - 0.5) * 0.2, (r() - 0.5) * 0.2, (r() - 0.5) * 0.2, body, cool, { life: 1.25 * (0.8 + r() * 0.4), size: 0.4, drag: 1, grav: 0.04, tw: 0.25 })
+            for (let j = 0; j < 4; j++) s.star(p[0] + (r() - 0.5) * fat, p[1] + (r() - 0.5) * fat, p[2] + (r() - 0.5) * fat, (r() - 0.5) * 0.2, (r() - 0.5) * 0.2, (r() - 0.5) * 0.2, body, cool, { life: 1.25 * (0.8 + r() * 0.4), size: 0.4, drag: 1, grav: 0.04, tw: 0.25 })
             s.star(p[0], p[1], p[2], 0, 0, 0, PAL.white, spine, { life: 1.05, size: 0.32, drag: 1, grav: 0 })
             // the head itself, always the brightest thing, and two whiskers thrown back from it
             s.star(p[0], p[1], p[2], 0, 0, 0, PAL.white, spine, { life: 0.08, size: 1.15, drag: 1, grav: 0 })
@@ -671,32 +797,35 @@ export const SHOWS = [
     },
   },
   {
-    key: 'finale', tier: 3, name: 'Grand Finale', spread: 12, secs: 13.5, blurb: 'Everything at once: comets swept across the water, a sky full of shells, white cracks from end to end, and one gold crown over it all.',
+    key: 'finale', tier: 3, name: 'Grand Finale', spread: 12, secs: 13.5, blurb: 'Every gun she has, again and again: a fan of comets swept across the sky, a sky full of shells, white cracks from end to end, and one last broadside with a gold crown over it all.',
     flash: PAL.white,
     make(sim, x, y, z) {
       const r = sim.rnd, { H, D } = axes(sim)
       const sky = (side, up = 0, deep = 0) => [x + H[0] * side + D[0] * deep, y + up, z + H[2] * side + D[2] * deep]
-      const foot = (side) => { const px = x + H[0] * side, pz = z + H[2] * side; return [px, sim.seaY(px, pz), pz] }
       const cols = ['rose', 'cyan', 'violet', 'mint', 'red', 'blue', 'lime', 'pink', 'amber']
       // 1. the cannon's own shell: white and gold
       bloom(sim, x, y, z, 190, 6.6, PAL.white, PAL.gold, { life: 1.6, size: 0.33, drag: 1.55, grav: 0.4, trail: 0.07, tw: 0.3 })
       bloom(sim, x, y, z, 60, 3, PAL.white, PAL.silver, { life: 1.3, size: 0.28, drag: 1.6, grav: 0.4, tw: 1 })
-      // 2. comets off the water, swept from one end to the other in gold and back again in silver, fanned like a peacock's tail
-      const comet = (s, side, c) => {
-        const a = foot(side), tilt = side / 8 * 0.62, v = 13.5
-        mine(s, a, c, 7)
-        s.star(a[0], a[1], a[2], H[0] * Math.sin(tilt) * v, Math.cos(tilt) * v, H[2] * Math.sin(tilt) * v, PAL.white, c, { life: 1.45, size: 0.5, drag: 1.1, grav: 0.8, trail: 0.009, then: crackle(8, c) })
+      // 2. comets from her guns, one after another: a fan swept from over her masts out across the water in gold and
+      //    back again in silver, like a peacock's tail (it leans the way the show lies from her)
+      const comet = (s, i, c) => {
+        const a = s.gun(i)
+        let hx = x - a[0], hz = z - a[2]
+        const hl = Math.hypot(hx, hz) || 1, tilt = -0.25 + 1.3 * (i / 10), v = 13.5
+        hx /= hl; hz /= hl
+        const d = [hx * Math.sin(tilt), Math.cos(tilt), hz * Math.sin(tilt)]
+        s.bang(i, d, c, 6)
+        s.star(a[0], a[1], a[2], d[0] * v, d[1] * v, d[2] * v, PAL.white, c, { life: 1.45, size: 0.5, drag: 1.1, grav: 0.8, trail: 0.009, then: crackle(8, c) })
       }
       for (let i = 0; i < 11; i++) {
-        sim.after(0.6 + i * 0.1, s => { comet(s, -8 + i * 1.6, PAL.gold); if (i % 2 === 0) s.cue('thump', x, y, z) })
-        sim.after(1.9 + i * 0.1, s => { comet(s, 8 - i * 1.6, PAL.silver); if (i % 2 === 0) s.cue('thump', x, y, z) })
+        sim.after(0.6 + i * 0.1, s => comet(s, i, PAL.gold))
+        sim.after(1.9 + i * 0.1, s => comet(s, 10 - i, PAL.silver))
       }
-      // 3. the volley: thirteen shells, one after another, all over the sky
+      // 3. the volley: thirteen shells, gun after gun along her side, all over the sky
       for (let i = 0; i < 13; i++) {
         sim.after(2.9 + i * 0.26, s => {
-          const side = (i % 2 ? 1 : -1) * (1.5 + r() * 6.5), b = sky(side, (r() - 0.35) * 5.2, (r() - 0.5) * 3), a = foot(side * 0.75), c = PAL[cols[(i * 4 + 1) % cols.length]]
-          mine(s, a, c, 8); s.cue('thump', a[0], a[1], a[2])
-          s.rise(a, b, 0.72, (q, px, py, pz) => {
+          const side = (i % 2 ? 1 : -1) * (1.5 + r() * 6.5), b = sky(side, (r() - 0.35) * 5.2, (r() - 0.5) * 3), c = PAL[cols[(i * 4 + 1) % cols.length]]
+          s.shell(i, b, 0.72, (q, px, py, pz) => {
             const kind = i % 5
             if (kind === 1) q.burst('ring', px, py, pz, true)
             else if (kind === 3) q.burst('strobe', px, py, pz, true)
@@ -706,23 +835,26 @@ export const SHOWS = [
               if (kind === 4) bloom(q, px, py, pz, 50, 2.6, PAL.white, PAL.gold, { life: 1.4, size: 0.28, drag: 1.6, grav: 0.4, tw: 0.6 })
               q.onBurst?.(SHOWS[0], px, py, pz, true)
             }
-          })
+          }, { c1: c })
         })
       }
-      // 4. the white cracks, walking from one end of the sky to the other
-      for (let i = 0; i < 16; i++) sim.after(7.2 + i * 0.085, s => { const b = sky(-8.4 + i * 1.12 + (r() - 0.5), 1.5 + (r() - 0.5) * 4.5, (r() - 0.5) * 2); salute(s, b[0], b[1], b[2]) })
-      // 5. the last three, together: a gold crown in the middle, taller and wider than anything before it, and a willow at each hand
+      // 4. the white cracks, walking from one end of the sky to the other: small quick shells, as fast as she can fire
+      for (let i = 0; i < 16; i++) {
+        sim.after(6.7 + i * 0.085, s => {
+          const b = sky(-8.4 + i * 1.12 + (r() - 0.5), 1.5 + (r() - 0.5) * 4.5, (r() - 0.5) * 2)
+          s.shell(i, b, 0.5, (q, px, py, pz) => salute(q, px, py, pz), { size: 0.2, trail: 0.03, c1: PAL.silver, sparks: 4 })
+        })
+      }
+      // 5. the last broadside, every gun together: a gold crown in the middle, taller and wider than anything before
+      //    it, and a willow at each hand
       sim.after(8.6, s => {
         for (const side of [-6.6, 0, 6.6]) {
-          const a = foot(side * 0.8), b = sky(side, side ? 0.6 : 3.6)
-          mine(s, a, PAL.gold, 16)
-          s.rise(a, b, 0.9, (q, px, py, pz) => {
+          s.shell(s.gunFor(side / 6.6), sky(side, side ? 0.6 : 3.6), 0.9, (q, px, py, pz) => {
             q.flash(px, py, pz, PAL.gold, side ? 5.5 : 9)
             if (side) q.burst('willow', px, py, pz, true)
             else { crown(q, px, py, pz, 1.28, 170); bloom(q, px, py, pz, 90, 4, PAL.white, PAL.silver, { life: 2.4, size: 0.3, drag: 1.7, grav: 0.25, tw: 1, jit: 0.5 }); q.onBurst?.(SHOWS.find(k => k.key === 'kamuro'), px, py, pz, true) }
-          }, { size: side ? 0.3 : 0.42 })
+          }, { size: side ? 0.3 : 0.42, sparks: 16 })
         }
-        s.cue('thump', x, y, z)
       })
     },
   },
