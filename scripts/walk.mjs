@@ -162,7 +162,7 @@ try {
       await closePanel()
     }
 
-    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'desk', 'cairn', 'basalt', 'flagpole', 'logbook', 'paraglider', 'cannon'].includes(k)))
+    const pois = await p.evaluate(() => window.__ew.pois.map(x => x.key).filter(k => !['fishing', 'scope', 'desk', 'cairn', 'basalt', 'flagpole', 'cannon'].includes(k)))
     await p.evaluate(() => window.__ew.dive('meadow_island')); await p.waitForTimeout(4500); await closePanel()
     for (const key of pois) {
       await step(`10-closeup-${key}`, async () => { await p.evaluate(k => window.__ew.openPoi(k), key); await p.waitForTimeout(4500) })
@@ -274,28 +274,6 @@ try {
         await p.waitForTimeout(8500)
       })
     }
-    // the summit logbook: F by it opens the book (nothing is signed), and Escape closes it
-    await step('17-logbook', async () => {
-      await p.evaluate(() => { const b = window.__ew.book, top = window.__ew.summit.foot; window.__ew.put(b.foot.clone().lerp(top, 0.45).toArray()) })
-      await p.waitForFunction(() => window.__ew.near === 'logbook', null, { timeout: 15000 })
-      await p.evaluate(() => window.__ew.openPoi('logbook'))
-      await p.waitForFunction(() => window.__ew.logbook.isOpen(), null, { timeout: 15000 }); await p.waitForTimeout(1500)
-    })
-    await p.keyboard.press('Escape'); await p.waitForTimeout(1200)
-    if (await p.evaluate(() => window.__ew.logbook.isOpen())) { problems++; console.log(`FAIL [${tag}] the Summit Logbook did not close`) }
-    // the paraglider: from beside the wing he flies down and lands by base camp, on his feet and free to walk
-    await step('18-paraglider', async () => {
-      await p.evaluate(() => { const g = window.__ew.glider, top = window.__ew.summit.foot; window.__ew.put(g.foot.clone().lerp(top, 0.2).toArray()) })
-      await p.waitForFunction(() => window.__ew.near === 'paraglider', null, { timeout: 15000 })
-      await p.evaluate(() => window.__ew.openPoi('paraglider'))
-      await p.waitForFunction(() => window.__ew.glide.state === 'fly' && window.__ew.glide.s > 0.4, null, { timeout: 30000 })
-      if (!(await p.evaluate(() => window.__ew.glider.rig.visible))) throw new Error('he is flying with no wing')
-    })
-    await step('19-landed', async () => {
-      await p.waitForFunction(() => !window.__ew.glide.on, null, { timeout: 30000 }); await p.waitForTimeout(1500)
-      const off = await p.evaluate(() => { const ew = window.__ew, him = ew.planet.worldToLocal(new ew.THREE.Vector3(0, 12, 0)); return { far: +(him.angleTo(ew.glide.route.land) * 12).toFixed(2), wing: ew.glider.rig.visible } })
-      if (off.wing || !(off.far < 0.6)) throw new Error('he did not land where the flight ends: ' + JSON.stringify(off))
-    })
     // the cannon: a named show goes up, its card says what it was, and a Legendary is not cut short by another F
     await step('20-cannon', async () => {
       await p.evaluate(() => window.__ew.dive('pirate_ship')); await p.waitForTimeout(4500); await closePanel()
@@ -308,10 +286,10 @@ try {
     await step('21-legendary', async () => {
       await p.waitForFunction(() => window.__ew.cannon.ready && !window.__ew.fireworks.sim.busy, null, { timeout: 30000 })
       await p.evaluate(() => window.__ew.fire('finale')); await p.waitForTimeout(3500)
-      const chain = await p.evaluate(() => window.__ew.luck.chain)
+      const shots = await p.evaluate(() => window.__ew.luck.shots)
       await p.evaluate(() => window.__ew.openPoi('cannon')); await p.waitForTimeout(3600)
-      const now = await p.evaluate(() => ({ chain: window.__ew.luck.chain, sparks: window.__ew.fireworks.sim.count, sky: document.body.classList.contains('sky-watch') }))
-      if (now.chain !== chain || !now.sky || !(now.sparks > 300)) throw new Error('the Grand Finale was cut short or not watched: ' + JSON.stringify({ chain, ...now }))
+      const now = await p.evaluate(() => ({ shots: window.__ew.luck.shots, sparks: window.__ew.fireworks.sim.count, sky: document.body.classList.contains('sky-watch') }))
+      if (now.shots !== shots || !now.sky || !(now.sparks > 300)) throw new Error('the Grand Finale was cut short or not watched: ' + JSON.stringify({ was: shots, ...now }))
     })
     await p.waitForFunction(() => !document.body.classList.contains('sky-watch'), null, { timeout: 40000 }); await p.waitForTimeout(800)
     if (!phone) {

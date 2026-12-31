@@ -4,6 +4,12 @@
 // white mud, and a small spouter beside it that goes off now and then. He wades in up to his waist: the water is
 // cloudy, so nothing of him shows under it (main.js lowers him by `depthAt`).
 //
+// The field falls away to the south-west of it, by half a pace under the far rim, and the pool is level: it used
+// to hang in the air there with its underside showing (Eric, 30 Dec 2026: "there is a part of the hot spring where
+// u can see under it"). So it stands in a bank of its own rock, built down to the ground all the way round, with
+// the white crust run down it where the water spills and two small pools caught on the way down. That side is not
+// walked through (`posts`), and how far he sinks is measured from the water, not from the ground under him.
+//
 // Everything is in the pool's space (`frame`): the ground at its middle at 0, +z the side with the planks.
 import * as THREE from 'three'
 import { V, Kit, M, flatPaint, hash, lerp, stone, Dots } from './lowpoly.js'
@@ -38,6 +44,7 @@ export class Lagoon {
     this.group.add(this.frame)
     const low = (x, z) => { const g = ground(V(x, 0, z).applyMatrix4(this.inPlanet)); return g ? g.applyMatrix4(this.back).y : 0 }
     this._water()
+    this._lay(low)
     this._rocks(low)
     this._planks(low)
     this._spouter(low)
@@ -47,6 +54,9 @@ export class Lagoon {
     this.t = 0; this.steamT = 0; this.spoutIn = rnd(14, 24); this.spout = 0; this.in = 0
     this.events = []                                   // ['spout', 0..1] it begins; ['in'] he has stepped into the water; ['out']
     this.post = new THREE.Object3D(); this.post.position.set(VENT[0], 0, VENT[1]); this.frame.add(this.post)       // the spouter: not walked through
+    // nor is the bank where it stands high: [object, radius]
+    this.posts = []
+    for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, b = this._bankAt(a); if (b.drop < 0.2) continue; const q = new THREE.Object3D(); q.position.set(Math.cos(a) * (b.s + 0.34), 0, Math.sin(a) * (b.s + 0.34)); this.frame.add(q); this.posts.push([q, 0.3]) }
     this.lit = [this.rocks, this.wood]                 // what takes the island's light (the water has its own)
   }
 
@@ -82,9 +92,52 @@ export class Lagoon {
     this.frame.add(this.water)
   }
 
-  /** Black lava rock round it, white lumps of silica at the waterline, three stones standing in the water. */
+  /** The bank's line out from the water along each bearing: [how far out, how high] from its lip to its foot in the ground. */
+  _lay(low) {
+    const N = 44
+    this._bank = Array.from({ length: N }, (_, i) => {
+      const a = i / N * Math.PI * 2, s = shore(a), c = Math.cos(a), sn = Math.sin(a), g = low(c * (s + 0.25), sn * (s + 0.25)), drop = Math.max(0, LEVEL - g)
+      const n = (q) => hash(i * 3.7 + q * 11.3) - 0.5, foot = s + 0.26 + 0.62 * drop + 0.06 * n(4)
+      return { a, s, drop, line: [[s * 0.97, LEVEL - 0.04], [s + 0.05, LEVEL + 0.025], [s + 0.14 + 0.2 * drop + 0.03 * n(1), LEVEL + 0.012 - 0.26 * drop + 0.03 * n(2) * Math.min(1, drop * 4)], [s + 0.2 + 0.42 * drop + 0.04 * n(3), LEVEL - 0.66 * drop + 0.04 * n(5) * Math.min(1, drop * 4)], [foot, low(c * foot, sn * foot) - 0.12]] }
+    })
+  }
+  /** The bank along a bearing (between the two it was laid along). */
+  _bankAt(a) {
+    const N = this._bank.length, f = ((a / (Math.PI * 2)) % 1 + 1) % 1 * N, i = Math.floor(f) % N, j = (i + 1) % N, u = f - Math.floor(f), A = this._bank[i], B = this._bank[j]
+    return { s: A.s + (B.s - A.s) * u, drop: A.drop + (B.drop - A.drop) * u, line: A.line.map(([r, y], q) => [r + (B.line[q][0] - r) * u, y + (B.line[q][1] - y) * u]) }
+  }
+  /** How high the bank stands at `far` out along a bearing (nothing of it there: a long way down). */
+  _bankY(a, far) {
+    const line = this._bankAt(a).line
+    if (far <= line[1][0]) return line[1][1]
+    for (let q = 1; q < line.length - 1; q++) if (far <= line[q + 1][0]) return line[q][1] + (line[q + 1][1] - line[q][1]) * (far - line[q][0]) / (line[q + 1][0] - line[q][0])
+    return -9
+  }
+
+  /** The bank it stands in, black lava rock round its rim, white lumps of silica at the waterline, three stones standing in the water. */
   _rocks(low) {
     const k = new Kit(), BLACK = ['#1f1e23', '#27262c', '#2f2e35', '#1a191d'], WHITE = ['#eef4f2', '#e2ebe9', '#f6faf9']
+    // the bank: from under the water's edge, over a lip of crust, down to the ground (its faces turned out)
+    const B = this._bank, N = B.length, at = (i, q) => V(Math.cos(B[i].a) * B[i].line[q][0], B[i].line[q][1], Math.sin(B[i].a) * B[i].line[q][0])
+    const out = (a, b, c, colour) => { const nrm = V().crossVectors(b.clone().sub(a), c.clone().sub(a)), mid = a.clone().add(b).add(c).multiplyScalar(1 / 3); nrm.dot(V(mid.x, 1.2, mid.z)) >= 0 ? k.tri(a, b, c, colour) : k.tri(a, c, b, colour) }
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, spill = B[i].drop > 0.22 && hash(i * 5.9) < 0.3                 // where the water runs over, it has left its crust all the way down
+      for (let q = 0; q < 4; q++) {
+        const tone = q === 0 ? WHITE[i % 3] : spill ? ['#b9c6c5', '#7d8686', '#494b50'][q - 1] : q === 1 && hash(i * 2.3) < 0.3 ? '#8f9a9b' : BLACK[(i * 3 + q) % 4]
+        const a = at(i, q), b = at(j, q), c = at(j, q + 1), d = at(i, q + 1)
+        // (split the other way on every other one, so its facets do not all lean alike)
+        if ((i + q) % 2) { out(a, b, c, tone); out(a, c, d, tone) } else { out(a, b, d, tone); out(b, c, d, tone) }
+      }
+    }
+    // two small pools caught on the way down, each in its own rim of crust
+    const falls = B.filter(b => b.drop > 0.3)
+    for (const pick of [0.3, 0.72]) {
+      if (falls.length < 4) break
+      const b = falls[Math.floor(falls.length * pick)], r = b.line[3][0] + 0.02, x = Math.cos(b.a) * r, z = Math.sin(b.a) * r, y = b.line[3][1] + 0.05, w = 0.2 + 0.05 * pick
+      k.add(new THREE.CylinderGeometry(w, w * 1.25, 0.12, 9), M(x, y - 0.06, z, 1, 1, 0.8, 0, -b.a, 0), WHITE[1], (c, _x, yy) => { if (yy < y - 0.03) c.set(BLACK[2]) })
+      k.add(new THREE.CylinderGeometry(w * 0.84, w * 0.84, 0.012, 9), M(x, y + 0.002, z, 1, 1, 0.8, 0, -b.a, 0), '#86c3d4', (c, xx, _y, zz) => { if (Math.hypot(xx - x, zz - z) > w * 0.5) c.set('#a9d6df') })
+      for (let q = 0; q < 6; q++) { const t = q / 6 * Math.PI * 2 + pick; k.add(stone(700 + q + pick * 40, 0.06 + 0.03 * hash(q * 3.1 + pick), 0.035, 0.05, 0.25), M(x + Math.cos(t) * w * 0.98, y + 0.012, z + Math.sin(t) * w * 0.8, 1, 1, 1, 0, t, 0), q % 3 ? WHITE[q % 3] : BLACK[1]) }
+    }
     for (let i = 0; i < 27; i++) {
       const a = i / 27 * Math.PI * 2 + 0.07 * Math.sin(i * 3.1), off = Math.abs(Math.atan2(Math.sin(a - ENTRY), Math.cos(a - ENTRY)))
       if (off < 0.3) continue                                                             // the way in
@@ -98,7 +151,7 @@ export class Lagoon {
     for (let i = 0; i < 12; i++) {                                                         // loose rock further out
       const a = i * 0.83 + 0.3, r = shore(a) + 0.38 + 0.4 * hash(i * 6.1), x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.06 + 0.07 * hash(i * 3.3)
       if (Math.abs(Math.atan2(Math.sin(a - ENTRY), Math.cos(a - ENTRY))) < 0.55) continue
-      k.add(stone(400 + i, s * 1.3, s, s * 1.1, 0.25), M(x, low(x, z) + s * 0.4, z, 1, 1, 1, 0, i, 0), BLACK[i % 4])
+      k.add(stone(400 + i, s * 1.3, s, s * 1.1, 0.25), M(x, Math.max(low(x, z), this._bankY(a, r)) + s * 0.4, z, 1, 1, 1, 0, i, 0), BLACK[i % 4])
     }
     for (const [x, z, s] of [[-0.42, -0.3, 0.16], [0.5, -0.45, 0.12], [0.22, 0.28, 0.09]]) {
       k.add(stone(500 + x * 9, s * 1.2, s * 1.1, s, 0.22), M(x, LEVEL + s * 0.35, z, 1, 1, 1, 0, x * 5, 0), BLACK[1])
@@ -153,14 +206,17 @@ export class Lagoon {
     this.rocks.add(m)
   }
 
-  /** How far he sinks at a point (planet space): nothing at the edge, to his waist a step in. */
+  /**
+   * How far he sinks at a point on the ground (planet space): nothing at the edge, to his waist a step in. The
+   * pool's floor is level, a waist under the water; where the ground is already lower than that he sinks no further.
+   */
   depthAt(p) {
     const q = _v.copy(p).applyMatrix4(this.back), far = Math.hypot(q.x, q.z)
     if (far > R * 1.4) return 0
     const inside = shore(Math.atan2(q.z, q.x)) * 0.95 - far
     if (inside <= 0) return 0
     const t = Math.min(1, inside / 0.45)
-    return DEEP * this.size * t * t * (3 - 2 * t)
+    return Math.max(0, q.y + DEEP * t * t * (3 - 2 * t)) * this.size
   }
 
   /**

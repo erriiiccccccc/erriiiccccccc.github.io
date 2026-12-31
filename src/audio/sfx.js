@@ -479,7 +479,8 @@ class Sfx {
 
   /**
    * A shell bursts overhead: a soft boom that rolls, then whatever the show does after.
-   * @param {'crackle'|'fizz'|'pop'|''} tail  the sparks' own sound
+   * @param {'crackle'|'fizz'|'pop'|'tips'|'strobe'|'sweep'|'glint'|''} tail  the sparks' own sound (every show has one
+   *        that fits what it does: Eric, 30 Dec 2026: "make sure cannon fireworks will have all the required sounds")
    */
   burst(tail = '', level = 1, big = false) {
     if (!this._ok() || this._throttle('burst', 70)) return                 // (a volley is many at once: the ear takes them as one)
@@ -488,8 +489,19 @@ class Sfx {
     this.noise({ a: 0.002, d: 0.16, gain: 0.15 * g, type: 'lowpass', f: 1800, fTo: 380, verb: 0.6 })
     this.noise({ at: 0.05, a: 0.03, d: big ? 2.0 : 1.3, gain: 0.05 * g, type: 'lowpass', f: 300, fTo: 80, verb: 0.8 })
     if (level < 0.9 && this._throttle('burst-tail', 420)) return           // (and their tails would only be hiss on hiss)
+    if (big) this.noise({ at: 0.4, a: 0.8, hold: 1.4, d: 2.2, gain: 0.016 * g, type: 'highpass', f: 4400, verb: 0.55 })      // a great crown's tails hang and fall for seconds
     if (tail === 'crackle') this._crackle(46, big ? 2.2 : 1.25, { at: 0.5, lo: 2600, hi: 7500, gain: [0.012 * g, 0.045 * g], verb: 0.45 })
     else if (tail === 'fizz') this.noise({ at: 0.25, a: 0.5, hold: 0.5, d: 1.5, gain: 0.02 * g, type: 'highpass', f: 5200, verb: 0.5 })
+    else if (tail === 'tips') {            // the palm: its fronds hiss out, and crackle where they end
+      this.noise({ at: 0.15, a: 0.3, hold: 0.4, d: 0.8, gain: 0.016 * g, type: 'highpass', f: 4800, verb: 0.5 })
+      this._crackle(34, 0.9, { at: 1.15, lo: 2800, hi: 7600, gain: [0.012 * g, 0.042 * g], verb: 0.45 })
+    } else if (tail === 'strobe') {        // lights that blink where they hang: dry ticks, far apart, for as long as they do
+      for (let i = 0; i < 26; i++) this.noise({ at: 0.35 + i * 0.085 + Math.random() * 0.06, a: 0.0005, d: 0.022, gain: (0.016 + Math.random() * 0.022) * g, type: 'highpass', f: 5200 + Math.random() * 2600, verb: 0.35 })
+    } else if (tail === 'sweep') {         // the ghost: a colour crossing the dark ball, and another after it
+      for (const [at, f] of [[0.3, 900], [1.15, 1300]]) this.noise({ at, a: 0.3, hold: 0.1, d: 0.5, gain: 0.022 * g, type: 'bandpass', f, fTo: f * 3.2, q: 1.6, verb: 0.6 })
+    } else if (tail === 'glint') {         // a shape drawn in the sky: a few bright glints as it hangs there
+      for (let i = 0; i < 9; i++) this.tone(2300 + Math.random() * 2600, { at: 0.3 + i * 0.13 + Math.random() * 0.08, type: 'sine', a: 0.002, d: 0.16, gain: (0.004 + Math.random() * 0.005) * g, verb: 0.7 })
+    }
     else if (tail === 'pop') for (let i = 0; i < 5; i++) this.noise({ at: 0.62 + i * 0.045 + Math.random() * 0.05, a: 0.001, d: 0.09, gain: 0.07 * g, type: 'bandpass', f: 1300 + Math.random() * 900, verb: 0.5 })
   }
 
@@ -611,19 +623,6 @@ class Sfx {
     for (const [m, g, d] of [[0.5, 0.05, 4.2], [1, 0.085, 3.4], [1.26, 0.035, 2.2], [1.5, 0.03, 2.0], [2, 0.05, 1.6], [3.01, 0.018, 0.9], [4.1, 0.01, 0.6]]) this.tone(D * m, { a: 0.002, d, gain: g * level, verb: 0.65 })
     this.tone(D * 1.004, { a: 0.002, d: 3.0, gain: 0.03 * level, verb: 0.65 })                       // a slow beat against the prime: it sings
     this.noise({ a: 0.001, d: 0.035, gain: 0.05 * level, type: 'bandpass', f: 2600, q: 0.7, verb: 0.5 })
-  }
-  /** The paraglider's wing fills and comes up: a low soft thump of cloth, and the air in it. */
-  canopy() {
-    if (!this._ok()) return
-    this.noise({ a: 0.25, hold: 0.25, d: 0.9, gain: 0.05, type: 'bandpass', f: 260, fTo: 900, q: 0.8, verb: 0.25 })
-    this.noise({ at: 0.75, a: 0.01, d: 0.3, gain: 0.07, type: 'lowpass', f: 320, verb: 0.2 })
-    this.tone(70, { at: 0.75, a: 0.01, d: 0.28, gain: 0.05, to: 48, verb: 0.15 })
-  }
-  /** The air going by in flight: one soft gust of it (called again and again, each overlapping the last). */
-  glideWind() {
-    if (!this._ok()) return
-    const f = 500 + Math.random() * 500
-    this.noise({ a: 0.5, hold: 0.2, d: 0.9, gain: 0.028, type: 'bandpass', f, fTo: f * (0.7 + Math.random() * 0.7), q: 0.6, verb: 0.2 })
   }
   /** The goat: a short flat "meh-eh-eh", through the nose. */
   bleat(level = 1) {

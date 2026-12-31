@@ -2932,9 +2932,10 @@ body:is(.sky-watch, .msg-leaves, .on-phone, .is-fishing, .moment-up) :is(#contro
 .cu-tile:hover, .cu-tile.on { transform: rotate(0) translateY(-3px) scale(1.04); }
 .cu-tilebtn { all: unset; display: block; box-sizing: border-box; width: 100%; cursor: pointer; background: #fffdf7; border-radius: 4px; padding: 6px 6px 18px; box-shadow: 0 8px 18px rgba(0, 0, 0, .4); }
 .cu-tilebtn img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; display: block; }
-.cu-tilebtn small { position: absolute; left: 8px; bottom: 3px; font-size: 10px; color: #6b6478; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-tilebtn small { position: absolute; left: 8px; bottom: 3px; font-size: 10px; color: #6b6478; max-width: calc(100% - 78px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-tilebtn time { position: absolute; right: 8px; bottom: 3px; font-size: 10px; color: #8d8799; font-variant-numeric: tabular-nums; white-space: nowrap; }      /* the day it went up, across from who drew it */
 .cu-tile::before { content: ""; position: absolute; z-index: 1; top: -5px; left: 50%; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: var(--pin); box-shadow: 0 2px 3px rgba(0, 0, 0, .4); }
-.cu-tileflag { position: absolute; right: 4px; bottom: 2px; min-height: 22px; min-width: 22px; padding: 0 6px; font-size: 10px; opacity: 0; transition: opacity .2s; color: #6b6478; background: rgba(255, 255, 255, .8); border-color: rgba(0, 0, 0, .1); }
+.cu-tileflag { position: absolute; right: 9px; top: 9px; min-height: 22px; min-width: 22px; padding: 0 6px; font-size: 10px; opacity: 0; transition: opacity .2s; color: #6b6478; background: rgba(255, 255, 255, .8); border-color: rgba(0, 0, 0, .1); }
 .cu-tile:hover .cu-tileflag, .cu-tile:focus-within .cu-tileflag { opacity: 1; }
 @media (hover: none) { .cu-tileflag { opacity: 1; } }
 .cu-empty { grid-column: 1 / -1; color: var(--cu-ink2); font-size: 13.5px; text-align: center; padding: 20px 6px; }
@@ -3897,96 +3898,6 @@ body.reduced-motion :is(.about-card, .about-bubble, .about-bubble-next, .about-t
 @media (max-height: 300px) { .note-paper { max-height: calc(100dvh - 24px); overflow-y: auto; } }
 @media (prefers-reduced-motion: reduce) { .note-paper { transition: none; } }
 body.reduced-motion .note-paper { transition: none; }
-/* ── The summit logbook (ui/Logbook.js): a book lying open, where he signs on the left and everybody is on the right ── */
-.logbook {
-  position: relative; box-sizing: border-box;
-  display: grid; grid-template-columns: 1fr 1fr;
-  width: min(860px, 94vw); max-height: min(560px, calc(100dvh - 32px));
-  padding: 10px;
-  color: #3a2d1e;
-  background: #5b3a22;                                   /* its cover, showing round the pages */
-  border-radius: 10px 12px 12px 10px;
-  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.6), 0 3px 10px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  transform: translateY(14px) scale(0.97);
-  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
-}
-#logbook-overlay.is-open .logbook { transform: none; }
-.logbook-page {
-  position: relative; box-sizing: border-box; min-height: 0;
-  display: flex; flex-direction: column;
-  padding: clamp(1.1rem, 3.4vh, 1.9rem) clamp(1.1rem, 2.6vw, 1.9rem);
-  background: radial-gradient(130% 100% at 50% 0%, #fbf4de, #f2e5c2 75%, #e9d9ae);
-}
-.logbook-left  { border-radius: 4px 0 0 4px; box-shadow: inset -22px 0 26px -18px rgba(90, 60, 25, 0.45); }
-.logbook-right { border-radius: 0 4px 4px 0; box-shadow: inset 22px 0 26px -18px rgba(90, 60, 25, 0.45); }
-.logbook-kicker { margin: 0 0 0.35rem; font: 600 0.68rem/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: #7a5a2c; }
-.logbook-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(1.9rem, 1.3rem + 2vw, 2.7rem); line-height: 1.02; }
-.logbook-lead { margin: 0.6rem 0 1.1rem; font-size: 0.95rem; line-height: 1.5; color: #5a4630; text-wrap: pretty; }
-.logbook-label { display: block; margin-bottom: 0.4rem; font-size: 0.8rem; font-weight: 600; color: #5a4630; }
-.logbook-row { display: flex; gap: 0.5rem; }
-.logbook-name {
-  flex: 1; min-width: 0; height: 44px; padding: 0 0.75rem;
-  font: italic 1.25rem var(--font-display); color: #2b3a67;
-  background: rgba(255, 255, 255, 0.45); border: 0; border-bottom: 2px solid #7a5a2c; border-radius: 4px 4px 0 0; outline: none;
-}
-.logbook-name::placeholder { color: rgba(90, 70, 48, 0.62); }
-.logbook-name:focus-visible { background: rgba(255, 255, 255, 0.78); border-bottom-color: #2b3a67; box-shadow: 0 0 0 2px rgba(43, 58, 103, 0.28); }
-.logbook-sign {
-  height: 44px; min-width: 76px; padding: 0 1.1rem;
-  font: 600 0.9rem var(--font-body); color: #fbf4de; background: #5b3a22;
-  border: 0; border-radius: 8px; cursor: pointer; transition: background 0.15s, transform 0.12s;
-}
-.logbook-sign:hover { background: #734a2c; }
-.logbook-sign:active { transform: translateY(1px); }
-.logbook-sign:disabled { opacity: 0.5; cursor: default; }
-.logbook-sign:focus-visible, .logbook-turn:focus-visible { outline: 2px solid #2b3a67; outline-offset: 2px; }
-.logbook-status { min-height: 2.6em; margin: 0.55rem 0 0; font-size: 0.85rem; line-height: 1.3; color: #274b3a; }
-.logbook-status.is-bad { color: #8f2d1f; }
-.logbook-count { margin: auto 0 0; padding-top: 0.6rem; font: italic 1.05rem var(--font-display); color: #6b5334; }
-.logbook-list { list-style: none; margin: 0.9rem 0 0; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.logbook-line {
-  flex: 1; min-height: 30px;
-  display: grid; grid-template-columns: 2.2em 1fr auto; align-items: end; gap: 0.5rem;
-  padding-bottom: 3px; border-bottom: 1px solid rgba(96, 120, 160, 0.38);       /* a ruled line */
-}
-.logbook-no { font: 0.68rem var(--font-mono); color: rgba(90, 70, 48, 0.62); padding-bottom: 3px; }
-.logbook-hand {
-  font: italic calc(1.32rem * var(--big, 1)) / 1.05 var(--font-display); color: var(--ink, #2b3a67);
-  transform: rotate(var(--tilt, 0deg)); transform-origin: 0 100%;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 0.15em;
-}
-.logbook-line.is-mine .logbook-hand { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.logbook-when { font: 0.68rem var(--font-mono); color: rgba(90, 70, 48, 0.68); padding-bottom: 3px; white-space: nowrap; }
-.logbook-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; }
-.logbook-turn { min-height: 44px; padding: 0 0.7rem; font: 600 0.82rem var(--font-body); color: #5b3a22; background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
-.logbook-turn:hover:not(:disabled) { background: rgba(90, 60, 25, 0.12); }
-.logbook-turn:disabled { opacity: 0.3; cursor: default; }
-.logbook-pageno { font: 0.72rem var(--font-mono); color: rgba(90, 70, 48, 0.75); }
-.logbook-x { position: absolute; top: 12px; right: 12px; z-index: 2; width: 44px; height: 44px; background: transparent; color: rgba(58, 45, 30, 0.6); border: 0; border-radius: 50%; cursor: pointer; }
-.logbook-x:hover { background: rgba(58, 45, 30, 0.1); color: #3a2d1e; }
-.logbook-x:focus-visible { outline: 2px solid #7a5a2c; outline-offset: -4px; }
-@media (max-width: 700px) {                               /* a phone held upright: one page over the other */
-  .logbook { grid-template-columns: 1fr; width: min(480px, 94vw); max-height: calc(100dvh - 24px); overflow-y: auto; }
-  .logbook-left  { border-radius: 4px 4px 0 0; box-shadow: inset 0 -18px 22px -16px rgba(90, 60, 25, 0.4); }
-  .logbook-right { border-radius: 0 0 4px 4px; box-shadow: inset 0 18px 22px -16px rgba(90, 60, 25, 0.4); }
-  .logbook-lead { margin-bottom: 0.7rem; }
-  .logbook-status { min-height: 1.4em; }
-  .logbook-count { padding-top: 0.3rem; }
-}
-@media (max-height: 480px) {                              /* a phone on its side, or a short window */
-  .logbook { max-height: calc(100dvh - 16px); }
-  .logbook-page { padding: 0.7rem 1rem; }
-  .logbook-title { font-size: 1.6rem; }
-  .logbook-lead { display: none; }
-  .logbook-kicker { margin-bottom: 0.2rem; }
-  .logbook-label { margin-top: 0.5rem; }
-  .logbook-line { min-height: 24px; }
-  .logbook-hand { font-size: calc(1.1rem * var(--big, 1)); }
-  .logbook-status { min-height: 1.3em; margin-top: 0.3rem; }
-  .logbook-nav { margin-top: 0.2rem; }
-}
-@media (prefers-reduced-motion: reduce) { .logbook { transition: none; } }
-body.reduced-motion .logbook { transition: none; }
 
 /* a scene is playing: the corners and the thumb controls step aside too */
 body.msg-watch :is(#hud-left, #hud-buttons, #touch-controls) { opacity: 0 !important; pointer-events: none; transition: opacity .35s ease; }

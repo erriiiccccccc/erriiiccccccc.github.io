@@ -146,6 +146,7 @@ export class Cairns {
 const POLE = 4.5, FLY = 1.9, HOIST = 0.95                                        // the pole; the flag, 2:1 as the Jalur Gemilang is
 const CONFETTI = ['#cc0001', '#ffffff', '#1b2ec4', '#ffcc00']                     // its four colours (the blue a shade lighter, to show against the night)
 
+const UP_Y = new THREE.Vector3(0, 1, 0)
 export class Summit {
   /**
    * @param {THREE.Vector3} foot   where the pole stands, planet space
@@ -188,13 +189,16 @@ export class Summit {
     gold.add(new THREE.IcosahedronGeometry(0.08, 2), M(0, POLE + 0.145, 0), '#e8bb45', speckle(3, 0.05))
     // the block the halyard runs through, the halyard itself (up one side, down the other) and the cleat it is made fast to
     gold.add(new THREE.BoxGeometry(0.03, 0.06, 0.05), M(0.058, POLE - 0.06, 0), '#6b5a3a')
-    frame.add(this.pole, gold.mesh(flatPaint({ roughness: 0.35, metalness: 0.7 })))
+    // the flag, its halyard and the truck it runs through turn about the pole together (see `face`)
+    this.turn = new THREE.Group()
+    frame.add(this.pole, this.turn)
+    this.turn.add(gold.mesh(flatPaint({ roughness: 0.35, metalness: 0.7 })))
     const rope = new Kit()
     for (const z of [0.014, -0.014]) rope.add(new THREE.CylinderGeometry(0.0055, 0.0055, POLE - 1.2, 4), M(0.078, (POLE + 1.08) / 2, z, 1, 1, 1, 0, 0, 0.004), '#e6dcc2')
     rope.add(new THREE.BoxGeometry(0.03, 0.03, 0.03), M(0.08, 1.12, 0), '#3c3638')
     rope.add(new THREE.CylinderGeometry(0.009, 0.012, 0.16, 5), M(0.098, 1.12, 0, 1, 1, 1, Math.PI / 2, 0, 0), '#3c3638')
     for (let i = 0; i < 5; i++) rope.add(new THREE.TorusGeometry(0.02, 0.0055, 4, 8), M(0.098, 1.12, 0, 1, 1, 1, Math.PI / 2 + (i - 2) * 0.25, 0, (i - 2) * 0.3), '#e6dcc2')
-    frame.add(rope.mesh(flatPaint({ roughness: 1 }), false))
+    this.turn.add(rope.mesh(flatPaint({ roughness: 1 }), false))
 
     // the bell (Eric, 30 Dec 2026: "a bell to ring together with the flag"): bronze, hung by its crown from the arm,
     // a clapper inside it and a rope down from the clapper to his hand
@@ -227,7 +231,7 @@ export class Summit {
     const tog = new Kit()
     for (const yy of [HOIST / 2 - 0.02, -HOIST / 2 + 0.02]) tog.add(new THREE.TorusGeometry(0.014, 0.005, 4, 8), M(0.084, yy, 0, 1, 1, 1, Math.PI / 2, 0, 0), '#e6dcc2')
     this.hoist.add(this.flag, tog.mesh(flatPaint({ roughness: 1 }), false))
-    frame.add(this.hoist)
+    this.turn.add(this.hoist)
     this.yTop = POLE - 0.1 - HOIST / 2; this.yLow = 1.35 + HOIST / 2
     this.state = raised ? 'up' : 'bare'; this.t = 0
     this.hoist.visible = raised; this.hoist.position.y = this.yTop
@@ -250,7 +254,20 @@ export class Summit {
   /** Ring the bell `times`, a beat apart. Each stroke lands in `rang` (how hard, 0 to 1) for whoever plays its sound. */
   ring(times = 1, gap = 0.78) { for (let i = 0; i < times; i++) this.strikes.push(i * gap) }
   /** The middle of the flag where it flies, planet space. */
-  flagAt(out = V()) { return out.set(0.09 + FLY / 2, this.yTop, 0).applyMatrix4(this.frame.matrix) }
+  flagAt(out = V()) { return out.set(0.09 + FLY / 2, this.yTop, 0).applyAxisAngle(UP_Y, this.turn.rotation.y).applyMatrix4(this.frame.matrix) }
+  /**
+   * The wind comes round: the flag turns about the pole until it flies straight across the view from `eye` (a
+   * point in the world), its front toward it (Eric, 30 Dec 2026: from some sides it was seen edge on, "can the
+   * flag face the side of the people who hit f on it ... like horizontal to the screen"). `k`: how far of the
+   * way to go this time, 1 to be there at once.
+   */
+  face(eye, k = 1) {
+    this.frame.updateWorldMatrix(true, false)
+    const p = this.frame.worldToLocal(this._p.copy(eye))
+    if (p.x * p.x + p.z * p.z < 1e-4) return
+    const d = Math.atan2(p.x, p.z) - this.turn.rotation.y
+    this.turn.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k
+  }
 
   /** Run it up. `calm`: no haul and no paper, it is simply there. */
   raise(calm = false) {

@@ -1,65 +1,25 @@
 // The basketball hoop on Meadow, and a game that never stops (Eric, 30 Dec 2026: "a basketball thats infront of
 // it thats like non stop animating ... no need character ... a floating hand and basketball and the hoop").
-// A small court painted on the grass, a hoop with a glass board and a net, a ball, and two white gloves that
-// play it with nobody in them: they dribble, cross over, go behind the back, spin, pull up and shoot, and now
-// and then go to the rim and dunk. He walks through all of it.
+// A hoop with a glass board and a net, a ball, and two hands that play it with nobody on the end of them: they
+// dribble, cross over, go behind the back, spin, pull up and shoot, and now and then go to the rim and dunk.
+// It stands on the grass: there is no court under it ("we dont really need the floor bro, just let the hoop be
+// there enough"), and the hands are a person's, not a cartoon's gloves (scene/Hand.js). He walks through all of it.
 //
-// Everything is in the space of the rim (`frame`): the ground under the rim's middle at 0, +z out into the court,
-// +x to the right of someone on the court who faces the hoop.
+// Everything is in the space of the rim (`frame`): the ground under the rim's middle at 0, +z out to where they
+// play, +x to the right of someone out there who faces the hoop.
 import * as THREE from 'three'
 import { V, Kit, M, flatPaint, lerp, sstep } from './lowpoly.js'
 import { canvasTexture, reflection } from './propKit.js'
-import { laid } from './courtKit.js'
+import { Hand, POSE, PALM } from './Hand.js'
 
 const basis = (x, y, z, o) => new THREE.Matrix4().makeBasis(x, y, z).setPosition(o)
 const RIM_H = 2.55, RIM_R = 0.2, BOARD_Z = -0.33
 const BALL = 0.135                                   // the ball's radius
 const HIGH = 0.98, LOW = 0.7                         // where a hand meets the ball in a dribble: easy, and low for a crossover
-const COURT = { half: 1.15, back: -1.05, straight: 0.95 }      // its width, its baseline, and where its round end begins
 const UP = V(0, 1, 0)
 const ease = (t) => t * t * (3 - 2 * t)
 const rnd = (a, b) => a + Math.random() * (b - a)
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
-
-/** A cartoon glove: a round palm, four fingers a little curled, a thumb, a cuff with a band. Palm down, fingers to +z. */
-export function glove(side) {
-  const parts = [], add = (g, m) => { g.applyMatrix4(m); parts.push(g.index ? g.toNonIndexed() : g) }
-  const palm = new THREE.SphereGeometry(1, 18, 12)
-  add(palm, M(0, 0, 0, 0.066, 0.03, 0.074))
-  for (let i = 0; i < 4; i++) {
-    const fan = (i - 1.5) * 0.2, x = (i - 1.5) * 0.034, long = [0.07, 0.082, 0.078, 0.062][i]
-    const root = V(x, 0, 0.055), dir1 = V(Math.sin(fan), -0.16, Math.cos(fan)).normalize(), knuckle = root.clone().addScaledVector(dir1, long * 0.55)
-    const dir2 = V(Math.sin(fan), -0.62, Math.cos(fan) * 0.9).normalize(), tip = knuckle.clone().addScaledVector(dir2, long * 0.5)
-    for (const [a, b] of [[root, knuckle], [knuckle, tip]]) {
-      const g = new THREE.CapsuleGeometry(0.0185, a.distanceTo(b), 4, 10)
-      add(g, new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize()), V(1, 1, 1)))
-    }
-  }
-  {
-    const a = V(-side * 0.055, -0.004, 0.012), b = V(-side * 0.098, -0.03, 0.052)
-    add(new THREE.CapsuleGeometry(0.021, a.distanceTo(b), 4, 10), new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize()), V(1, 1, 1)))
-  }
-  const white = []
-  for (const g of parts) { for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); white.push(g) }
-  // the cuff: the glove widens back from the wrist to a rolled edge, dark inside, with a band in the ball's colour;
-  // and the three stitched lines on its back that such gloves have
-  const flat = (g) => g.applyMatrix4(M(0, 0, 0, 1, 0.74, 1))
-  const tube = flat(new THREE.CylinderGeometry(0.041, 0.054, 0.07, 20, 1, true).applyMatrix4(M(0, 0.003, -0.088, 1, 1, 1, Math.PI / 2, 0, 0)))
-  const roll = flat(new THREE.TorusGeometry(0.054, 0.011, 8, 22).applyMatrix4(M(0, 0.003, -0.123)))
-  const dark = flat(new THREE.CircleGeometry(0.05, 20).applyMatrix4(M(0, 0.003, -0.118, 1, 1, 1, 0, Math.PI, 0)))
-  const band = flat(new THREE.CylinderGeometry(0.0475, 0.0505, 0.017, 20, 1, true).applyMatrix4(M(0, 0.003, -0.092, 1, 1, 1, Math.PI / 2, 0, 0)))
-  const darts = [-1, 0, 1].map(i => new THREE.CapsuleGeometry(0.0034, 0.04, 3, 6).applyMatrix4(M(i * 0.026, 0.0285 - Math.abs(i) * 0.0035, 0.0, 1, 1, 1, Math.PI / 2, 0, i * 0.1)))
-  const col = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k); return g.index ? g.toNonIndexed() : g }
-  const all = [...white.map(g => col(g, '#ffffff')), col(tube, '#ffffff'), col(roll, '#f1f2f4'), col(dark, '#20242e'), col(band, '#ee6a2c'), ...darts.map(g => col(g, '#b9bec9'))]
-  let count = 0; for (const g of all) count += g.attributes.position.count
-  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), colr = new Float32Array(count * 3)
-  let o = 0
-  for (const g of all) { pos.set(g.attributes.position.array, o); nor.set(g.attributes.normal.array, o); colr.set(g.attributes.color.array, o); o += g.attributes.position.array.length }
-  const out = new THREE.BufferGeometry()
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.BufferAttribute(colr, 3))
-  out.scale(1.5, 1.5, 1.5)
-  return out
-}
 
 /** The ball's skin: orange pebbled leather and the eight black seams. */
 function ballTexture() {
@@ -98,10 +58,9 @@ export class Hoop {
     this.group.add(this.frame)
     const back = this.inPlanet.clone().invert()
     const low = this.low = (x, z) => { const g = ground(V(x, 0, z).applyMatrix4(this.inPlanet)); return g ? g.applyMatrix4(back).y : null }
-    this._court(low)
     this._stand(low(0, -0.92) ?? 0)
     this._players()
-    this.clearings = [[0, -0.5, 1.4], [0, 0.25, 1.4], [0, 0.95, 1.4]]                  // where no grass may grow: [x, z, radius]
+    this.clearings = [[0, -0.6, 0.7], [0, 0.35, 1.25], [0, 1.15, 1.25]]              // where the grass is kept short, so the ball is seen to bounce: [x, z, radius]
     this.t = 0; this.queue = []; this.seg = null; this.s = 0
     this.C = V(0.35, 0, 1.45); this.goal = this.C.clone(); this.hand = 0; this.possession = 0
     this.netKick = 0; this.rimKick = 0; this.events = []                             // what just happened, for main.js to sound: 'bounce', 'swish', 'rim', 'dunk'
@@ -110,24 +69,6 @@ export class Hoop {
     for (const h of this.hands) { h.p.copy(this.spot(h.side * 1.25, 0)).setY(this.ground(this.C) + 1.1); h.to.copy(h.p) }
     this._dribble(1, 1); this._dribble(1, 1)
     this._place(0.0001)
-  }
-
-  /** The court: a round-ended pad of blue hard court laid on the grass (it follows the ground), a red key, white lines. */
-  _court(low) {
-    const k = new Kit(), { half, back, straight } = COURT
-    const { sheet, line } = laid(k, low)
-    const long = straight - back + half
-    const pad = (grow) => (u, v) => { const z = back - grow + v * (long + grow * 2), over = Math.max(0, z - straight), w = over > 0 ? Math.sqrt(Math.max(0, (half + grow) ** 2 - over * over)) : half + grow; return [u * w, z] }
-    sheet(pad(0.07), 12, 22, 0.022, '#e9edf0', 0.01)                                 // the white line all round it is the pad's own edge, a hand wider
-    sheet(pad(0), 12, 22, 0.03, '#3b6f9c')
-    sheet((u, v) => [u * 0.56, -0.5 + v * 1.62], 5, 8, 0.036, '#d2603a')             // the key
-    line((t) => [lerp(-0.56, 0.56, t), 1.12], 5)                                     // the free throw line
-    for (const s of [-1, 1]) line((t) => [s * 0.56, lerp(-0.5, 1.12, t)], 7)         // the key's sides
-    line((t) => [lerp(-half, half, t), -0.5], 10)                                    // the baseline
-    line((t) => [Math.cos(Math.PI * t) * 0.56, 1.12 + Math.sin(Math.PI * t) * 0.56], 14)      // the half circle above the key
-    line((t) => [Math.cos(Math.PI * t) * 0.36, Math.sin(Math.PI * t) * 0.36], 10, 0.035)      // the small arc under the rim
-    this.court = k.mesh(flatPaint({ roughness: 0.9 }), false)
-    this.frame.add(this.court)
   }
 
   /** The hoop: a post in a padded sleeve, an arm, a glass board in a steel frame, the rim and its net. */
@@ -180,18 +121,18 @@ export class Hoop {
     this.net.add(n.mesh(flatPaint({ roughness: 0.9 })))
   }
 
-  /** The ball, and the two gloves. */
+  /** The ball, and the two hands. */
   _players() {
     const tex = ballTexture()
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL, 28, 20), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78 }))
     this.ball.castShadow = true
     this.frame.add(this.ball)
-    const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })
     this.hands = [1, -1].map((side) => {
-      const m = new THREE.Mesh(glove(side), skin)
+      const hand = new Hand(side), m = hand.mesh
       m.castShadow = true
       this.frame.add(m)
-      return { side, mesh: m, p: V(side * 0.3, 1, 1.5), q: new THREE.Quaternion(), to: V(side * 0.3, 1, 1.5), n: V(0, -1, 0), f: V(0, 0, -1), k: 16 }
+      // p, q: where it is and how it is turned; to, n, f: where it is wanted, which way its palm faces and its fingers point; k: how hard it is held there; pose: how its fingers are
+      return { side, hand, mesh: m, p: V(side * 0.3, 1, 1.5), q: new THREE.Quaternion(), to: V(side * 0.3, 1, 1.5), n: V(0, -1, 0), f: V(0, 0, -1), k: 16, pose: POSE.rest }
     })
   }
 
@@ -273,7 +214,7 @@ export class Hoop {
         c.ball.y = RIM_H + 0.02 - (RIM_H + 0.02 - floor) * (s < 0.2 ? s * 0.55 : 0.11 + ((s - 0.2) / 0.8) ** 1.7 * 0.89)
         if (c.crossed(0.02)) { this.netKick = 1; this.events.push('swish') }
         if (c.crossed(0.995)) this.events.push('bounce')
-        c.follow(1 - sstep(0.3, 0.9, s)); c.rest(0.3)
+        c.follow(1); c.rest(sstep(0.35, 0.95, s))
       })
       this._back(V(0, 0, 0.02), 1.05)
     } else {
@@ -282,7 +223,7 @@ export class Hoop {
         c.ball.lerpVectors(target, off, s); c.ball.y = lerp(target.y, off.y, s) + 4 * 0.5 * s * (1 - s)
         if (c.crossed(0.01)) { this.rimKick = 0.6; this.events.push('rim') }
         if (c.crossed(0.995)) this.events.push('bounce')
-        c.follow(1 - sstep(0, 0.5, s)); c.rest(0)
+        c.follow(1); c.rest(sstep(0.15, 0.75, s))
       }, () => { off = V(rnd(-0.8, 0.8), 0, rnd(0.5, 0.9)); off.y = this.ground(off) + BALL })
       this._back(null, 0.8)
     }
@@ -388,7 +329,7 @@ export class Hoop {
       this._was = this.s; this.s = 1; this._run(); left -= room; this.seg = null
     }
     if (this.seg) this._run()
-    // the ball turns as it goes; the gloves ease to where they are wanted
+    // the ball turns as it goes; the hands ease to where they are wanted
     const b = this.ball, v = b.position.clone().sub(this._prev), flat = Math.hypot(v.x, v.z)
     if (this._spinRate) b.rotateOnWorldAxis(this.right, this._spinRate * dt)
     else if (flat > 1e-5) b.rotateOnWorldAxis(V(v.z, 0, -v.x).normalize(), flat / BALL)
@@ -403,6 +344,7 @@ export class Hoop {
       const want = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().crossVectors(y, z), y, z))
       h.q.slerp(want, 1 - Math.exp(-14 * dt))
       h.mesh.position.copy(h.p); h.mesh.quaternion.copy(h.q)
+      h.hand.ease(h.pose, 1 - Math.exp(-13 * dt))
     }
   }
 
@@ -412,7 +354,7 @@ export class Hoop {
       ball: this.ball.position, squash: 1, spin: 0,
       crossed: (k) => was < k && s >= k,
       /** A hand on the ball, at `d` from its middle. `k`: how hard it is held to it (-1: only if it was not told otherwise). */
-      onBall(side, d, k) { const h = H(side); if (k < 0) return; h.to.copy(c.ball).addScaledVector(d, BALL + 0.012); h.n.copy(d).negate(); h.f.copy(f); h.k = k },
+      onBall(side, d, k) { const h = H(side); if (k < 0) return; h.to.copy(c.ball).addScaledVector(d, BALL + PALM); h.n.copy(d).negate(); h.f.copy(f); h.k = k; h.pose = POSE.ball },
       /** A hand waiting at its side, at height `y` (null: leave it where it was put). */
       hover(side, y) { if (y === null) return; const h = H(side); h.to.copy(self.spot(side, 0)).setY(y); h.n.set(0, -1, 0); h.f.copy(f); h.k = 14 },
       /** Both hands hold it: `grip` 0 at its sides, 1 from above (to slam it). `ahead`: the way he faces just now. */
@@ -420,33 +362,39 @@ export class Hoop {
         const side = V(-ahead.z, 0, ahead.x).negate()
         for (const h of self.hands) {
           const d = side.clone().multiplyScalar(h.side * lerp(0.92, 0.5, grip)).addScaledVector(UP, lerp(-0.1, 0.8, grip)).addScaledVector(ahead, -0.3 * (1 - grip)).normalize()
-          h.to.copy(c.ball).addScaledVector(d, BALL + 0.012); h.n.copy(d).negate(); h.f.copy(grip > 0.5 ? ahead : UP).addScaledVector(ahead, 0.4); h.k = 60
+          h.to.copy(c.ball).addScaledVector(d, BALL + PALM); h.n.copy(d).negate(); h.f.copy(grip > 0.5 ? ahead : UP).addScaledVector(ahead, 0.4); h.k = 60; h.pose = POSE.ball
         }
       },
       /** The shot going up: the shooting hand comes under and behind it, the other steadies its side. */
       shoot(t) {
         const sh = H(self.hand), gd = H(-self.hand), e = ease(t)
         const d = f.clone().multiplyScalar(-lerp(0.3, 0.72, e)).addScaledVector(UP, -lerp(0.2, 0.68, e)).addScaledVector(r, self.hand * lerp(0.9, 0.1, e)).normalize()
-        sh.to.copy(c.ball).addScaledVector(d, BALL + 0.012); sh.n.copy(d).negate(); sh.f.copy(UP).addScaledVector(f, -0.3); sh.k = 60
+        sh.to.copy(c.ball).addScaledVector(d, BALL + PALM); sh.n.copy(d).negate(); sh.f.copy(UP).addScaledVector(f, -0.3); sh.k = 60; sh.pose = POSE.ball
         const g = r.clone().multiplyScalar(-self.hand * 0.95).addScaledVector(UP, 0.15).addScaledVector(f, 0.1).normalize()
-        gd.to.copy(c.ball).addScaledVector(g, BALL + 0.012); gd.n.copy(g).negate(); gd.f.copy(UP); gd.k = 60
+        gd.to.copy(c.ball).addScaledVector(g, BALL + PALM); gd.n.copy(g).negate(); gd.f.copy(UP); gd.k = 60; gd.pose = POSE.ball
       },
-      /** After it has gone: the wrist snapped over, held there; the other hand still up. `t`: how far into it. */
+      /**
+       * After it has gone: the wrist snaps over and is held there, the other hand still up. `t`: how far into it.
+       * The shooting hand turns about the line across it and nothing else: its fingers go from straight up, through
+       * the way he faces, to hanging down, and its palm stays square to them (toward the hoop first, the floor last).
+       */
       follow(t) {
         const sh = H(self.hand), gd = H(-self.hand), base = self.C.clone().setY(self.ground(self.C))
+        const a = lerp(1.5, -1.0, t)                                                   // how far above the way he faces its fingers point, in radians
         sh.to.copy(base).addScaledVector(f, 0.34).addScaledVector(r, self.hand * 0.1).setY(base.y + 2.33)
-        sh.n.copy(f).multiplyScalar(lerp(0.2, 0.75, t)).addScaledVector(UP, -lerp(0.9, 0.65, t)).normalize(); sh.f.copy(f).addScaledVector(UP, -lerp(0, 0.9, t)); sh.k = 22
+        sh.f.copy(f).multiplyScalar(Math.cos(a)).addScaledVector(UP, Math.sin(a))
+        sh.n.copy(f).multiplyScalar(Math.sin(a)).addScaledVector(UP, -Math.cos(a)); sh.k = 22; sh.pose = POSE.limp
         gd.to.copy(base).addScaledVector(f, 0.2).addScaledVector(r, -self.hand * 0.2).setY(base.y + 2.12)
-        gd.n.copy(r).multiplyScalar(self.hand).addScaledVector(f, 0.2).normalize(); gd.f.copy(UP); gd.k = 12
+        gd.n.copy(r).multiplyScalar(self.hand).addScaledVector(f, 0.2).normalize(); gd.f.copy(UP); gd.k = 12; gd.pose = POSE.rest
       },
       /** Hands down at his sides, waiting. `t`: 0 keeps what they were told, 1 fully at rest. */
-      rest(t) { if (t <= 0) return; for (const h of self.hands) { const p = self.spot(h.side, 0).setY(self.ground(self.C) + 1.02); h.to.lerp(p, t); h.n.lerp(V(0, -1, 0), t).normalize(); h.f.lerp(f, t); h.k = 9 } },
+      rest(t) { if (t <= 0) return; for (const h of self.hands) { const p = self.spot(h.side, 0).setY(self.ground(self.C) + 1.02); h.to.lerp(p, t); h.n.lerp(V(0, -1, 0), t).normalize(); h.f.lerp(f, t).normalize(); h.k = 9; if (t > 0.5) h.pose = POSE.rest } },
       /** Both hands on the rim. */
-      hang() { for (const h of self.hands) { h.to.set(h.side * 0.13, RIM_H - 0.05, RIM_R + 0.075); h.n.set(0, -0.35, -1).normalize(); h.f.set(0, 1, -0.45); h.k = 40 } },
+      hang() { for (const h of self.hands) { h.to.set(h.side * 0.13, RIM_H - 0.05, RIM_R + 0.075); h.n.set(0, -0.35, -1).normalize(); h.f.set(0, 1, -0.45); h.k = 40; h.pose = POSE.hook } },
     }
     this._spinRate = 0
     // a hand that is told nothing waits out at its side, a little up, as a player's off hand does
-    for (const h of this.hands) { h.to.copy(this.spot(h.side * 1.25, 0)).setY(this.ground(this.C) + 1.1 + 0.025 * Math.sin(this.t * 3.1 + h.side)); h.n.set(0, -1, 0).addScaledVector(r, h.side * 0.25).normalize(); h.f.copy(f).addScaledVector(r, h.side * 0.3); h.k = 10 }
+    for (const h of this.hands) { h.to.copy(this.spot(h.side * 1.25, 0)).setY(this.ground(this.C) + 1.1 + 0.025 * Math.sin(this.t * 3.1 + h.side)); h.n.set(0, -1, 0).addScaledVector(r, h.side * 0.25).normalize(); h.f.copy(f).addScaledVector(r, h.side * 0.3); h.k = 10; h.pose = POSE.rest }
     this.seg.run(s, c, this.seg)
     this._spinRate = c.spin
     this.ball.scale.set(1 + (1 - c.squash) * 0.5, c.squash, 1 + (1 - c.squash) * 0.5)

@@ -431,7 +431,7 @@ export const SHOWS = [
   },
   {
     key: 'palm', tier: 0, name: 'Palm', blurb: 'A few thick comets arc out like fronds, then crackle at their tips.',
-    flash: PAL.amber, tail: 'fizz',
+    flash: PAL.amber, tail: 'tips',
     make(sim, x, y, z) {
       const r = sim.rnd, n = 13, c = PAL[pick(r, ['gold', 'amber', 'lime', 'mint'])]
       const turn = r() * TAU
@@ -472,7 +472,7 @@ export const SHOWS = [
   },
   {
     key: 'heart', tier: 1, name: 'Heart', blurb: 'A heart, drawn in the sky and turned to face whoever fired it.',
-    flash: PAL.rose,
+    flash: PAL.rose, tail: 'glint',
     make(sim, x, y, z) {
       const r = sim.rnd, f = sim.face, n = 92
       const [a, b] = pick(r, [['rose', 'white'], ['red', 'gold'], ['rose', 'gold']])
@@ -490,7 +490,7 @@ export const SHOWS = [
   },
   {
     key: 'jalur', tier: 1, name: 'Jalur Gemilang', blurb: "Malaysia's colours: red and white stripes round a blue heart, and a yellow star that crackles.",
-    flash: PAL.yellow,
+    flash: PAL.yellow, tail: 'crackle',
     make(sim, x, y, z) {
       const r = sim.rnd
       // the stripes: bands of red and white from the top of the ball to the bottom
@@ -516,7 +516,7 @@ export const SHOWS = [
     },
   },
   {
-    key: 'ring', tier: 0, name: 'Ring', blurb: 'A hoop of colour, tipped back so you see it as a hoop, round a small bright heart.',
+    key: 'ring', tier: 0, name: 'Ring', blurb: 'A hoop of colour, tipped back so you see it as a hoop, round a small bright heart.', tail: 'glint',
     make(sim, x, y, z) {
       const r = sim.rnd, [a, b] = pick(r, PAIRS), ax = axes(sim)
       const lean = 0.45 + r() * 0.55, turn = (r() - 0.5) * 1.1
@@ -529,7 +529,7 @@ export const SHOWS = [
   },
   {
     key: 'strobe', tier: 0, name: 'Strobe', blurb: 'A cloud of white lights that blink on and off where they hang.',
-    flash: PAL.silver, tail: 'fizz',
+    flash: PAL.silver, tail: 'strobe',
     make(sim, x, y, z) {
       const r = sim.rnd, c = PAL[pick(r, ['silver', 'white', 'cyan', 'gold'])]
       for (const d of ball(200, r)) {
@@ -539,7 +539,7 @@ export const SHOWS = [
     },
   },
   {
-    key: 'saturn', tier: 1, name: 'Saturn', spread: 5.6, blurb: 'A planet: a ball of one colour with a ring of gold round its middle.',
+    key: 'saturn', tier: 1, name: 'Saturn', spread: 5.6, blurb: 'A planet: a ball of one colour with a ring of gold round its middle.', tail: 'glint',
     make(sim, x, y, z) {
       const r = sim.rnd, a = PAL[pick(r, ['cyan', 'violet', 'rose', 'mint', 'blue'])], ax = axes(sim)
       bloom(sim, x, y, z, 180, 4.5, PAL.white, a, { life: 2.3, size: 0.36, drag: 1.55, grav: 0.3, tw: 0.3, jit: 0.05 })
@@ -557,7 +557,7 @@ export const SHOWS = [
   },
   {
     key: 'ghost', tier: 1, name: 'Ghost', spread: 5, blurb: 'A dark ball that a colour crosses from one side to the other, and then a second colour after it.',
-    flash: PAL.silver,
+    flash: PAL.silver, tail: 'sweep',
     make(sim, x, y, z) {
       const r = sim.rnd, [a, b] = pick(r, [['cyan', 'rose'], ['mint', 'violet'], ['gold', 'cyan'], ['rose', 'lime'], ['violet', 'gold']])
       let ax = [r() - 0.5, (r() - 0.5) * 0.6, r() - 0.5]
@@ -577,7 +577,7 @@ export const SHOWS = [
   },
   {
     key: 'smiley', tier: 1, name: 'Smiley', spread: 5, blurb: 'A face in the sky, smiling at whoever fired it.',
-    flash: PAL.yellow,
+    flash: PAL.yellow, tail: 'glint',
     make(sim, x, y, z) {
       const r = sim.rnd, f = (px, py, c, o) => { const ax = sim.face; return sim.star(x, y, z, (ax.rx * px + ax.ux * py) * 5.7, (ax.ry * px + ax.uy * py) * 5.7, (ax.rz * px + ax.uz * py) * 5.7, PAL.white, c, o) }
       const face = { life: 2.4, size: 0.36, drag: 1.6, grav: 0.1, trail: 0.06, tw: 0.15 }, part = { life: 2.4, size: 0.34, drag: 1.6, grav: 0.1, tw: 0.3 }
@@ -862,59 +862,50 @@ export const SHOWS = [
 
 // ── which show goes up ───────────────────────────────────────────────────────
 // Each show has a tier. The cannon rolls for the tier first and then takes a show from it, and never the same
-// show twice running. Two things bring the rare ones nearer, so that firing again is worth it: shots fired one
-// after another (a chain) tip the roll a little more each time, and a dry spell ends by itself.
+// show twice running. The odds are flat (Eric, 30 Dec 2026: "Common 40% Rare 30% Epic 20% Legendary 10% lets use
+// this because its not that deep"): no chain of shots tips them and no dry spell is ended for him.
 
-/** The tiers: what each is called, its share of the roll, how much a chained shot adds to it and how far that can go. */
+/** The tiers: what each is called and its share of the roll, in hundredths. */
 export const TIERS = [
-  { key: 'common', name: 'Common', weight: 62, grow: 0, cap: 0, colour: '#F3EEE4' },
-  { key: 'rare', name: 'Rare', weight: 26, grow: 2, cap: 20, colour: '#8CC0FF' },
-  { key: 'epic', name: 'Epic', weight: 9.5, grow: 1.5, cap: 15, colour: '#CDA6FF' },
-  { key: 'legendary', name: 'Legendary', weight: 2.5, grow: 0.6, cap: 7.5, colour: '#FFD166' },
+  { key: 'common', name: 'Common', weight: 40, colour: '#F3EEE4' },
+  { key: 'rare', name: 'Rare', weight: 30, colour: '#8CC0FF' },
+  { key: 'epic', name: 'Epic', weight: 20, colour: '#CDA6FF' },
+  { key: 'legendary', name: 'Legendary', weight: 10, colour: '#FFD166' },
 ]
 export const LUCK = {
-  chainGap: 25,      // seconds: a shot fired within this long of the last one carries the chain on
-  epicBy: 8,         // an Epic or better at least this often
-  legendaryBy: 20,   // a Legendary at least this often
   forget: 3600,      // seconds after the last shot: which shows have been seen is forgotten
 }
-
 export class Luck {
   constructor(random = Math.random) {
     this.rnd = random
-    this.chain = 0                 // shots fired one after another, this one not counted
+    this.shots = 0                 // how many it has dealt
     this.seen = new Set()
     this.last = null
     this._at = -Infinity
-    this._dry = [0, 0]             // shots since an Epic or better, and since a Legendary
     this._bags = TIERS.map(() => [])
   }
 
-  /** The share of each tier on the next roll, as four numbers that add up to 1. */
-  odds(chain = this.chain) {
-    const w = TIERS.map(t => t.weight + Math.min(t.cap, t.grow * chain)), all = w.reduce((a, b) => a + b, 0)
-    return w.map(v => v / all)
+  /** The share of each tier on every roll, as four numbers that add up to 1. */
+  odds() {
+    const all = TIERS.reduce((a, t) => a + t.weight, 0)
+    return TIERS.map(t => t.weight / all)
   }
 
-  /** Forget what time has undone: a chain that was left too long, and after an hour what he has seen. */
+  /** Forget what time has undone: after an hour, which shows he has seen. */
   settle(now) {
-    if (now - this._at > LUCK.chainGap) this.chain = 0
-    if (now - this._at > LUCK.forget && this.seen.size) { this.seen.clear(); this._dry = [0, 0] }
+    if (now - this._at > LUCK.forget && this.seen.size) this.seen.clear()
   }
 
   /**
    * The next show. `now` in seconds, on any clock that only goes forward.
-   * @returns {{ show: object, tier: object, chain: number, fresh: boolean, seen: number, of: number, sure: boolean }}
-   *   `chain`: this shot's place in its chain, from 1; `fresh`: not seen before; `sure`: a dry spell ended it, not the roll
+   * @returns {{ show: object, tier: object, fresh: boolean, seen: number, of: number }}   `fresh`: not seen before
    */
   next(now) {
     this.settle(now)
-    let t = 0, sure = false
+    let t = 0
     const odds = this.odds()
     let roll = this.rnd()
     for (let i = 0; i < odds.length; i++) { if (roll < odds[i]) { t = i; break } roll -= odds[i]; t = i }
-    if (this._dry[1] >= LUCK.legendaryBy - 1 && t < 3) { t = 3; sure = true }
-    else if (this._dry[0] >= LUCK.epicBy - 1 && t < 2) { t = 2; sure = true }
     const bag = this._bags[t]
     if (!bag.length) {
       bag.push(...SHOWS.filter(s => (s.tier ?? 0) === t).map(s => s.key))
@@ -926,9 +917,7 @@ export class Luck {
     this.seen.add(key)
     this.last = key
     this._at = now
-    this.chain++
-    this._dry[0] = t >= 2 ? 0 : this._dry[0] + 1
-    this._dry[1] = t >= 3 ? 0 : this._dry[1] + 1
-    return { show, tier: TIERS[t], chain: this.chain, fresh, seen: this.seen.size, of: SHOWS.length, sure }
+    this.shots++
+    return { show, tier: TIERS[t], fresh, seen: this.seen.size, of: SHOWS.length }
   }
 }

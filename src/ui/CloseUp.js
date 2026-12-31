@@ -18,6 +18,12 @@ import * as THREE from 'three'
 import { fetchTunes, fetchPattern, reportTune, postTune } from '../jukebox/jukeboxApi.js'
 import { fetchDoodles, postDoodle, reportDoodle } from '../gallery/galleryApi.js'
 import { BOARD_DRAWINGS } from '../data/doodleBoard.js'
+
+// A drawing's id holds when it was posted, counted down from a far year (api/_shelf/serve.mjs): 0 if it does not.
+const dateOfId = (id) => { const inv = Number(String(id).split('-')[0]), at = 1e13 - inv; return Number.isFinite(inv) && at > 0 && at < 1e13 ? at : 0 }
+// The day a drawing went up, as short as it can be said: "30 Dec", with the year only once it is not this one.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const dayOf = (at) => { const d = new Date(at), now = new Date(); return d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() === now.getFullYear() ? '' : ' ' + d.getFullYear()) }
 import { MARKERS, ERASER_SIZE, FACE_W } from '../scene/DoodleBoard.js'
 import { audio } from '../jukebox/AudioEngine.js'
 import { HOUSE_LOOPS } from '../jukebox/houseLoops.js'
@@ -497,15 +503,15 @@ export class CloseUp {
   async _loadDoodles() {
     this._renderTiles()
     const { items } = await fetchDoodles()
-    // The drawings Eric approved for the board always lead the wall, whatever
-    // the store says (and locally, where dev keeps its own little store).
-    // They can't be reported away.
+    // The drawings Eric approved for the board are always on the wall, whatever the store says (and locally,
+    // where dev keeps its own little store), and can't be reported away. They hang by their date like every
+    // other drawing, newest first (Eric, 30 Dec 2026: they used to lead the wall).
     const kept = BOARD_DRAWINGS.map(url => {
       const id = (url.split('/doodles/art/')[1] || url).replace(/\.png$/, '').split('__')[0]
       const live = items.find(d => d.id === id || d.url === url)
-      return { ...(live || { id, url, name: '', at: 0 }), kept: true }
+      return { ...(live || { id, url, name: '', at: dateOfId(id) }), kept: true }
     })
-    this._doodles = [...kept, ...items.filter(d => !kept.some(k => k.id === d.id || k.url === d.url))]
+    this._doodles = [...kept, ...items.filter(d => !kept.some(k => k.id === d.id || k.url === d.url))].sort((a, b) => (b.at || 0) - (a.at || 0))
     if (this.view === 'board') this._renderTiles()
   }
 
@@ -513,7 +519,7 @@ export class CloseUp {
     const $ = this.$
     $('#cu-tiles').innerHTML = this._doodles.length
       ? this._doodles.map((d, i) => `<div class="cu-tile${d.id === this._current ? ' on' : ''}" style="--r:${(i % 2 ? 1 : -1) * 2.5}deg;--pin:${['#e53935', '#1e88e5', '#fbbf24'][i % 3]}">
-          <button class="cu-tilebtn" type="button" data-tile="${esc(d.id)}" aria-label="Put ${esc(d.name || 'anonymous')}’s drawing on the board"><img src="${esc(d.url)}" alt="" loading="lazy" decoding="async"><small>${esc(d.name || 'anonymous')}</small></button>
+          <button class="cu-tilebtn" type="button" data-tile="${esc(d.id)}" aria-label="Put ${esc(d.name || 'anonymous')}’s drawing on the board"><img src="${esc(d.url)}" alt="" loading="lazy" decoding="async"><small>${esc(d.name || 'anonymous')}</small>${d.at ? `<time datetime="${new Date(d.at).toISOString().slice(0, 10)}">${dayOf(d.at)}</time>` : ''}</button>
           ${d.kept ? '' : `<button class="cu-mini cu-flag cu-tileflag" type="button" data-flag="${esc(d.id)}" aria-label="Report this drawing" title="Report this drawing">⚑</button>`}</div>`).join('')
       : `<p class="cu-empty">Nothing here yet. Be the first to draw on the board.</p>`
   }

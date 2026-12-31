@@ -1,5 +1,5 @@
 // Paint laid on an island's ground: a court's coloured sheets and its lines, each following the ground under it.
-// Used by Meadow's two courts (Hoop.js, Rally.js).
+// Used by Meadow's badminton court (Rally.js), which is only lines brushed onto the grass.
 import * as THREE from 'three'
 import { V, hash } from './lowpoly.js'
 
@@ -29,5 +29,28 @@ export function laid(k, low) {
   }
   /** A straight line from one place to another. */
   const rule = (x0, z0, x1, z1, wide, lift, colour) => line((t) => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t], Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.3)), wide, lift, colour)
-  return { P, sheet, line, rule }
+  /**
+   * A line somebody painted by hand, with a brush and no tape: not quite the same width all along, not quite
+   * straight, run a little past each end, and thin where the paint was running out.
+   */
+  const brushed = (x0, z0, x1, z1, wide = 0.045, lift = 0.014, colour = '#f3f4ee', seed = 0) => {
+    const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, nx = -uz, nz = ux
+    const over0 = 0.012 + 0.035 * hash(seed + 1.1), over1 = 0.012 + 0.035 * hash(seed + 2.3), all = L + over0 + over1
+    const n = Math.max(2, Math.ceil(all / 0.1)), c = new THREE.Color()
+    const across = (i) => {
+      const d = -over0 + all * i / n, off = 0.007 * Math.sin(d * 2.3 + seed * 1.7) + 0.004 * (hash(seed * 3.1 + i * 7.7) - 0.5), w = wide / 2 * (0.8 + 0.4 * hash(seed * 1.7 + i * 3.3))
+      const cx = x0 + ux * d + nx * off, cz = z0 + uz * d + nz * off
+      return [P(cx - nx * w, cz - nz * w, lift), P(cx + nx * w, cz + nz * w, lift)]
+    }
+    let a = across(0)
+    for (let i = 0; i < n; i++) {
+      const b = across(i + 1)
+      if (a[0] && a[1] && b[0] && b[1] && hash(seed * 5.3 + i * 1.9) > 0.04) {         // (a gap now and then: the brush ran dry)
+        c.set(colour).offsetHSL(0, 0, -0.08 * hash(seed + i * 4.1))
+        k.tri(a[0], b[1], b[0], c.getHex()); k.tri(a[0], a[1], b[1], c.getHex())
+      }
+      a = b
+    }
+  }
+  return { P, sheet, line, rule, brushed }
 }

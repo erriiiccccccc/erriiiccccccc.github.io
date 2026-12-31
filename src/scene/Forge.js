@@ -52,11 +52,21 @@ function anvil(k) {
   for (const [x, z] of [[-0.02, 0.07], [0.09, -0.066], [0.14, 0.05], [-0.1, -0.05]]) k.box(0.03, 0.003, 0.012, x, 0.3735, z, '#c9ced6')
 }
 
-/** A trough hewn from one block of basalt: its rim at `h`, hollowed, to hold water. */
+/**
+ * A trough hewn from one block of basalt: its rim at `h`, hollowed, to hold water. Its sides lean in a little to
+ * a rim with a worn edge; chisel marks run down it; the hollow goes down dark to the water.
+ * (Its rings run the other way round from `loft`'s other users here, so its faces are turned out: it was built
+ * inside out and showed only the far wall's inside. Eric, 30 Dec 2026: "the water pot ... is also bugged".)
+ */
 function basin(k, at, rx, rz, h, seed) {
-  const n = 9, ring = (r, y, wob) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2 + 0.2, w = 1 + wob * (hash(seed + i * 3.1) - 0.5); return V(at.x + Math.cos(a) * rx * r * w, at.y + y + (y > 0 ? 0.03 * (hash(seed + i * 7.7) - 0.5) : 0), at.z + Math.sin(a) * rz * r * w) })
-  const TONE = ['#5d5f69', '#676973', '#74767f', '#5a5c66', '#15171b']
-  loft(k, [ring(1.1, -0.12, 0.14), ring(1.16, h * 0.4, 0.14), ring(1.02, h, 0.1), ring(0.8, h, 0.05), ring(0.74, h - 0.09, 0.05)], (i) => TONE[i])
+  const n = 12, ring = (r, y, wob, lift = 0) => Array.from({ length: n }, (_, q) => {
+    const i = n - 1 - q, a = i / n * Math.PI * 2 + 0.2, w = 1 + wob * (hash(seed + i * 3.1) - 0.5)
+    // a block with its corners knocked off, not a bowl
+    const c = Math.cos(a), sn = Math.sin(a), sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.7)
+    return V(at.x + sq(c) * rx * r * w, at.y + y + lift * (hash(seed + i * 7.7) - 0.5), at.z + sq(sn) * rz * r * w)
+  })
+  const TONE = [['#55575f', '#5d5f69', '#62646e'], ['#676973', '#6e707a', '#62646e'], ['#74767f', '#7c7e88', '#6c6e78'], ['#8a8c95', '#7f818a', '#93959e'], ['#4a4c54', '#43454c', '#50525a'], ['#17191d', '#1c1e23', '#141519']]
+  loft(k, [ring(1.14, -0.12, 0.1), ring(1.17, h * 0.3, 0.1), ring(1.1, h * 0.8, 0.1), ring(1.04, h, 0.08, 0.035), ring(0.82, h, 0.05, 0.03), ring(0.77, h - 0.06, 0.05), ring(0.72, h - 0.16, 0.05)], (i, q) => TONE[Math.min(5, i)][(q * 2 + i) % 3])
 }
 
 /** The bellows: the nozzle at 0 pointing +x, the boards back along -x. The top board is hinged at the nozzle; the skin is built
@@ -182,8 +192,8 @@ export class Forge {
     for (let i = 0; i < 9; i++) { const a = i * 2.1 + 0.5, r = 0.17 + (i % 3) * 0.05; k.add(stone(90 + i, 0.05, 0.035, 0.045, 0.3), M(H.x + Math.cos(a) * r, H.y + 0.225 + (i % 2) * 0.012, H.z + Math.sin(a) * r, 1, 1, 1, i, i, 0), i % 3 ? '#16130f' : '#2a2520') }      // charcoal not yet caught
     this.still = k.mesh(flatPaint({ roughness: 0.82 }))
     this.frame.add(this.still)
-    this.water = new THREE.Mesh(new THREE.CircleGeometry(0.2, 9).rotateX(-Math.PI / 2).scale(1.42, 1, 1.06), new THREE.MeshStandardMaterial({ color: '#2c4a57', roughness: 0.1, metalness: 0.2 }))
-    this.water.position.set(T.x, T.y + TROUGH_H - 0.045, T.z); this.water.rotation.y = -0.2
+    this.water = new THREE.Mesh(new THREE.CircleGeometry(0.2, 14).rotateX(-Math.PI / 2).scale(1.52, 1, 1.14), new THREE.MeshStandardMaterial({ color: '#2c4a57', roughness: 0.1, metalness: 0.2 }))
+    this.water.position.set(T.x, T.y + TROUGH_H - 0.085, T.z)             // (its edge is inside the stone all the way round)
     this.frame.add(this.water)
     // the bellows, its nozzle between two of the hearth's stones
     this.bellows = bellows()

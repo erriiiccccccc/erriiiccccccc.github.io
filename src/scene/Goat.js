@@ -3,8 +3,12 @@
 // nearly under it, it bleats and goes on up the slope in a few bounds to the next crag, always a little ahead of
 // him, until it is standing just under the summit. When he has left the island it goes back down to the first.
 //
-// Built here: a body, a neck and head, four legs with a knee each, a tail. Nothing of it has bones; the parts
-// turn about their joints. Everything is in the planet's space; a perch is a point on the slope and the way out
+// Built here after the real animal (Oreamnos americanus; Eric, 30 Dec 2026: it "can be optimized many times"):
+// heavy in front, with a hump over the shoulders higher than its rump and a back that falls away behind it; a
+// short thick neck that carries the long narrow face low; a coat that hangs in locks along its belly, down its
+// throat and in "pantaloons" to its knees, with a crest of longer hair down its spine; slim black horns that rise
+// and lean back; a beard; short strong legs on big black cloven hooves. Nothing of it has bones; the parts turn
+// about their joints: a neck and head, four legs with a knee (a hock behind) each, a tail. Everything is in the planet's space; a perch is a point on the slope and the way out
 // from the mountain there.
 import * as THREE from 'three'
 import { V, Kit, M, flatPaint, hash, stone } from './lowpoly.js'
@@ -13,7 +17,7 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
 const sstep = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
 const ease = (cur, to, dt, k) => cur + (to - cur) * (1 - Math.exp(-dt * k))
 const rnd = (a, b) => a + Math.random() * (b - a)
-const COAT = ['#f4f1e8', '#ebe7db', '#fbf9f3', '#e2ddd0'], HORN = '#2b2a2e', HOOF = '#3b3836', DARK = '#2a2326'
+const COAT = ['#f4f1e8', '#ebe7db', '#fbf9f3', '#e6e1d4'], UNDER = ['#d9d3c4', '#cfc8b8', '#e0dacc'], HORN = ['#2b2a2e', '#39373c'], HOOF = '#2f2c2b', DARK = '#241f22'
 
 /** Skin over rings of points (each the same count). `cap`: close its two ends. */
 function loft(k, rings, colour, cap = true) {
@@ -25,12 +29,28 @@ function loft(k, rings, colour, cap = true) {
     for (let j = 0; j < ring.length; j++) flip ? k.tri(c, ring[(j + 1) % ring.length], ring[j], tone(i, j)) : k.tri(c, ring[j], ring[(j + 1) % ring.length], tone(i, j))
   }
 }
-/** A ring across the body at `z`: middle height `y`, half as wide as `w`, half as tall as `h`; its underside hangs shaggy. */
-const hoop = (z, y, w, h, seed = 0, n = 8, shag = 0.035) => Array.from({ length: n }, (_, i) => {
-  const a = i / n * Math.PI * 2 + Math.PI / n, s = Math.sin(a), under = s < -0.3 ? shag * (0.5 + hash(seed * 3.1 + i * 7.7)) : 0
-  return V(Math.cos(a) * w, y + s * h - under, z + (hash(seed + i * 1.3) - 0.5) * 0.02)
+/**
+ * A ring across the body at `z`: middle height `y`, half as wide as `w`, half as tall as `h`. Not a plain oval:
+ * it narrows to a ridge along the spine and is fullest low on the flank, as a coat hangs.
+ */
+const hoop = (z, y, w, h, seed = 0, n = 12, ridge = 0.38) => Array.from({ length: n }, (_, i) => {
+  const a = i / n * Math.PI * 2 + Math.PI / n, c = Math.cos(a), sn = Math.sin(a)
+  const wide = sn > 0 ? 1 - ridge * sn * sn : 1 + 0.1 * Math.sin(-sn * Math.PI)
+  return V(c * w * wide, y + sn * h, z + (hash(seed + i * 1.3) - 0.5) * 0.016)
 })
 const coat = (seed) => (i, j) => COAT[Math.floor(hash(seed + i * 5.3 + j * 2.9) * COAT.length)]
+const under = (seed) => UNDER[Math.floor(hash(seed * 3.7) * UNDER.length)]
+/** A lock of hair: from an edge `a` to `b` down to a point. */
+const lock = (k, a, b, tip, seed = 0) => k.tri(a, b, tip, hash(seed * 1.9) < 0.45 ? under(seed) : COAT[Math.floor(hash(seed) * COAT.length)])
+/** A fringe hung from a line of points: one lock between each two, `drop` long and thrown `out` a little. */
+function fringe(k, pts, drop, out = V(), seed = 0) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], r = hash(seed + i * 4.3), r2 = hash(seed * 1.7 + i * 9.1)
+    // each lock a little wider than its share, so they lap; no two the same length or hang
+    const a1 = a.clone().lerp(b, -0.25 * r2), b1 = b.clone().lerp(a, -0.25 * (1 - r2))
+    lock(k, a1, b1, a.clone().lerp(b, 0.15 + 0.7 * r2).add(V(0, -drop * (0.45 + 1.0 * r * r), 0)).addScaledVector(out, 0.5 + r), seed + i)
+  }
+}
 
 export class Goat {
   /**
@@ -42,7 +62,7 @@ export class Goat {
   constructor({ perches, ways, size = 1 }) {
     this.group = new THREE.Group(); this.group.name = 'mountain:goat'
     this.size = size
-    this.paint = flatPaint({ roughness: 0.95 })
+    this.paint = flatPaint({ roughness: 0.95, side: THREE.DoubleSide, shadowSide: THREE.BackSide })          // (its locks are single leaves; shadows from its far side only, or its own coat stripes it)
     // the crags: a slab jutting level out of the slope at each perch, on two smaller stones
     const rock = new Kit()
     this.perches = perches.map(({ at, out }, i) => {
@@ -76,55 +96,104 @@ export class Goat {
     const paint = this.paint, part = (k, shadow = true) => k.mesh(paint, shadow)
     const root = this.root = new THREE.Group()                 // its feet on the ground at 0, +z to its nose
     const body = this.body = new THREE.Group(); root.add(body)
-    // the trunk: rump, belly, the hump of its shoulders, the base of the neck; a ridge of longer hair along its back
+    // the trunk, tail to breast: the rump, the long belly, the hump of the shoulders (its highest point), the chest
     const k = new Kit()
-    const spine = [[-0.5, 0.71, 0.08, 0.1], [-0.42, 0.7, 0.17, 0.18], [-0.24, 0.69, 0.2, 0.225], [0.0, 0.7, 0.21, 0.25], [0.2, 0.765, 0.21, 0.3], [0.33, 0.8, 0.16, 0.25], [0.42, 0.83, 0.115, 0.19]]
-    loft(k, spine.map(([z, y, w, h], i) => hoop(z, y, w, h, i * 11, 8, 0.05)), coat(1))
+    const spine = [[-0.55, 0.71, 0.06, 0.09], [-0.47, 0.7, 0.165, 0.19], [-0.3, 0.685, 0.215, 0.235], [-0.08, 0.69, 0.225, 0.25], [0.12, 0.73, 0.235, 0.295], [0.28, 0.765, 0.22, 0.315], [0.4, 0.765, 0.175, 0.275], [0.49, 0.75, 0.1, 0.18]]
+    // (drawn through those shapes in twice as many rings, so its side is round and not slabs)
+    const at = (u) => { const i = Math.min(spine.length - 2, Math.floor(u)), f = u - i, p0 = spine[Math.max(0, i - 1)], p1 = spine[i], p2 = spine[i + 1], p3 = spine[Math.min(spine.length - 1, i + 2)]; return p1.map((v, c) => 0.5 * (2 * v + (p2[c] - p0[c]) * f + (2 * p0[c] - 5 * v + 4 * p2[c] - p3[c]) * f * f + (3 * v - p0[c] - 3 * p2[c] + p3[c]) * f * f * f)) }
+    const fine = []; for (let u = 0; u <= spine.length - 1 + 1e-6; u += 0.5) fine.push(at(u))
+    const rings = fine.map(([z, y, w, h], i) => hoop(z, y, w, h, i * 11))
+    loft(k, rings, (i, j) => (j >= 7 && j <= 10 ? under(i * 7 + j) : coat(1)(i, j)))                // (its underside is in its own shade)
+    // the coat's hem: locks hanging along each flank, longest under the chest
+    for (const side of [-1, 1]) {
+      const line = []
+      for (let z = -0.44; z <= 0.461; z += 0.06) {
+        const f = (z + 0.44) / 0.9, i = Math.min(spine.length - 2, spine.findIndex(r => r[0] > z) - 1), a = spine[Math.max(0, i)], b = spine[Math.max(0, i) + 1], u = clamp((z - a[0]) / (b[0] - a[0]), 0, 1)
+        const y = a[1] + (b[1] - a[1]) * u, w = a[2] + (b[2] - a[2]) * u, h = a[3] + (b[3] - a[3]) * u
+        line.push(V(side * w * 0.96, y - h * 0.62, z).add(V(0, 0, 0)).setY(y - h * 0.62 - 0.01 * f))
+      }
+      fringe(k, line, 0.13, V(side * 0.012, 0, 0), side * 17)
+      fringe(k, line.map(p => p.clone().add(V(-side * 0.05, -0.05, 0.03))), 0.1, V(side * 0.006, 0, 0), side * 31)
+    }
+    // the crest down its spine: a ragged ridge of longer hair, tallest on the hump
+    for (let z = -0.2; z < 0.44; z += 0.05) {
+      const i = Math.max(0, spine.findIndex(r => r[0] > z) - 1), a = spine[i], b = spine[i + 1], u = clamp((z - a[0]) / (b[0] - a[0]), 0, 1)
+      const top = a[1] + a[3] + (b[1] + b[3] - a[1] - a[3]) * u - 0.014, tall = (0.012 + 0.03 * sstep(-0.1, 0.3, z)) * (0.6 + 0.8 * hash(z * 31))
+      const z0 = z + 0.02 * (hash(z * 13) - 0.5)
+      for (const sd of [-1, 1]) k.tri(V(sd * 0.045, top - 0.012, z0 - 0.035), V(sd * 0.045, top - 0.012, z0 + 0.05), V(0, top + tall, z0 - 0.05), COAT[Math.floor(hash(z * 9 + sd) * 3)])
+    }
+    // the ruff on its breast
+    fringe(k, [V(-0.1, 0.66, 0.5), V(-0.035, 0.63, 0.53), V(0.035, 0.63, 0.53), V(0.1, 0.66, 0.5)], 0.14, V(0, 0, 0.02), 51)
     body.add(part(k))
-    // the tail: a short tuft, turned up
+    // the tail: a short tuft of three locks, turned up
     const tk = new Kit()
-    tk.tri(V(-0.045, 0, 0), V(0.045, 0, 0), V(0, 0.02, -0.15), COAT[2]); tk.tri(V(0.045, 0, 0), V(0, -0.05, -0.02), V(0, 0.02, -0.15), COAT[1]); tk.tri(V(0, -0.05, -0.02), V(-0.045, 0, 0), V(0, 0.02, -0.15), COAT[3])
-    this.tail = part(tk, false); this.tail.position.set(0, 0.79, -0.49); this.tail.rotation.x = -0.9
+    for (const [x, r] of [[-0.03, 0], [0, 1], [0.03, 2]]) { tk.tri(V(x - 0.03, 0, 0), V(x + 0.03, 0, 0), V(x * 1.4, 0.015 - 0.01 * r, -0.16), COAT[r]); tk.tri(V(x + 0.03, 0, 0), V(x, -0.045, -0.015), V(x * 1.4, 0.015 - 0.01 * r, -0.16), under(r)); tk.tri(V(x, -0.045, -0.015), V(x - 0.03, 0, 0), V(x * 1.4, 0.015 - 0.01 * r, -0.16), COAT[3]) }
+    this.tail = part(tk, false); this.tail.position.set(0, 0.79, -0.53); this.tail.rotation.x = -0.9
     body.add(this.tail)
 
-    // the neck and head, turning at the base of the neck
+    // the neck and head, turning at the base of the neck: short and thick, hung with hair down the throat
     const neck = this.neck = new THREE.Group(); neck.position.set(0, 0.84, 0.4); body.add(neck)
     const n = new Kit()
-    const ring = (c, w, h, tiltX, seed) => { const r = hoop(0, 0, w, h, seed, 8, 0.03); const q = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), tiltX); return r.map(p => p.applyQuaternion(q).add(c)) }
-    loft(n, [ring(V(0, 0, 0), 0.125, 0.19, -0.5, 21), ring(V(0, 0.1, 0.12), 0.108, 0.155, -0.9, 22), ring(V(0, 0.19, 0.22), 0.09, 0.115, -0.75, 23)], coat(2), false)
+    const ring = (c, w, h, tiltX, seed, cnt = 10) => { const r = hoop(0, 0, w, h, seed, cnt, 0.3); const q = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), tiltX); return r.map(p => p.applyQuaternion(q).add(c)) }
+    loft(n, [ring(V(0, -0.01, -0.04), 0.15, 0.225, -0.45, 21), ring(V(0, 0.07, 0.1), 0.125, 0.18, -0.8, 22), ring(V(0, 0.15, 0.2), 0.1, 0.135, -0.85, 23), ring(V(0, 0.19, 0.27), 0.085, 0.105, -0.7, 24)], coat(2), false)
+    fringe(n, [V(-0.07, -0.11, 0.13), V(0, -0.13, 0.16), V(0.07, -0.11, 0.13)], 0.12, V(0, 0, 0.02), 61)                  // the throat
+    fringe(n, [V(-0.06, 0.0, 0.24), V(0, -0.02, 0.265), V(0.06, 0.0, 0.24)], 0.09, V(0, 0, 0.015), 67)
     neck.add(part(n))
-    const head = this.head = new THREE.Group(); head.position.set(0, 0.21, 0.24); neck.add(head)
+    const head = this.head = new THREE.Group(); head.position.set(0, 0.2, 0.27); neck.add(head)
     const h = new Kit()
-    // the skull back to the muzzle
-    const face = [[-0.07, 0.0, 0.08, 0.085], [0.02, 0.02, 0.1, 0.1], [0.1, 0.01, 0.095, 0.092], [0.19, -0.025, 0.068, 0.07], [0.26, -0.05, 0.05, 0.05]]
-    loft(h, face.map(([z, y, w, hh], i) => hoop(z, y, w, hh, 40 + i, 8, 0.008)), coat(3))
-    h.box(0.046, 0.028, 0.026, 0, -0.032, 0.262, DARK)                                              // the nose
-    h.box(0.04, 0.007, 0.02, 0, -0.082, 0.252, '#8f7f78')                                           // the mouth's line
-    for (const s of [-1, 1]) {
-      h.add(new THREE.IcosahedronGeometry(0.018, 0), M(s * 0.088, 0.035, 0.115), '#1c1a1c')            // an eye
-      // an ear: out and a little back, its inside pink
-      h.tri(V(s * 0.08, 0.065, 0.02), V(s * 0.08, 0.02, -0.01), V(s * 0.175, 0.06, -0.045), COAT[1]); h.tri(V(s * 0.08, 0.02, -0.01), V(s * 0.08, 0.065, 0.02), V(s * 0.175, 0.06, -0.045), '#d9b6a6')
-      // a horn: black, ringed, sweeping up and back to a point
-      const pts = [V(s * 0.042, 0.085, 0.035), V(s * 0.05, 0.185, 0.012), V(s * 0.06, 0.262, -0.045), V(s * 0.07, 0.3, -0.12)], rad = [0.03, 0.024, 0.016, 0.003]
-      for (let i = 0; i < 3; i++) h.add(new THREE.CylinderGeometry(rad[i + 1], rad[i], pts[i].distanceTo(pts[i + 1]), 6), new THREE.Matrix4().compose(pts[i].clone().add(pts[i + 1]).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), pts[i + 1].clone().sub(pts[i]).normalize()), V(1, 1, 1)), i % 2 ? '#35343a' : HORN)
+    // the skull: broad between the eyes, then a long face narrowing to the muzzle
+    const face = [[-0.1, 0.005, 0.066, 0.075], [-0.02, 0.022, 0.097, 0.104], [0.08, 0.008, 0.09, 0.094], [0.18, -0.026, 0.068, 0.074], [0.27, -0.056, 0.054, 0.056], [0.325, -0.07, 0.044, 0.042]]
+    loft(h, face.map(([z, y, w, hh], i) => hoop(z, y, w, hh, 40 + i, 8, 0.22)), coat(3))
+    // the nose: a black pad over the end of the muzzle, a nostril each side; the dark line of its mouth
+    loft(h, [[0.318, -0.052, 0.036, 0.022], [0.336, -0.06, 0.034, 0.026], [0.346, -0.07, 0.022, 0.016]].map(([z, y, w, hh], i) => hoop(z, y, w, hh, 70 + i, 6, 0)), DARK)
+    h.box(0.05, 0.008, 0.07, 0, -0.103, 0.3, '#6b5d58', undefined, 0.2)
+    for (const sd of [-1, 1]) {
+      // an eye: dark, set at the side of the head under a lid of coat, a point of light in it
+      h.add(new THREE.IcosahedronGeometry(0.018, 1), M(sd * 0.084, 0.036, 0.085, 1, 1, 1), '#17151a')
+      h.add(new THREE.IcosahedronGeometry(0.005, 0), M(sd * 0.096, 0.044, 0.093), '#f6f3ea')
+      h.tri(V(sd * 0.078, 0.066, 0.05), V(sd * 0.102, 0.052, 0.085), V(sd * 0.08, 0.062, 0.122), COAT[1])                        // (its lid)
+      // an ear: a pointed leaf, out to the side and a little back, cupped, pink inside
+      const root = V(sd * 0.078, 0.05, -0.02), tipE = V(sd * 0.2, 0.075, -0.075), fore = V(sd * 0.115, 0.082, -0.005), aft = V(sd * 0.11, 0.03, -0.06)
+      h.tri(root, fore, tipE, COAT[0]); h.tri(root, tipE, aft, COAT[3]); h.tri(fore, aft, tipE, '#d8b3a4'); h.tri(root, aft, fore, '#c9a092')
+      // a horn: slim and black, ringed at its base, rising and leaning back to a point
+      const pts = [V(sd * 0.04, 0.09, 0.0), V(sd * 0.046, 0.165, 0.0), V(sd * 0.053, 0.235, -0.018), V(sd * 0.061, 0.295, -0.05), V(sd * 0.068, 0.34, -0.095), V(sd * 0.073, 0.365, -0.14)], rad = [0.029, 0.025, 0.02, 0.014, 0.008, 0.002]
+      for (let i = 0; i < pts.length - 1; i++) h.add(new THREE.CylinderGeometry(rad[i + 1], rad[i], pts[i].distanceTo(pts[i + 1]) * 1.04, 6), new THREE.Matrix4().compose(pts[i].clone().add(pts[i + 1]).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), pts[i + 1].clone().sub(pts[i]).normalize()), V(1, 1, 1)), HORN[i % 2])
+      h.add(new THREE.CylinderGeometry(0.031, 0.034, 0.02, 6), M(sd * 0.04, 0.09, 0.0), HORN[1])
+      // the cheek's hair
+      fringe(h, [V(sd * 0.085, -0.045, -0.04), V(sd * 0.09, -0.06, 0.03), V(sd * 0.075, -0.075, 0.1)], 0.07, V(sd * 0.01, 0, 0), 81 + sd)
     }
-    // the beard: a tuft under the chin, to a point
-    const chin = V(0, -0.085, 0.15)
-    const tuft = [V(-0.045, 0, 0.055), V(0.045, 0, 0.055), V(0.035, 0, -0.07), V(-0.035, 0, -0.07)].map(p => p.add(chin)), tip = V(0, -0.23, 0.12)
-    for (let i = 0; i < 4; i++) h.tri(tuft[i], tip, tuft[(i + 1) % 4], COAT[i % 4])
+    // the beard: three long locks under the chin
+    for (const [x, z, long, sd] of [[0, 0.2, 0.2, 0], [-0.03, 0.15, 0.16, 1], [0.03, 0.15, 0.16, 2]]) {
+      const top = [V(x - 0.035, -0.09, z + 0.045), V(x + 0.035, -0.09, z + 0.045), V(x + 0.03, -0.085, z - 0.05), V(x - 0.03, -0.085, z - 0.05)], tip = V(x * 1.3, -0.09 - long, z - 0.02)
+      for (let i = 0; i < 4; i++) h.tri(top[i], tip, top[(i + 1) % 4], i % 2 ? under(sd + i) : COAT[(i + sd) % 4])
+    }
     head.add(part(h))
 
-    // the legs: shaggy to the knee, thin below it, a dark cloven hoof
+    // the legs: short and strong; the coat hangs to the knee in pantaloons, the cannon bone below it is bare, and
+    // it stands on a big black cloven hoof with two dew claws behind it. Behind, the joint is a hock: it bends back.
     this.legs = []
-    for (const [x, z, front] of [[-0.13, 0.26, 1], [0.13, 0.26, 1], [-0.13, -0.34, 0], [0.13, -0.34, 0]]) {
+    for (const [x, z, front] of [[-0.135, 0.27, 1], [0.135, 0.27, 1], [-0.135, -0.35, 0], [0.135, -0.35, 0]]) {
       const hip = new THREE.Group(); hip.position.set(x, 0.56, z); body.add(hip)
-      const up = new Kit()
-      loft(up, [[0.05, 0.1, 0.125], [-0.1, 0.09, 0.108], [-0.27, 0.058, 0.064]].map(([y, w, d], i) => Array.from({ length: 6 }, (_, j) => { const a = j / 6 * Math.PI * 2; return V(Math.cos(a) * w, y - (i === 2 ? 0.035 * hash(j * 3.3 + x * 9 + z) : 0), Math.sin(a) * d) })), coat(5 + x + z))
+      const back = front ? 0.01 : -0.055                                                      // where the joint is, fore and aft of the hip
+      const up = new Kit(), seed = x * 9 + z * 5
+      const hoopLeg = (y, w, d, zc) => Array.from({ length: 8 }, (_, j) => { const a = j / 8 * Math.PI * 2 + 0.39; return V(Math.cos(a) * w, y, zc + Math.sin(a) * d) })
+      const thigh = [hoopLeg(0.12, 0.115, front ? 0.15 : 0.19, front ? 0.01 : 0.03), hoopLeg(-0.02, 0.108, front ? 0.128 : 0.16, back * 0.2), hoopLeg(-0.13, 0.09, front ? 0.1 : 0.115, back * 0.6), hoopLeg(-0.21, 0.07, front ? 0.076 : 0.08, back * 0.9), hoopLeg(-0.262, 0.055, 0.06, back)]
+      loft(up, thigh, coat(seed + 3), false)
+      fringe(up, [...thigh[4], thigh[4][0]].map(p => V(p.x * 1.15, p.y + 0.02, back + (p.z - back) * 1.15)), 0.09, V(), seed + 40)   // the hem of the pantaloons
+      fringe(up, [...thigh[3], thigh[3][0]].map(p => V(p.x * 1.05, p.y, back * 0.9 + (p.z - back * 0.9) * 1.05)), 0.075, V(), seed + 60)
+      fringe(up, [...thigh[2], thigh[2][0]].map(p => V(p.x * 1.03, p.y, p.z * 1.03)), 0.07, V(), seed + 70)
       hip.add(part(up))
-      const knee = new THREE.Group(); knee.position.set(0, -0.27, 0); hip.add(knee)
-      const lo = new Kit()
-      lo.add(new THREE.CylinderGeometry(0.044, 0.036, 0.24, 6), M(0, -0.11, 0), COAT[3])
-      lo.box(0.034, 0.065, 0.1, -0.02, -0.258, 0.014, HOOF); lo.box(0.034, 0.065, 0.1, 0.02, -0.258, 0.014, HOOF)
+      const knee = new THREE.Group(); knee.position.set(0, -0.27, back); hip.add(knee)
+      const lo = new Kit(), fwd = -back                                                         // (the cannon bone leans back under the hip)
+      loft(lo, [hoopLeg(0.02, 0.043, 0.047, 0), hoopLeg(-0.1, 0.034, 0.036, fwd * 0.5), hoopLeg(-0.215, 0.036, 0.04, fwd)].map(r => r.slice(0, 8)), (i, j) => COAT[(j + i) % 2 ? 3 : 1], false)
+      fringe(lo, [V(-0.03, -0.18, fwd - 0.035), V(0, -0.185, fwd - 0.05), V(0.03, -0.18, fwd - 0.035)], 0.05, V(0, 0, -0.01), seed + 80)     // the fetlock's tuft
+      for (const t of [-1, 1]) {
+        // one toe: broad at the ground, its front edge sloping
+        const toe = (y, w, d0, d1) => [V(t * 0.004, y, fwd + d1), V(t * (0.004 + w), y, fwd + d1 * 0.82), V(t * (0.004 + w), y, fwd + d0), V(t * 0.004, y, fwd + d0)]
+        const rs = [toe(-0.2, 0.034, -0.04, 0.045), toe(-0.255, 0.04, -0.045, 0.07), toe(-0.29, 0.042, -0.046, 0.085)]
+        loft(lo, t > 0 ? rs : rs.map(r => [...r].reverse()), HOOF)
+        lo.add(new THREE.IcosahedronGeometry(0.014, 0), M(t * 0.022, -0.215, fwd - 0.052), HOOF)        // a dew claw
+      }
       knee.add(part(lo))
       this.legs.push({ hip, knee, front, side: Math.sign(x) })
     }
@@ -164,6 +233,7 @@ export class Goat {
       wantLook = clamp(Math.atan2(to.dot(side), to.dot(f)), -1.25, 1.25)
       wantNod = clamp(-Math.atan2(to.dot(up) - 1, Math.hypot(to.dot(side), to.dot(f))) * 0.6, -0.3, 0.55)
     }
+    else if (!calm) wantLook = 0.5 * Math.sin(this.t * 0.31) + 0.2 * Math.sin(this.t * 0.83)      // nobody near: it looks about, slowly
     switch (this.state) {
       case 'stand': {
         // nearly under it: it has seen enough
@@ -231,12 +301,20 @@ export class Goat {
     this.neck.rotation.set(0.95 * g + this.nod * (1 - g) - 0.25 * air + (g > 0.6 ? 0.06 * Math.sin(t * 7) : 0), this.look * 0.55 * (1 - g), 0)
     this.head.rotation.set(0.5 * g - 0.1 * air, this.look * 0.45 * (1 - g), (g > 0.6 ? 0.08 * Math.sin(t * 9) : 0))
     this.tail.rotation.x = -0.9 + 0.5 * air + (Math.sin(t * 0.9) > 0.93 ? 0.5 * Math.sin(t * 31) : 0)
+    // a bound, as the animal does it: the hind legs drive off and trail straight behind, then are gathered up
+    // under it; the fore legs reach out ahead, fold, and come down first; and all four stay under it as its body
+    // tips up to leave and down to land (they used to be carried round with the body, and it landed on legs
+    // slanted back)
+    const k = this.state === 'bound' && this._hop ? this._hop.t : 1
+    const trail = air * (1 - sstep(0.4, 0.75, k)), gather = air * sstep(0.45, 0.85, k), level = this.pitch * 0.7, fold = 0.55 * c
     for (const leg of this.legs) {
-      // crouched: knees bent; in the air: the fore legs reach out, then tuck, the hind legs trail
-      const fold = 0.55 * c
-      const reach = leg.front ? air * (0.9 - 1.5 * sstep(0.45, 1, this._hop ? this._hop.t : 1)) : -air * 0.8
-      leg.hip.rotation.x = (leg.front ? -fold : fold) * 0.9 - reach
-      leg.knee.rotation.x = (leg.front ? 1 : -1) * (fold * 1.8 + air * (leg.front ? 0.9 : -0.6) * 0.8)
+      if (leg.front) {
+        leg.hip.rotation.x = -fold * 0.9 - air * (0.95 - 0.75 * sstep(0.35, 0.7, k)) + level
+        leg.knee.rotation.x = fold * 1.8 + air * (1 - 0.6 * sstep(0.6, 1, k)) * 0.85
+      } else {
+        leg.hip.rotation.x = fold * 0.9 + 0.85 * trail - 0.6 * gather + level
+        leg.knee.rotation.x = -fold * 1.8 + 0.4 * trail - 0.9 * gather
+      }
     }
   }
 }

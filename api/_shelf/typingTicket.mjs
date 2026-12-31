@@ -10,7 +10,7 @@ import { TYPING } from './clean.mjs'
 const MAX_AGE = 2 * 60 * 60 * 1000
 const sign = (secret, body) => createHmac('sha256', secret).update(body).digest('hex').slice(0, 32)   // (hex: a dash here would be read as the ticket's own divider)
 
-/** The signing key, made from a secret the server already holds (never the secret itself). `what`: whose tickets (the summit logbook has its own). */
+/** The signing key, made from a secret the server already holds (never the secret itself). `what`: whose tickets. */
 export const ticketKey = (secret, what = 'typing-desk-ticket') => createHash('sha256').update(`${what}:${secret}`).digest()
 
 export function newTicket(key, now = Date.now()) {

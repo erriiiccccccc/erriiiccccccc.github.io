@@ -1,6 +1,7 @@
 // The badminton court on Meadow, and a rally that never ends (Eric, 30 Dec 2026: "2 sides racket and shuttlecock
 // jsut fighting ... just keep going and looping different moves, n oneed character ... just racket and shuttlecock and net").
-// A green mat with its lines, two posts and a net, two rackets with nobody holding them and one shuttle. They clear,
+// Its lines brushed onto the grass by hand (no mat: "just some lines is cool, just looks like someone did a
+// simple paint job"), two posts and a net, two rackets with nobody holding them and one shuttle. They clear,
 // smash, drop, play it tight at the net, lift and drive, each shot chosen from where the last one came down, and
 // nobody ever misses. He walks through all of it.
 //
@@ -156,21 +157,21 @@ export class Rally {
     this._place(0)
   }
 
+  /** The court: white paint on the grass, by hand. The outer lines, the two short service lines and the line down the middle of each side. */
   _court(low) {
-    const k = new Kit(), { sheet, rule } = laid(k, low), { long, wide } = COURT, W = '#f6f8f8'
-    sheet((u, v) => [u * (wide + 0.22), lerp(-long - 0.24, long + 0.24, v)], 8, 18, 0.02, '#1d6f5a', 0.012)        // the mat's darker border
-    sheet((u, v) => [u * wide, lerp(-long, long, v)], 8, 18, 0.028, '#2c9a78', 0.012)
-    const L = 0.04, T = 0.036
+    const k = new Kit(), { brushed } = laid(k, low), { long, wide } = COURT
+    let seed = 3
+    const paint = (x0, z0, x1, z1) => brushed(x0, z0, x1, z1, 0.05, 0.014, '#f3f4ee', seed += 7.3)
     for (const s of [-1, 1]) {
-      rule(s * wide, -long, s * wide, long, L, T, W)                              // the side lines, doubles
-      rule(s * (wide - 0.15), -long, s * (wide - 0.15), long, L, T, W)            // and singles
-      rule(-wide, s * long, wide, s * long, L, T, W)                              // the back line
-      rule(-wide, s * (long - 0.25), wide, s * (long - 0.25), L, T, W)            // the long service line for doubles
-      rule(-wide, s * 0.64, wide, s * 0.64, L, T, W)                              // the short service line
-      rule(0, s * 0.64, 0, s * long, L, T, W)                                     // the centre line
+      paint(s * wide, -long, s * wide, long)                                       // the side lines
+      paint(-wide, s * long, wide, s * long)                                       // the back line
+      paint(-wide, s * 0.64, wide, s * 0.64)                                       // the short service line
+      paint(0, s * 0.64, 0, s * long)                                              // the centre line
     }
-    this.court = k.mesh(flatPaint({ roughness: 0.85 }), false)
-    this.frame.add(this.court)
+    const mat = flatPaint({ roughness: 0.9 })
+    mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2      // it lies on the ground: never fought over with it
+    this.paint = k.mesh(mat, false)
+    this.frame.add(this.paint)
   }
 
   _net(low) {

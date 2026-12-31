@@ -1,9 +1,11 @@
 // The tree at Meadow's middle, and the swing that hangs from it (Eric, 30 Dec 2026: "lets try ur tree with a
 // swing idea and gives meadow a centre"). An old broad tree: a trunk that flares into roots, five limbs, a
 // crown of leaf in ten masses, and one long low bough out to the side with a plank on two ropes under it.
+// The swing goes to and fro by itself, with nobody on it, while he is on Meadow. There is nothing to press: he
+// sat on it for a day and Eric found that "hella broken ... just have it keep swinging is cool, no F button".
 //
-// Everything is worked out in the space of the seat (`frame`), as at the fishing chair: the ground under the
-// seat at 0, +z the way he faces when he sits on it, +x his left. The trunk stands off to -x and the bough runs
+// Everything is worked out in the space of the seat (`frame`): the ground under the seat at 0, +z the way
+// the plank faces, +x to its left. The trunk stands off to -x and the bough runs
 // along x over the seat, so the swing goes to and fro along z.
 import * as THREE from 'three'
 import { V, Kit, M, flatPaint, hash, lerp, sstep, clamp } from './lowpoly.js'
@@ -14,8 +16,9 @@ const LEAF_TOP = '#96d35c', LEAF_MID = '#5cab45', LEAF_LOW = '#377f39'
 const ROPE = '#c9ae7c', PLANK = '#a8703f'
 const TREE = 0.86                                   // the whole tree's size (the swing's seat stays at sitting height)
 const TRUNK_X = -1.42                               // where the trunk stands, from the seat
-const SEAT_H = 0.5                                  // the seat's top above the ground under it: where his own sitting clip puts him
-const SWING_T = 2.5                                 // one swing there and back, in seconds
+const SEAT_H = 0.5                                  // the seat's top above the ground under it
+const SWING_T = 2.6                                 // one swing there and back, in seconds: what a rope this long gives
+const SWING = 0.3                                   // how far it swings each way, in radians
 export const SEAT = { w: 0.6, d: 0.2, thick: 0.036 }
 
 /** A limb: a tube through `pts` with a radius at each, in `sides` flat faces, each face its own bark colour. */
@@ -156,28 +159,22 @@ export class SwingTree {
     this.swingMesh = sw.mesh(flatPaint({ roughness: 0.85 }))
     this.swing.add(this.swingMesh)
 
-    this.theta = 0; this._amp = 0.045; this._ph = Math.random() * 6; this.ride = false; this.still = false; this._thin = 0
-    this._off = V()
+    this.theta = 0; this._amp = 0; this._ph = 0; this._thin = 0                       // (it hangs still until the game begins: the loading picture shows it so)
   }
 
   /**
-   * Each frame. `ride`: he is on it, and it swings high; `still`: it hangs still (he is getting on or off);
-   * `under`: how far the crown is between the camera and him, 0 to 1: the window in the leaves opens by it
-   * (main.js keeps `hole.at` and `hole.look.x` to where he is on the screen).
+   * Each frame. `on`: he is on Meadow and the game has begun (it comes to rest otherwise); `calm`: reduced
+   * motion, and it hangs still; `under`: how far the crown is between the camera and him, 0 to 1: the window in
+   * the leaves opens by it (main.js keeps `hole.at` and `hole.look.x` to where he is on the screen).
    */
-  update(dt, { calm = false, under = 0 } = {}) {
-    const want = this.still ? 0 : this.ride ? (calm ? 0.12 : 0.4) : (calm ? 0 : 0.045)
-    this._amp += (want - this._amp) * (1 - Math.exp(-dt * (this.still ? 3.2 : 0.75)))
-    this._ph += dt * Math.PI * 2 / (this.ride || this.still ? SWING_T : SWING_T * 1.35)
+  update(dt, { on = true, calm = false, under = 0 } = {}) {
+    const want = on && !calm ? SWING : 0
+    this._amp += (want - this._amp) * (1 - Math.exp(-dt * (want ? 0.5 : 0.9)))
+    this._ph += dt * Math.PI * 2 / SWING_T
     this.theta = this._amp * Math.sin(this._ph)
     this.swing.rotation.x = this.theta
+    this.swing.rotation.y = 0.05 * (this._amp / SWING) * Math.sin(this._ph * 0.37 + 1)        // the ropes twist a little as it goes
     this._thin += (under - this._thin) * (1 - Math.exp(-dt * 5))
     this.hole.look.y = this._thin * this._thin * (3 - 2 * this._thin)
-  }
-
-  /** How far the seat is from where it hangs at rest, in the world: he is carried by it. */
-  seatOffset(out = this._off) {
-    const L = this.rope, t = this.theta
-    return out.set(0, L * (1 - Math.cos(t)), -L * Math.sin(t)).transformDirection(this.frame.matrixWorld).multiplyScalar(Math.hypot(L * (1 - Math.cos(t)), L * Math.sin(t)))
   }
 }

@@ -5,7 +5,8 @@
 // walls, embers at the edges, all of it breathing the way a fire does. A small warm light at the
 // tunnel's mouth carries it out onto the snow and up the inside of the arch.
 //
-// The sky here is always night, so the doorway always glows: it is how the island says someone is home.
+// It is dark until he steps onto the island (Eric, 30 Dec 2026: "light inside the igloo shouldnt be on until we
+// step foot onto it"): then the fire catches, and it dies down again a while after he has gone.
 import * as THREE from 'three'
 
 const REACH = 3.4                    // how far the light at the mouth carries over the snow
@@ -23,7 +24,7 @@ export class Hearth {
     this.material = new THREE.ShaderMaterial({
       name: 'arctic:igloo.fire',
       toneMapped: false,
-      uniforms: { uTime: { value: 0 }, uGain: { value: 1 } },
+      uniforms: { uTime: { value: 0 }, uGain: { value: 0 } },
       vertexShader: /* glsl */`
         attribute vec2 aDoor;
         varying vec2 vDoor;
@@ -42,13 +43,14 @@ export class Hearth {
           vec3 col = mix(ember, flame, smoothstep(0.08, 0.85, wall));
           col = mix(col, core, smoothstep(0.25, 1.0, heart));
           float lum = (0.36 + 0.72 * wall + 0.80 * heart) * flick;
-          gl_FragColor = vec4(col * lum * uGain, 1.0);
+          gl_FragColor = vec4(col * lum * uGain + vec3(0.016, 0.019, 0.028) * (1.0 - uGain), 1.0);      // (unlit: the dark of the tunnel)
         }`,
     })
     // the island's dimming looks for these on every material it owns; the fire burns the same either way
     this.material.color = new THREE.Color(1, 1, 1)
     this.material._origColor = new THREE.Color(1, 1, 1)
     this.ready = false
+    this.lit = 0                       // 0 dark, 1 burning
     this._t = Math.random() * 20
   }
 
@@ -97,12 +99,21 @@ export class Hearth {
     return true
   }
 
-  /** @param {boolean} calm reduced motion: a steady glow */
-  update(dt, calm = false) {
+  /**
+   * @param {boolean} calm reduced motion: a steady glow
+   * @param {boolean} on   he is on the island: the fire is lit
+   */
+  update(dt, calm = false, on = true) {
     if (!this.ready) return
+    // it catches in a second or so, with a flare as it does, and dies down more slowly
+    const to = on ? 1 : 0
+    if (this.lit !== to) { this.lit += Math.sign(to - this.lit) * dt / (on ? 1.3 : 3.2); if ((to - this.lit) * (on ? 1 : -1) <= 0) this.lit = to }
+    if (this.lit === 0) { this.material.uniforms.uGain.value = 0; this.light.intensity = 0; return }
     if (!calm) this._t += dt
+    const k = this.lit * this.lit * (3 - 2 * this.lit), flare = on && !calm ? 0.35 * Math.sin(Math.min(1, this.lit) * Math.PI) : 0
     this.material.uniforms.uTime.value = calm ? 3.1 : this._t
-    this.light.intensity = BRIGHT * (calm ? 1 : flicker(this._t))
+    this.material.uniforms.uGain.value = k * (1 + flare)
+    this.light.intensity = BRIGHT * k * (1 + flare) * (calm ? 1 : flicker(this._t))
   }
 }
 const _m = new THREE.Matrix4()

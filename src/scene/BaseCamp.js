@@ -118,22 +118,65 @@ export class BaseCamp {
   _pack(k, low) {
     const x = -1.2, z = 0.74, y = low(x, z), at = V(x, y, z); this.packAt = at
     k.add(stone(61, 0.32, 0.3, 0.26, 0.16), M(x - 0.2, y + 0.16, z - 0.22, 1, 1, 1, 0, 0.4, 0), '#7d7873')
-    // it leans back a little: everything of it is built upright and tipped
+    // it leans back on the stone a little: everything of it is built upright and tipped. Its front is +z; the
+    // straps he wears it by are on its back, against the stone.
     const tip = new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(0.5)).multiply(new THREE.Matrix4().makeRotationX(-0.2))
     const p = new Kit()
-    const body = (w, d, h0, h1, y0) => [[-w, -d], [w, -d], [w * 1.04, 0], [w, d], [-w, d], [-w * 1.04, 0]].map(([px, pz]) => V(px * h1, y0, pz * h0))
-    loft(p, [body(0.19, 0.12, 0.9, 0.92, 0), body(0.2, 0.14, 1, 1, 0.12), body(0.2, 0.145, 1, 1, 0.5), body(0.185, 0.13, 1, 1, 0.66)], (i) => ['#b5382a', '#c8402f', '#bd3b2c'][i])
-    loft(p, [body(0.2, 0.145, 1, 1, 0.66), body(0.19, 0.14, 1, 1, 0.76), body(0.13, 0.1, 1, 1, 0.8)], (i) => ['#4a4e58', '#565b66'][i])                          // the lid
-    for (const s of [-1, 1]) { p.box(0.07, 0.24, 0.16, s * 0.225, 0.2, 0, '#a83326'); p.box(0.03, 0.5, 0.012, s * 0.09, 0.36, 0.148, '#2c2e35') }                 // pockets; straps
-    p.box(0.3, 0.025, 0.012, 0, 0.3, 0.15, '#2c2e35'); p.box(0.05, 0.035, 0.02, 0, 0.3, 0.155, '#d9dde3')                                                         // the hip belt's buckle
-    p.add(new THREE.CylinderGeometry(0.075, 0.075, 0.5, 9), M(0, 0.86, 0, 1, 1, 1, 0, 0, Math.PI / 2), '#3d6f9a')                                                // the mat
-    for (const s of [-0.16, 0.16]) p.add(new THREE.TorusGeometry(0.078, 0.008, 4, 9), M(s, 0.86, 0, 1, 1, 1, 0, Math.PI / 2, 0), '#22242a')
-    for (let i = 0; i < 6; i++) p.add(new THREE.TorusGeometry(0.02 + i * 0.011, 0.004, 3, 8), M(-0.251, 0.86, 0, 1, 1, 1, 0, Math.PI / 2, 0), '#2f587c')         // its rolled end
-    axe(p, V(0.1, 0.1, 0.165), V(0.1, 0.72, 0.165), 0, '#e2732a')
-    // the helmet, clipped to the lid
-    const dome = new THREE.SphereGeometry(0.115, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55)
-    p.add(dome, M(0.02, 0.8, 0.02, 1, 0.85, 1.12, 0.25, 0, 0), '#f1f1ee')
-    p.box(0.012, 0.012, 0.2, 0.02, 0.9, 0.03, '#e2732a', undefined, 0.25, 0, 0)
+    const RED = ['#c8402f', '#bd3b2c', '#d0463a'], DEEP = ['#9c2f24', '#a53327'], BASE = '#33363e', WEB = '#1f2126', CLIP = '#d9dde3', GOLD = '#f2b31f'
+    // one slice across it at height y: a rectangle with its corners well rounded, half as wide as w, half as deep as d
+    const N = 14
+    const sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.55)
+    const slice = (yy, w, d, zc = 0) => Array.from({ length: N }, (_, j) => { const a = j / N * Math.PI * 2 + Math.PI / N; return V(sq(Math.cos(a)) * w, yy, zc + sq(Math.sin(a)) * d) })
+    // the sack: a hard base, full in the middle where it is stuffed, drawn in under the lid
+    const sack = [[0, 0.15, 0.1, 0], [0.035, 0.185, 0.127, 0], [0.15, 0.2, 0.146, 0.004], [0.34, 0.206, 0.152, 0.01], [0.5, 0.2, 0.146, 0.008], [0.62, 0.186, 0.134, 0.002], [0.685, 0.165, 0.118, 0]]
+    const side = (j) => { const a = j / N * Math.PI * 2 + Math.PI / N; return Math.abs(Math.cos(a)) > 0.75 }
+    loft(p, sack.map(r => slice(...r)), (i, j) => i < 1 ? BASE : i === 5 ? WEB : side(j) ? DEEP[(i + j) % 2] : RED[(i * 2 + j) % 3])
+    const front = (yy) => { let i = 0; while (i < sack.length - 2 && sack[i + 1][0] < yy) i++; const a = sack[i], b = sack[i + 1], u = Math.min(1, Math.max(0, (yy - a[0]) / (b[0] - a[0]))); return { w: a[1] + (b[1] - a[1]) * u, z: a[3] + (b[3] - a[3]) * u + (a[2] + (b[2] - a[2]) * u) } }
+    // the lid: a pouch that sits over the top and hangs over the front, its zip along it
+    loft(p, [[0.655, 0.196, 0.15, 0.012], [0.71, 0.206, 0.16, 0.016], [0.775, 0.196, 0.15, 0.012], [0.815, 0.15, 0.108, 0.006], [0.826, 0.08, 0.05, 0.004]].map(r => slice(...r)), (i, j) => ['#4a4e58', '#565b66', '#4f545f', '#5c616c'][Math.min(3, i)])
+    p.box(0.26, 0.007, 0.006, 0, 0.742, 0.178, CLIP); p.box(0.022, 0.03, 0.008, 0.11, 0.728, 0.18, GOLD)                           // its zip, and the pull
+    p.add(new THREE.TorusGeometry(0.03, 0.007, 4, 8, Math.PI), M(0, 0.815, -0.1, 1, 1, 1, 0, Math.PI / 2, 0), WEB)                  // the haul loop
+    // the front pocket: a stretch panel, full of something, with a hem of elastic
+    const G = 4, pocket = (u, v) => { const yy = 0.09 + v * 0.37, f = front(yy); return V((u - 0.5) * 0.27 * (0.9 + 0.1 * Math.sin(v * Math.PI)), yy, f.z + 0.004 + 0.045 * Math.sin(u * Math.PI) * Math.sin(Math.min(1, v * 1.25) * Math.PI * 0.62)) }
+    for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) p.quad(pocket(i / G, j / G), pocket((i + 1) / G, j / G), pocket((i + 1) / G, (j + 1) / G), pocket(i / G, (j + 1) / G), j === G - 1 ? WEB : ['#7f251d', '#8a2a20', '#912d23'][(i + j * 2) % 3])
+    // a daisy chain down its middle
+    for (let i = 0; i < 6; i++) { const a = pocket(0.5, 0.06 + i * 0.15), b = pocket(0.5, 0.17 + i * 0.15); p.quad(a.clone().add(V(-0.012, 0, 0.004)), a.clone().add(V(0.012, 0, 0.004)), b.clone().add(V(0.012, 0, 0.012)), b.clone().add(V(-0.012, 0, 0.012)), i % 2 ? GOLD : '#d99d16') }
+    // two straps from the lid down to their buckles
+    for (const sd of [-1, 1]) {
+      const a = V(sd * 0.11, 0.7, 0.178), b = V(sd * 0.11, 0.52, front(0.52).z + 0.006), c = V(sd * 0.112, 0.41, front(0.41).z + 0.03)
+      for (const [u, v] of [[a, b], [b, c]]) p.quad(u.clone().add(V(-0.013, 0, 0)), u.clone().add(V(0.013, 0, 0)), v.clone().add(V(0.013, 0, 0)), v.clone().add(V(-0.013, 0, 0)), WEB)
+      p.box(0.036, 0.03, 0.012, b.x, b.y, b.z + 0.004, CLIP)
+      // the side: a pocket at the bottom, two straps across to pull the load in, each to a buckle
+      const f = (yy) => front(yy).w + 0.004
+      loft(p, [[0.03, 0.062, 0.085], [0.12, 0.07, 0.1], [0.215, 0.064, 0.095]].map(([yy, w, d]) => Array.from({ length: 6 }, (_, j) => { const a2 = -Math.PI / 2 + j / 5 * Math.PI; return V(sd * (f(yy) - 0.03 + Math.cos(a2) * w), yy, 0.005 + Math.sin(a2) * d) })), (i) => (i ? WEB : '#2a2d34'), false)
+      for (const yy of [0.33, 0.5]) { p.quad(V(sd * f(yy), yy - 0.011, -0.1), V(sd * f(yy), yy + 0.011, -0.1), V(sd * f(yy), yy + 0.011, 0.11), V(sd * f(yy), yy - 0.011, 0.11), WEB); p.box(0.012, 0.03, 0.034, sd * (f(yy) + 0.004), yy, 0.05, CLIP) }
+      // the hip belt: a padded wing round from the back, its strap hanging with half a buckle
+      const wing = [[-0.12, 0.17, 0.05], [-0.04, 0.215, 0.062], [0.06, 0.232, 0.05], [0.13, 0.225, 0.03]]
+      for (let i = 0; i < wing.length - 1; i++) { const [z0, x0, h0] = wing[i], [z1, x1, h1] = wing[i + 1]; for (const out of [0, 0.022]) p.quad(V(sd * (x0 + out), 0.115 - h0, z0), V(sd * (x0 + out), 0.115 + h0, z0), V(sd * (x1 + out), 0.115 + h1, z1), V(sd * (x1 + out), 0.115 - h1, z1), out ? '#3f434c' : '#2c2f36'); p.quad(V(sd * x0, 0.115 + h0, z0), V(sd * (x0 + 0.022), 0.115 + h0, z0), V(sd * (x1 + 0.022), 0.115 + h1, z1), V(sd * x1, 0.115 + h1, z1), '#4a4e58') }
+      p.quad(V(sd * 0.236, 0.103, 0.13), V(sd * 0.236, 0.127, 0.13), V(sd * 0.21, 0.07, 0.24), V(sd * 0.21, 0.046, 0.24), WEB); p.box(0.01, 0.036, 0.04, sd * 0.208, 0.056, 0.25, CLIP, undefined, 0, 0, 0.3 * sd)
+      // a shoulder strap: padded, bowed out from the back panel, down to its webbing
+      const strap = [[0.67, -0.11], [0.61, -0.185], [0.45, -0.21], [0.27, -0.19], [0.14, -0.135]]
+      loft(p, strap.map(([yy, zz], i) => { const xx = sd * (0.07 + 0.022 * i), wide = 0.034 - 0.004 * Math.abs(i - 1.5), thick = 0.022; return [V(xx - wide, yy, zz), V(xx + wide, yy, zz), V(xx + wide, yy, zz - thick), V(xx - wide, yy, zz - thick)] }), (i) => (i % 2 ? '#3f434c' : '#34373f'))
+      p.quad(V(sd * 0.15, 0.14, -0.14), V(sd * 0.166, 0.14, -0.14), V(sd * 0.19, 0.06, -0.1), V(sd * 0.174, 0.06, -0.1), WEB)
+    }
+    // a bottle in one side pocket
+    p.add(new THREE.CylinderGeometry(0.042, 0.042, 0.2, 9), M(0.222, 0.2, 0.005), '#3d8fb8'); p.add(new THREE.CylinderGeometry(0.026, 0.04, 0.03, 9), M(0.222, 0.315, 0.005), '#3d8fb8'); p.add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 9), M(0.222, 0.343, 0.005), '#f1f1ee')
+    // and the tent's spare poles in the other, folded, in their bag
+    p.add(new THREE.CylinderGeometry(0.03, 0.034, 0.46, 7), M(-0.224, 0.3, 0.0, 1, 1, 1, 0, 0, 0.05), '#6d7a45'); p.add(new THREE.TorusGeometry(0.034, 0.006, 3, 8), M(-0.236, 0.5, 0.0, 1, 1, 1, Math.PI / 2, 0, 0), WEB)
+    // the mat, rolled and strapped on top
+    p.add(new THREE.CylinderGeometry(0.075, 0.075, 0.5, 11), M(0, 0.9, -0.01, 1, 1, 1, 0, 0, Math.PI / 2), '#3d6f9a')
+    for (const sx of [-0.16, 0.16]) p.add(new THREE.TorusGeometry(0.078, 0.008, 4, 11), M(sx, 0.9, -0.01, 1, 1, 1, 0, Math.PI / 2, 0), '#22242a')
+    for (let i = 0; i < 6; i++) p.add(new THREE.TorusGeometry(0.02 + i * 0.011, 0.004, 3, 9), M(-0.251, 0.9, -0.01, 1, 1, 1, 0, Math.PI / 2, 0), '#2f587c')         // its rolled end
+    // the ice axe, carried as they are: its head down through the loop, its shaft up under a strap
+    axe(p, V(0.125, 0.69, 0.212), V(0.125, 0.1, 0.19), 0, '#e2732a')
+    p.box(0.05, 0.022, 0.012, 0.125, 0.5, 0.215, WEB)
+    // the helmet, clipped on by its chin strap: a shell with a rib down it, vents, a rim, the clips for a lamp
+    const hm = new THREE.Matrix4().makeTranslation(-0.085, 0.57, 0.225).multiply(new THREE.Matrix4().makeRotationX(1.25)).multiply(new THREE.Matrix4().makeRotationZ(0.25))
+    const hk = new Kit()
+    hk.add(new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56), M(0, 0, 0, 1, 0.86, 1.14), '#f1f1ee', (c, _x, yy) => { if (yy < 0.016) c.set('#e2732a'); else if (yy > 0.085) c.set('#fbfbf8'); else if (yy < 0.04) c.set('#e4e4df') })
+    for (const sd of [-1, 1]) for (const zz of [-0.045, 0, 0.045]) hk.box(0.008, 0.008, 0.03, sd * 0.05, 0.083, zz, '#3a3c44', undefined, 0, 0, -sd * 0.5)
+    hk.box(0.04, 0.028, 0.02, 0, 0.022, 0.128, '#22242a'); hk.add(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 8), M(0, 0.022, 0.14, 1, 1, 1, Math.PI / 2, 0, 0), '#f6f0c8')       // the lamp on its band
+    put(p, hk, hm)
     put(k, p, tip)
   }
 
@@ -198,16 +241,11 @@ export class BaseCamp {
       c.box(0.12, 0.012, 0.012, 0, 0.02, 0.02, '#e2732a')
       put(k, c, new THREE.Matrix4().makeTranslation(cx, cy, cz).multiply(new THREE.Matrix4().makeRotationY(0.9 - s * 0.5)).multiply(new THREE.Matrix4().makeRotationX(s ? Math.PI : 0)))
     }
-    // boots, side by side
-    for (const s of [0, 1]) {
-      const bx = 0.62 + s * 0.17, bz = 1.12 + s * 0.03, by = low(bx, bz), yaw = -0.25 + s * 0.2
-      const b = new Kit()
-      b.box(0.11, 0.05, 0.27, 0, 0.025, 0, '#22242a')                                                        // the sole
-      b.box(0.1, 0.07, 0.25, 0, 0.085, 0, '#e2732a'); b.box(0.095, 0.16, 0.12, 0, 0.19, -0.065, '#e2732a')     // the foot and the cuff
-      b.box(0.1, 0.03, 0.11, 0, 0.275, -0.065, '#22242a')
-      for (let i = 0; i < 3; i++) b.box(0.06, 0.008, 0.012, 0, 0.125, 0.0 + i * 0.045, '#f1f1ee')              // laces
-      put(k, b, new THREE.Matrix4().makeTranslation(bx, by, bz).multiply(new THREE.Matrix4().makeRotationY(yaw)))
-    }
+    // his boots: one standing, the other fallen over against nothing, as they were kicked off
+    const bx = 0.6, bz = 1.1
+    boot(k, new THREE.Matrix4().makeTranslation(bx, low(bx, bz) + 0.009, bz).multiply(new THREE.Matrix4().makeRotationY(-0.3)), false)
+    const cx2 = 0.82, cz2 = 1.24
+    boot(k, new THREE.Matrix4().makeTranslation(cx2, low(cx2, cz2) + 0.058, cz2).multiply(new THREE.Matrix4().makeRotationY(0.5)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2 + 0.05)), true)
   }
 
   /** A bamboo mast behind the tent and two wands in front of it: the prayer flags are strung between their tops (main.js hangs them). */
@@ -240,9 +278,10 @@ export class BaseCamp {
     k.add(new THREE.CylinderGeometry(0.055, 0.06, 0.07, 8), M(x, top + 0.035, z), '#d0452f')                   // the gas can
     k.add(new THREE.CylinderGeometry(0.02, 0.03, 0.04, 6), M(x, top + 0.09, z), '#8a8f99')                     // the burner
     for (let i = 0; i < 3; i++) { const a = i * 2.094; bar(k, V(x, top + 0.1, z), V(x + Math.cos(a) * 0.07, top + 0.118, z + Math.sin(a) * 0.07), 0.005, '#8a8f99', 4) }
-    k.add(new THREE.CylinderGeometry(0.085, 0.08, 0.1, 10), M(x, top + 0.17, z), '#aeb4be')                    // the pot
-    k.add(new THREE.CylinderGeometry(0.088, 0.088, 0.012, 10), M(x, top + 0.226, z), '#8a8f99')
-    k.add(new THREE.SphereGeometry(0.014, 5, 4), M(x, top + 0.24, z), '#22242a')
+    k.add(new THREE.CylinderGeometry(0.085, 0.078, 0.1, 14), M(x, top + 0.17, z), '#aeb4be', (c, _x, yy) => { if (yy < top + 0.14) c.offsetHSL(0.02, 0.05, -0.16) })     // the pot, its foot blackened
+    k.add(new THREE.TorusGeometry(0.086, 0.005, 4, 14), M(x, top + 0.221, z, 1, 1, 1, Math.PI / 2, 0, 0), '#c5cad3')
+    k.add(new THREE.CylinderGeometry(0.06, 0.086, 0.016, 14), M(x, top + 0.232, z), '#8a8f99')
+    k.add(new THREE.CylinderGeometry(0.012, 0.016, 0.02, 6), M(x, top + 0.248, z), '#22242a')
     bar(k, V(x + 0.085, top + 0.19, z), V(x + 0.19, top + 0.2, z + 0.02), 0.008, '#22242a', 4)                 // its handle
     k.add(new THREE.CylinderGeometry(0.035, 0.03, 0.065, 8), M(x - 0.17, top + 0.03, z + 0.08), '#2f6fb0')     // the mug
     k.add(new THREE.TorusGeometry(0.022, 0.006, 4, 8), M(x - 0.21, top + 0.032, z + 0.08), '#2f6fb0')
@@ -299,6 +338,52 @@ export class BaseCamp {
       this.steam.spawn(this.potAt, V(rnd(0.05, 0.22), rnd(0.25, 0.45), rnd(-0.06, 0.06)), '#ffffff', rnd(0.07, 0.12), rnd(1.1, 1.9), 0, 0.3, 2.2)
     }
   }
+}
+
+/**
+ * A high-altitude double boot, its toe to +z and its sole on the ground at 0: a lugged sole with a rocker at the
+ * toe and a welt for a crampon at each end, a rubber rand, an insulated upper that rises over the instep into the
+ * shaft, a tongue laced through hooks, a strap across the cuff, a padded collar and a loop to pull it on by.
+ */
+function boot(k, m, left) {
+  const b = new Kit(), sd = left ? -1 : 1, N = 12
+  const SOLE = '#1b1c20', MID = '#d8b12c', RAND = '#27282d', OR = ['#e2732a', '#d96a24', '#ea7d33'], CUFF = '#2c2e35', IN = '#131417'
+  // one slice across it at height y, from its heel at z0 to its toe at z1, half as wide as w: a foot's shape,
+  // fuller at the ball than the heel and swung a little to its outer side
+  const slice = (y, z0, z1, w, lift = 0) => Array.from({ length: N }, (_, j) => {
+    const a = j / N * Math.PI * 2 + Math.PI / N, c = Math.cos(a), sn = Math.sin(a), z = (z0 + z1) / 2 + (z1 - z0) / 2 * Math.sign(c) * Math.pow(Math.abs(c), 0.8)
+    return V(sn * w * (0.84 + 0.16 * c) + sd * 0.007 * Math.max(0, c), y + lift * Math.max(0, (z - 0.06) / 0.1) ** 2, z)
+  })
+  const shape = [
+    [0.0, -0.138, 0.15, 0.05, 0.016], [0.028, -0.147, 0.159, 0.058, 0.012], [0.04, -0.147, 0.159, 0.058, 0.01],      // the sole
+    [0.05, -0.143, 0.155, 0.055, 0.008],                                                                           // the midsole's stripe
+    [0.088, -0.139, 0.151, 0.0525, 0.003],                                                                         // the rand
+    [0.12, -0.137, 0.137, 0.0505], [0.146, -0.135, 0.072, 0.0485], [0.19, -0.131, 0.014, 0.0465], [0.26, -0.129, 0.002, 0.0475], [0.325, -0.135, 0.014, 0.0515],   // the upper, over the instep and up the shaft
+    [0.356, -0.139, 0.022, 0.0545],                                                                                // the collar
+    [0.358, -0.125, 0.008, 0.041], [0.3, -0.12, 0.0, 0.037]]                                                       // and down inside it
+  const tone = (i, j) => i < 2 ? SOLE : i === 2 ? MID : i === 3 ? RAND : i === 9 ? CUFF : i >= 10 ? IN : (i === 8 && (j < 2 || j > 9)) ? '#c95f1e' : OR[(i * 2 + j) % 3]
+  loft(b, shape.map(r => slice(...r)), tone)
+  // the tread: blocks of lug under the ball and the heel
+  for (const [z, w] of [[-0.118, 0.03], [-0.086, 0.034], [-0.006, 0.036], [0.03, 0.04], [0.066, 0.04], [0.1, 0.036]]) for (const t of [-1, 1]) b.box(w, 0.012, 0.024, t * (w / 2 + 0.003), -0.004 + (z > 0.06 ? 0.016 * ((z - 0.06) / 0.1) ** 2 : 0), z, '#0f1012')
+  b.box(0.056, 0.009, 0.012, 0, 0.056, -0.148, '#7d828c'); b.box(0.044, 0.008, 0.01, sd * 0.004, 0.064, 0.157, '#7d828c')        // the welts
+  // the tongue up the front, and the lacing over it: through hooks, crossed, tied in a bow at the top
+  const way = [[0.114, 0.139], [0.146, 0.075], [0.19, 0.017], [0.26, 0.005], [0.33, 0.017]], line = []
+  for (let i = 0; i < way.length - 1; i++) for (let u = 0; u < 2; u++) line.push([way[i][0] + (way[i + 1][0] - way[i][0]) * u / 2, way[i][1] + (way[i + 1][1] - way[i][1]) * u / 2])
+  line.push(way[way.length - 1])
+  for (let i = 0; i < line.length - 1; i++) {
+    const [y0, z0] = line[i], [y1, z1] = line[i + 1]
+    b.quad(V(-0.014, y0, z0 + 0.001), V(0.014, y0, z0 + 0.001), V(0.014, y1, z1 + 0.001), V(-0.014, y1, z1 + 0.001), i % 2 ? '#3a3c44' : '#32343b')
+    for (const t of [-1, 1]) { bar(b, V(t * 0.015, y0, z0 + 0.0035), V(-t * 0.015, y1, z1 + 0.0035), 0.0021, i % 2 ? '#e9d27c' : '#dcc26a', 4); b.box(0.006, 0.006, 0.006, t * 0.017, y0, z0, '#8a8f99') }
+  }
+  const [ty, tz] = line[line.length - 1]
+  for (const t of [-1, 1]) { b.tri(V(0, ty, tz + 0.006), V(t * 0.028, ty + 0.01, tz + 0.01), V(t * 0.025, ty - 0.012, tz + 0.013), '#e9d27c'); bar(b, V(0, ty, tz + 0.006), V(t * 0.016, ty - 0.045, tz + 0.016), 0.002, '#dcc26a', 4) }
+  // the strap across the cuff, to its buckle on the outer side
+  const lo = slice(0.283, -0.131, 0.01, 0.0485), hi = slice(0.309, -0.133, 0.013, 0.05), out = (p) => V(p.x * 1.06, p.y, p.z + (p.z > -0.06 ? 0.004 : 0))
+  for (let j = 0; j < N; j++) { const j1 = (j + 1) % N; if (lo[j].z < -0.1 && lo[j1].z < -0.1) continue; b.quad(out(lo[j]), out(lo[j1]), out(hi[j1]), out(hi[j]), '#17181b') }
+  b.box(0.006, 0.024, 0.022, sd * 0.053, 0.296, -0.02, '#aeb4be')
+  b.add(new THREE.TorusGeometry(0.015, 0.0045, 4, 8), M(0, 0.366, -0.136, 1, 1, 1, 0, Math.PI / 2, 0), '#17181b')                // the loop to pull it on by
+  b.tri(V(sd * 0.053, 0.205, -0.08), V(sd * 0.052, 0.245, -0.05), V(sd * 0.051, 0.205, -0.02), MID)                             // its maker's mark
+  put(k, b, m)
 }
 
 /** An ice axe from the spike at `foot` to its head at `head`: a shaft, a pick and an adze, a leash. `yaw`: which way the pick points. */
