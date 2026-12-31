@@ -3114,15 +3114,20 @@ function tickMountainThings(dt, here, light) {
 // In paces east and north of the island's middle (groundAt). The crater stands on the high ground he comes to
 // first from Meadow; the river leaves it southward, the way the ground falls, and goes over the island's edge;
 // the columns go down the slope to the west, the newest role by the crater and the oldest by the shore.
+// Since 31 Dec 2026 (Eric: "do the stepping stones, and the lava fall off the island edge"): its three crossings are
+// stepping stones that sink a little and light under his feet, and the volcano spills a second time, on its seaward
+// side, out along a spur of rock and off its lip into the sea (the island's own shore is nowhere a pace above the water).
 const LAVA_ISLAND = 'lava_island'
 const CRATER_AT = [2.6, 3.1]                    // the volcano's middle
 const LAVA_RIVER = [[2.6, 0.4], [2.5, -0.3], [2.3, -1.0], [2.75, -2.0], [2.3, -3.4], [1.5, -4.6], [0.85, -5.7], [0.5, -6.75], [0.42, -7.14]]
 const LAVA_MOUTH = [0.28, -8.25]                // the middle of the fan of rock it builds in the sea
-const LAVA_CROSSINGS = [0.17, 0.46, 0.73]        // where slabs lie across it, as parts of its way over the ground
+const LAVA_CROSSINGS = [0.17, 0.46, 0.73]        // where stepping stones stand in it, as parts of its way over the ground
+const LAVA_SPILL = [1, 0.14]                    // the way the volcano's second spill faces: out to sea, where its foot is the shore (the lava fall)
 const BASALT_PATH = [[-1.6, 3.6], [-1.7, 2.3], [-2.4, 0.9], [-3.3, 1.6], [-4.4, 0.5], [-5.2, -0.7], [-5.9, -1.7]]
 const ERUPTS_EVERY = [150, 240]                // seconds between eruptions while he is there
 let lavaWorks = null, basaltPoi = null, volcano = null
-let _basaltWas = -1, _eruptIn = 0, _rimSeen = false, _shake = 0, _shakeT = 0, _hissIn = 0
+let _basaltWas = -1, _eruptIn = 0, _rimSeen = false, _shake = 0, _shakeT = 0, _hissIn = 0, _stoneLift = 0, _fallRing = 0
+const _lvFeet = [], _lvFoot = { L: { at: new THREE.Vector3(), w: 1 }, R: { at: new THREE.Vector3(), w: 1 }, dog: { at: new THREE.Vector3(), w: 0.45 } }
 const _lvHim = new THREE.Vector3(), _lvP = new THREE.Vector3(), _lvQ = new THREE.Vector3(), _lvC = new THREE.Vector3(), _shakeOff = new THREE.Vector3()
 /** Where an island's top is: 1 well inside it, 0 at its edge and on its steep banks. (Ground laid in code ends there.) */
 function topOf(island, REACH, STEP = 0.3) {
@@ -3155,7 +3160,7 @@ function setupLava(model) {
   const field = lavaField()
   // the volcano itself, raised on that, its breach toward the river
   const crater = groundAt(LAVA_ISLAND, ...CRATER_AT)
-  const cone = volcanoShape({ at: CRATER_AT, toward: LAVA_RIVER[0], ground: field.colour })
+  const cone = volcanoShape({ at: CRATER_AT, toward: LAVA_RIVER[0], ground: field.colour, spill: [CRATER_AT[0] + LAVA_SPILL[0], CRATER_AT[1] + LAVA_SPILL[1]] })
   volcano = { shape: cone, mesh: raiseGround(LAVA_ISLAND, cone, 'lava:volcano') }
   const river = LAVA_RIVER.map(([u, v]) => groundAt(LAVA_ISLAND, u, v)).filter(Boolean)
   if (river.length < 3) return
@@ -3166,6 +3171,19 @@ function setupLava(model) {
     if (!g) continue
     const tall = g.length() - crater.length()
     fall.push(d < cone.mouth ? g.clone().multiplyScalar((crater.length() + cone.level) / g.length()) : g.addScaledVector(up, tall > 0.3 ? 0.13 : 0.06))
+  }
+  // its second way out: through the other notch in the rim, down the seaward flank and out along the spur to its end
+  let spill = null
+  if (cone.spill) {
+    spill = []
+    let last = 0
+    for (let d = cone.pool - 0.12; d <= cone.spill.lip + 0.001; d += 0.13) {
+      const g = groundAt(LAVA_ISLAND, CRATER_AT[0] + Math.cos(cone.spill.facing) * d, CRATER_AT[1] + Math.sin(cone.spill.facing) * d)
+      if (!g) continue
+      // (the spur's top falls at one even grade to its end; the ground built for it is coarse and gives out a little short of that)
+      const r = d < cone.mouth ? crater.length() + cone.level : Math.max(g.length() + (d < cone.spill.knee + 0.2 ? 0.12 : 0.07), d > cone.spill.knee + 0.3 ? last - cone.spill.slope * 0.13 - 0.004 : 0)
+      spill.push(g.setLength(r)); last = r
+    }
   }
   // the water's surface along a line from the planet's middle (the sea is not a ball: each point is looked up)
   const sea = findInWorld(model, 'planet:sea')
@@ -3188,14 +3206,15 @@ function setupLava(model) {
     if (at && face) marks.push({ at, face, year: r.yr, tall: 0.78 + (ROLES.length - 1 - i) * 0.15, role: i })
   })
   const landAt = (dir) => surfaceAt(LAVA_ISLAND, planetGroup.localToWorld(dir.clone().multiplyScalar(12)))?.position ?? null
-  lavaWorks = new LavaWorks({ crater, river, mouth, seaAt, landAt, crossings: LAVA_CROSSINGS, marks, volcano: { rise: cone.level, pool: cone.pool, fall } })
+  lavaWorks = new LavaWorks({ crater, river, mouth, seaAt, landAt, crossings: LAVA_CROSSINGS, marks, volcano: { rise: cone.level, pool: cone.pool, fall }, spill })
   lavaWorks.roles = marks.map(m => m.role)
   planetGroup.add(lavaWorks.group)
-  for (const o of [lavaWorks.rim, lavaWorks.banks, lavaWorks.columns, lavaWorks.pillows]) if (o) lightWithIsland(o, LAVA_ISLAND)
+  for (const o of [lavaWorks.rim, lavaWorks.banks, lavaWorks.columns, lavaWorks.pillows, lavaWorks.stones?.rock, lavaWorks.fall?.rock]) if (o) lightWithIsland(o, LAVA_ISLAND)
   // what he cannot walk into: the columns, and the river but for its three crossings (the volcano is ground too steep to climb)
   for (const post of lavaWorks.posts) footing.block(() => post, { r: 0.42 })
   for (const dam of lavaWorks.dams) footing.block(() => dam, { r: 0.2 })
   footing.block(() => lavaWorks.fanPost, { r: lavaWorks.fanR * 0.9 })                 // the fan of new rock in the sea: too hot to stand on
+  if (lavaWorks.fall) footing.block(() => lavaWorks.fall.post, { r: lavaWorks.fall.r })   // and the mound where the fall comes down
   if (marks.length) {
     basaltPoi = addPoi({
       key: 'basalt', target: lavaWorks.posts[0], island: LAVA_ISLAND, arrow: false,
@@ -3345,8 +3364,25 @@ function tickLava(dt) {
   if (!lavaWorks) return
   const here = activeIslandName === LAVA_ISLAND && !isTeleporting && sceneStarted
   planetGroup.worldToLocal(_lvHim.copy(modelGroup.position))
-  const lit = lavaWorks.update(dt, { here, him: _lvHim, calm: reducedMotion, light: THREE.MathUtils.clamp(islandLevel(LAVA_ISLAND), 0, 1), camera: camSystem.camera, height: renderer.domElement.height })
+  // the fall is seen best from the water: it is alive while he is on Lava or on the sea beside it
+  const fall = lavaWorks.fall, toFall = fall && sceneStarted && !isTeleporting ? fall.at.distanceTo(_lvHim) : Infinity, near = here || toFall < 13
+  // what stands on the stepping stones: each of his feet that is down, and Lucky
+  _lvFeet.length = 0
+  if (here && isGrounded && _footBones.L && _footBones.R) {
+    for (const side of ['L', 'R']) if (_footSt[side].down) { planetGroup.worldToLocal(_lvFoot[side].at.copy(soleAt(side))); _lvFeet.push(_lvFoot[side]) }
+    if (luckyFriend && lucky?.group.visible) { planetGroup.worldToLocal(lucky.group.getWorldPosition(_lvFoot.dog.at)); _lvFeet.push(_lvFoot.dog) }
+  }
+  const lit = lavaWorks.update(dt, { here, near, feet: _lvFeet, him: _lvHim, calm: reducedMotion, light: THREE.MathUtils.clamp(islandLevel(LAVA_ISLAND), 0, 1), camera: camSystem.camera, height: renderer.domElement.height })
   if (lit >= 0) sfx.basalt(lit)
+  if (lavaWorks.stones) {
+    for (const [what, note, k] of lavaWorks.stones.events) if (what === 'step') sfx.stoneStep(note, k)
+    // a stone holds him up, and takes him down with it as it gives
+    const lift = here ? lavaWorks.stones.liftAt(_lvHim) : 0
+    _stoneLift += (lift - _stoneLift) * Math.min(1, dt * 15)
+    if (_stoneLift < 0.0005 && !lift) _stoneLift = 0
+  }
+  // rings on the water where the fall comes down
+  if (fall && near && !reducedMotion && (_fallRing -= dt) < 0) { _fallRing = 0.5 + Math.random() * 0.35; ripples.spawn(fall.at, fall.at.clone().normalize(), 1.9, 1.7, 0.85) }
   tickLavaThings(dt, here)
   if (lavaWorks.near !== _basaltWas) {
     _basaltWas = lavaWorks.near
@@ -3364,9 +3400,9 @@ function tickLava(dt) {
     else if ((_eruptIn -= dt) < 0) { _eruptIn = ERUPTS_EVERY[0] + Math.random() * (ERUPTS_EVERY[1] - ERUPTS_EVERY[0]); eruptLava() }
   }
   // where it goes into the sea it hisses, louder the nearer he stands
-  if (here && (_hissIn -= dt) < 0) {
+  if (near && (_hissIn -= dt) < 0) {
     _hissIn = 1.15 + Math.random() * 0.3
-    const far = lavaWorks.fanAt.distanceTo(_lvHim)
+    const far = Math.min(lavaWorks.fanAt.distanceTo(_lvHim), toFall)             // (the fan at the river's end, or the fall: whichever is nearer)
     if (far < 6.5) sfx.hiss(Math.min(1, 1.2 - far / 6.5))
   }
   // its light, borrowed from the ship's fireworks: nobody sees both at once
@@ -6067,7 +6103,7 @@ function animate() {
   }
 
   if (!presentationMode) {
-    modelGroup.position.set(0, charWorldY + teleportLift - _wade, 0)
+    modelGroup.position.set(0, charWorldY + teleportLift - _wade + _stoneLift, 0)
     modelGroup.scale.setScalar(teleportScale * _trySize)
     character.group.position.set(0, charWorldY + teleportLift, 0)
     character.group.scale.setScalar(teleportScale * SIZE)

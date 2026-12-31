@@ -8,7 +8,8 @@
  * of walking), then at each screen size: closes the intro, dives into all six islands, plays every
  * project on Mountain, opens each Meadow close-up (Jukebox, Doodle Wall, Lucky) and the Island Map,
  * sits him down to fish, looks through the telescope, opens a project from its cairn and a role
- * from its basalt column, and (with a keyboard) walks the clear ways to the crater and the flag, which F raises.
+ * from its basalt column, and (with a keyboard) crosses Lava's river on its stepping stones, which must give under him and
+ * light, and walks the clear ways to the crater and the flag, which F raises.
  *
  * A run fails on: a page error, a console error, a request that failed or came back 4xx/5xx, a step
  * that threw, a project whose clip did not play, or text inside a panel that is cut off or off screen.
@@ -242,6 +243,24 @@ try {
         ['lava_island', 'the north shore to the volcano', [[2.25, 6.8], [2.6, 3.1]], 3.4],
         ['mountain_island', 'the trail to the flag', trail, 0.7],
       ]
+      // Lava's stepping stones: he walks across the river on them, and they give under him and light; and the fall is there
+      await step('15-stepping-stones', async () => {
+        const cr = await p.evaluate(() => { const ew = window.__ew, c = ew.lava?.stones?.crossings[1]; return c ? { from: c.at.clone().addScaledVector(c.ax, -1.5).toArray(), to: c.at.clone().addScaledVector(c.ax, 1.5).toArray(), fall: !!ew.lava.fall } : null })
+        if (!cr) throw new Error('Lava has no stepping stones')
+        if (!cr.fall) throw new Error('Lava has no fall')
+        await p.evaluate(a => window.__ew.put(a, 0), cr.from); await p.waitForTimeout(900)
+        let down = 0, lit = 0, there = false
+        await p.keyboard.down('w')
+        try {
+          for (let n = 0; n < 70 && !there; n++) {
+            const r = await p.evaluate(g => { const ew = window.__ew, s = ew.lava.stones.state; let y = 0, h = 0; for (let i = 0; i < s.length; i += 4) { y = Math.max(y, s[i]); h = Math.max(h, s[i + 3]) } return { d: ew.faceTo(g), y, h } }, cr.to)
+            down = Math.max(down, r.y); lit = Math.max(lit, r.h)
+            if (r.d < 0.5) there = true; else await p.waitForTimeout(120)
+          }
+        } finally { await p.keyboard.up('w') }
+        if (!there) throw new Error('he did not get across the stepping stones')
+        if (down < 0.015 || lit < 0.5) throw new Error(`the stepping stones did not give under him (down ${down.toFixed(3)}, lit ${lit.toFixed(2)})`)
+      })
       await step('15-clear-ways', async () => {
         for (const [isl, name, pts, near] of WAYS) {
           const at = ([u, v]) => p.evaluate(([isl, u, v]) => window.__ew.groundAt(isl, u, v)?.toArray(), [isl, u, v])

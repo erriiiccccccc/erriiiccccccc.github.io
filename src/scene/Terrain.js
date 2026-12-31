@@ -144,6 +144,8 @@ export function mountainShape({ peak, from, ground, radius = 5.6, top = 1.0, tal
 // ── Volcano ─────────────────────────────────────────────────────────────────────────────────────────────
 // A cone that steepens toward its mouth, a bowl in the top where the molten rock stands, and a breach in the
 // rim on one side with a channel down the flank: the way the rock leaves it (scene/LavaWorks.js runs it down).
+// On the seaward side, a second notch in the rim, and a spur of rock from the flank out to a lip over the water:
+// the lava fall (scene/LavaFall.js).
 const BASALTS = ['#2c2b31', '#35343a', '#25242a', '#3b393e', '#2a282d', '#201f24']
 const ASH = '#48454a', BAKED = '#7a2a14', GLOW = '#c9481a', FLOW = '#17161a', CRACK = '#d2571c'
 
@@ -151,10 +153,15 @@ const ASH = '#48454a', BAKED = '#7a2a14', GLOW = '#c9481a', FLOW = '#17161a', CR
  * @param {object} o
  * @param {number[]} o.at       its middle, in the island's paces
  * @param {number[]} o.toward   the spot the breach faces: where the river begins
+ * @param {number[]} [o.spill]  a spot the second notch and its spur face: out to sea
  */
-export function volcanoShape({ at, toward, ground, radius = 2.8, mouth = 0.96, pool = 0.74, tall = 3.7, lip = 0.5 }) {
+export function volcanoShape({ at, toward, ground, radius = 2.8, mouth = 0.96, pool = 0.74, tall = 3.7, lip = 0.5, spill = null }) {
   const [cx, cy] = at, a0 = Math.atan2(toward[1] - cy, toward[0] - cx), level = tall - lip, POW = 1.5
   const turnFrom = (a) => Math.abs(Math.atan2(Math.sin(a - a0), Math.cos(a - a0)))
+  // the spill (Eric, 31 Dec 2026: a lava fall off the island's edge): on the side `spill` the rim is cut down to the pool
+  // a second time, and a spur of rock carries the flow out from the flank to a lip over the water
+  const a1 = spill ? Math.atan2(spill[1] - cy, spill[0] - cx) : 0
+  const SPUR = { knee: 1.45, lip: 2.62, top: 2.2, slope: 0.3, half: 0.36 }
   const height = (u, v) => {
     const x = u - cx, y = v - cy, r = Math.hypot(x, y), a = Math.atan2(y, x), off = turnFrom(a)
     if (r > radius + 1) return { h: 0, r, off, hot: 0 }
@@ -173,7 +180,19 @@ export function volcanoShape({ at, toward, ground, radius = 2.8, mouth = 0.96, p
       const bed = along < mouth ? level - 0.06 : Math.min(h, level - 0.06) - 0.2 * sstep(mouth, mouth + 0.5, along) * (1 - sstep(radius - 0.5, radius, along))
       h = lerp(h, Math.min(h, bed), cut)
     }
-    return { h: Math.max(0, h), r, off, across, along, hot: r < mouth ? 1 : 0 }
+    let sAcross = 9, sAlong = -1
+    if (spill) {
+      const d = Math.atan2(Math.sin(a - a1), Math.cos(a - a1))
+      sAcross = Math.abs(Math.sin(d) * r); sAlong = Math.cos(d) * r
+      if (Math.abs(d) < 1.2 && sAlong > pool - 0.1) {
+        const cut = 1 - sstep(SPUR.half, SPUR.half + 0.28, sAcross)
+        // its bed: level with the pool through the rim, cut into the flank below it, then the spur's top, falling gently
+        const bed = Math.max(Math.min(level - 0.06, h - 0.14), Math.min(level - 0.06, SPUR.top - SPUR.slope * (sAlong - SPUR.knee)))
+        const to = sAlong < mouth ? level - 0.06 : lerp(bed, h, sstep(SPUR.lip, SPUR.lip + 0.12, sAlong))
+        h = lerp(h, to, cut)
+      }
+    }
+    return { h: Math.max(0, h), r, off, across, along, sAcross, sAlong, hot: r < mouth ? 1 : 0 }
   }
   const G = hex(ground)
   const paint = (q, out) => {
@@ -191,9 +210,12 @@ export function volcanoShape({ at, toward, ground, radius = 2.8, mouth = 0.96, p
     if (r < mouth + 0.06) out.lerp(_d.set(BAKED), 0.75).lerp(_d.set(GLOW), sstep(level + 0.45, level - 0.1, q.h) * 0.6)
     const side = Math.abs((q.a.across + q.b.across + q.c.across) / 3), down = (q.a.along + q.b.along + q.c.along) / 3
     if (down > 0 && (q.a.off + q.b.off + q.c.off) / 3 < 1.2 && side < 0.75 && r >= mouth) out.lerp(_d.set(BAKED), sstep(0.75, 0.4, side) * 0.7)
+    // and the bed of the spill, out to its lip (the spur's own sides are plain rock)
+    const sSide = (q.a.sAcross + q.b.sAcross + q.c.sAcross) / 3, sDown = (q.a.sAlong + q.b.sAlong + q.c.sAlong) / 3
+    if (spill && sDown > mouth && sDown < SPUR.lip + 0.1 && sSide < 0.6 && q.up > 0.45) out.lerp(_d.set(BAKED), sstep(0.6, 0.3, sSide) * 0.7)
     return out.offsetHSL(0, 0, (j - 0.5) * 0.04)
   }
-  return { centre: at, reach: radius + 0.6, height, paint, tall, level, radius, mouth, pool, facing: a0 }
+  return { centre: at, reach: radius + 0.6, height, paint, tall, level, radius, mouth, pool, facing: a0, spill: spill ? { facing: a1, ...SPUR } : null }
 }
 
 // ── Lava's ground: a field of cooled rock, dark plates with rust in them, cracks still alight near the river ──

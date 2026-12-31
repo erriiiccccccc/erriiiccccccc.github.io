@@ -1,17 +1,20 @@
 // Lava, alive: a crater with molten rock moving in it, one river of it running down to the sea, where it
 // cools into a fan of new black rock under a cloud of steam; embers over the pool; and nine basalt columns
 // down the slope, one for each role, each carved with its year. A column's cracks light as he comes by.
-// Now and then it erupts.
+// Now and then it erupts. Where the river can be crossed, stepping stones that give under him (scene/LavaStones.js);
+// and off the volcano's seaward side, a fall of it into the sea (scene/LavaFall.js).
 //
 // Built here, rock and all. Everything is in the planet's own space.
 import * as THREE from 'three'
 import { V, Kit, M, flatPaint, hash, clamp, lerp, sstep, stone, speckle, standing, Dots } from './lowpoly.js'
+import { LavaStones } from './LavaStones.js'
+import { LavaFall } from './LavaFall.js'
 
 const ROCK = ['#3a3b42', '#45464d', '#303138', '#4d4c52', '#38363b']
 const BASALT = ['#5b5d66', '#666870', '#4f515a', '#70717a', '#585660']   // the columns: a shade lighter, to stand out against the rock behind them
 const R_IN = 1.08, R_CREST = 1.32, R_OUT = 1.85, LAVA_Y = 0.3                      // the crater: its pool, its rim, its foot; how high the lava stands
 const WIDE = [0.86, 1.06]                                                         // the river, where it leaves the crater and where it reaches the shore
-const CROSS = 0.92                                                                // how much of the river's length a crossing's slabs cover
+const CROSS = 0.92                                                                // how much of the river's length a crossing's stones cover
 const FAN = 1.25                                                                  // the fan of new rock in the sea: its size
 const FRESH = ['#1b1a1e', '#232227', '#17161a', '#2a282c']                        // rock that set this year
 
@@ -20,6 +23,17 @@ const LAVA_VERT = /* glsl */`
   attribute vec2 aFlow; attribute float aCool;
   varying vec2 vFlow; varying float vEdge, vCool;
   void main() { vFlow = aFlow; vEdge = uv.x; vCool = aCool; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
+// the same, falling free: it sways, more the further it has fallen
+const LAVA_SWAY_VERT = /* glsl */`
+  attribute vec2 aFlow; attribute float aCool; attribute vec3 aSway;
+  uniform float uTime, uCalm;
+  varying vec2 vFlow; varying float vEdge, vCool;
+  void main() {
+    vFlow = aFlow; vEdge = uv.x; vCool = aCool;
+    float t = uTime * uCalm;
+    vec3 p = position + aSway * (sin(t * 5.3 + aFlow.y * 9.0) + 0.6 * sin(t * 8.9 + aFlow.y * 17.0 + 1.3));
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }`
 const LAVA_FRAG = /* glsl */`
   uniform float uTime, uSpeed, uHeat, uCalm, uGrain, uCrust, uBubble;
   varying vec2 vFlow; varying float vEdge, vCool;
@@ -191,8 +205,10 @@ export class LavaWorks {
    * @param {{at: THREE.Vector3, face: THREE.Vector3, year: string, tall: number}[]} o.marks   the columns, newest first
    * @param {{ rise: number, pool: number, fall: THREE.Vector3[] }} [o.volcano]   the crater is the mouth of a volcano (scene/Terrain.js
    *   builds the cone): how high above `crater` its pool stands, the pool's radius, and the way the rock runs down its side to the river
+   * @param {THREE.Vector3[]} [o.spill]             the bed of its second way out: from the pool, down the seaward flank and out along
+   *   the spur to its end, where it falls into the sea (scene/LavaFall.js)
    */
-  constructor({ crater, river, mouth, seaAt = null, landAt = null, crossings = [], marks, volcano = null }) {
+  constructor({ crater, river, mouth, seaAt = null, landAt = null, crossings = [], marks, volcano = null, spill = null }) {
     this.volcano = volcano
     this.group = new THREE.Group(); this.group.name = 'lava:works'
     this.uniforms = { uTime: { value: 0 }, uCalm: { value: 1 }, uLight: { value: 1 }, uScale: { value: 600 }, uLit: { value: new Float32Array(16) }, uOn: { value: 0 } }       // (the embers come up once the game is running: none in the loading screen's picture)
@@ -205,10 +221,15 @@ export class LavaWorks {
     this._river(river, mouth, crossings)
     this._fan(mouth, river[river.length - 1], seaAt)
     this._marks(marks)
+    this.fall = null
+    if (spill && spill.length > 3 && seaAt) {
+      this.fall = new LavaFall({ path: spill, seaAt, lava: (...a) => this._lava(...a), band: (...a) => this._band(...a), wind: this.wind })
+      this.group.add(this.fall.group)
+    }
   }
 
-  _lava(speed, heat, grain, crust, bubbles = false) {
-    return new THREE.ShaderMaterial({ name: 'lava', uniforms: { uTime: this.uniforms.uTime, uCalm: this.uniforms.uCalm, uSpeed: { value: speed }, uHeat: { value: heat }, uGrain: { value: grain }, uCrust: { value: crust }, uBubble: { value: bubbles ? 1 : 0 } }, vertexShader: LAVA_VERT, fragmentShader: LAVA_FRAG, toneMapped: false, side: THREE.DoubleSide })
+  _lava(speed, heat, grain, crust, bubbles = false, sway = false) {
+    return new THREE.ShaderMaterial({ name: sway ? 'lava-falling' : 'lava', uniforms: { uTime: this.uniforms.uTime, uCalm: this.uniforms.uCalm, uSpeed: { value: speed }, uHeat: { value: heat }, uGrain: { value: grain }, uCrust: { value: crust }, uBubble: { value: bubbles ? 1 : 0 } }, vertexShader: sway ? LAVA_SWAY_VERT : LAVA_VERT, fragmentShader: LAVA_FRAG, toneMapped: false, side: THREE.DoubleSide })
   }
   _band(color, glow) {
     const m = new THREE.ShaderMaterial({ name: glow ? 'lava-light' : 'lava-scorch', uniforms: { uTime: this.uniforms.uTime, uCalm: this.uniforms.uCalm, uGlow: { value: glow ? 1 : 0 }, uColor: { value: new THREE.Color(color) } }, vertexShader: BAND_VERT, fragmentShader: BAND_FRAG, toneMapped: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: glow ? -3 : -2, polygonOffsetUnits: glow ? -3 : -2 })
@@ -287,7 +308,7 @@ export class LavaWorks {
   }
 
   // The river: molten rock with a body to it, a little proud of the ground, in a bed it has scorched, lighting the
-  // ground on both sides; stones along its banks; and slabs laid across it where he can cross.
+  // ground on both sides; stones along its banks; and stepping stones across it where he can cross (scene/LavaStones.js).
   _river(course, mouth, crossings) {
     const frame = this.frame
     frame.updateMatrix()
@@ -358,32 +379,24 @@ export class LavaWorks {
     this.scorch = new THREE.Mesh(band(0.34, 0.95, 0.026), this._band('#170807', false))
     this.light = new THREE.Mesh(band(0.9, 0.66, 0.034), this._band('#ff5a14', true))
     for (const o of [this.scorch, this.light]) { o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = o === this.light ? 3 : 2; this.group.add(o) }
-    // where he can cross: a causeway of basalt columns broken off short, their six-sided tops just proud of the flow
+    // where he can cross: stepping stones, the tops of basalt columns broken off short, each of which gives under him
     // (stone, and plainly so: flat slabs read as wooden planks, which would burn)
     const k = new Kit(), col = new THREE.Color()
     this.bridgeAt = null
     const onSlabs = (s) => toSlabs(s) < CROSS / 2 + 0.12
-    const HEX = 0.19, DX = HEX * Math.sqrt(3) * 0.97, DY = HEX * 1.5 * 0.97
-    this.crossings.forEach((sc, n) => {
+    const places = this.crossings.map((sc, n) => {
       const m = mids.reduce((a, b) => (Math.abs(b.s - sc) < Math.abs(a.s - sc) ? b : a))
       if (n === Math.floor(this.crossings.length / 2)) this.bridgeAt = m.p.clone()
-      const reach = (m.w + 0.56) / 2, F = standing(m.p.clone().addScaledVector(m.up, 0.012), m.p.clone().add(m.side))
-      for (let row = -1; row <= 1; row++) for (let j = -4; j <= 4; j++) {
-        const across = (j + (row & 1 ? 0.5 : 0)) * DX, seed = n * 97 + row * 13 + j * 5 + 40
-        if (Math.abs(across) > reach + (hash(seed * 1.3) - 0.5) * 0.16) continue                 // a ragged end on each bank
-        const jig = (v) => (hash(seed * v) - 0.5) * 0.03
-        const mid = Math.abs(across) < m.w / 2, tall = (mid ? 0.05 : 0.075) + hash(seed * 2.9) * 0.04, r = HEX * (0.93 + hash(seed * 3.7) * 0.05), turn = Math.PI / 6 + jig(4.3) * 2
-        const tone = FRESH[Math.floor(hash(seed * 5.3) * FRESH.length)], worn = hash(seed * 6.1)
-        // the column: its shaft goes down into the flow and is baked red where it stands in it
-        let from = k.p.length / 9
-        k.add(new THREE.CylinderGeometry(r, r * 1.03, 0.4, 6, 1, true), new THREE.Matrix4().multiplyMatrices(F, M(across + jig(7.1), tall - 0.2, row * DY + jig(8.3), 1, 1, 1, 0, turn, 0)), tone,
-          (c, x, y, z, f) => c.offsetHSL(0, 0, 0.03 + ((f - from) >> 1) % 3 * 0.022).lerp(_HOT, mid ? 0.55 : 0.3))
-        // its top: a worn face, a shade lighter, with a bevel round it
-        from = k.p.length / 9
-        k.add(new THREE.CylinderGeometry(r * 0.86, r, 0.03, 6, 1), new THREE.Matrix4().multiplyMatrices(F, M(across + jig(7.1), tall + 0.015, row * DY + jig(8.3), 1, 1, 1, jig(9.7) * 1.6, turn, jig(10.9) * 1.6)), tone,
-          (c, x, y, z, f) => { const top = f - from >= 12 && f - from < 18; c.offsetHSL(0, -0.02, top ? 0.1 + worn * 0.05 + ((f - from) % 2) * 0.008 : 0.045) })
-      }
+      return { at: m.p.clone(), side: m.side.clone(), wide: m.w }
     })
+    // how far a point is from the flow's edge (under 0: in it), by the nearest stretch of its course over the ground
+    const edge = (p) => {
+      let best = null, d = Infinity
+      for (const m of mids) { if (m.out > 0) continue; const q = m.p.distanceToSquared(p); if (q < d) { d = q; best = m } }
+      return best ? Math.abs(_e.subVectors(p, best.p).dot(best.side)) - best.w / 2 : 9
+    }
+    this.stones = new LavaStones({ crossings: places, landAt: this._landAt, uniforms: this.uniforms, edge })
+    this.group.add(this.stones.group)
     // its banks: lumps of cooled rock, the nearer the flow the more they are baked
     mids.forEach((m, i) => {
       if (m.land <= 0.02 || m.land >= 0.995 || onSlabs(m.s)) return
@@ -545,10 +558,12 @@ export class LavaWorks {
   /**
    * @param {object} o
    * @param {boolean} o.here                he is on Lava
+   * @param {boolean} [o.near]              he is on it or on the sea beside it: the fall is seen best from the water
+   * @param {{ at: THREE.Vector3, w: number }[]} [o.feet]   each foot that is down (planet space) and its weight: for the stepping stones
    * @param {THREE.Vector3} o.him           where he stands, planet space
    * @returns {number} which column has just lit, or -1
    */
-  update(dt, { here, him, calm, light, camera, height, reach = 1.45 }) {
+  update(dt, { here, him, calm, light, camera, height, reach = 1.45, feet = [], near = here }) {
     const u = this.uniforms
     u.uTime.value += dt; u.uCalm.value = calm ? 0.15 : 1; u.uLight.value = light
     u.uScale.value = height / (2 * Math.tan(camera.fov * Math.PI / 360))
@@ -587,10 +602,12 @@ export class LavaWorks {
       }
     }
     this.steam.update(dt, camera, height); this.fizz.update(dt, camera, height); this.spray.update(dt, camera, height)
+    this.stones?.update(dt, { feet: here ? feet : [], calm, camera, height })
+    this.fall?.update(dt, { on: near, calm, camera, height })
     return this.near >= 0 && this.near !== was ? this.near : -1
   }
 
   /** How bright the light it throws is, 0 to about 2. */
   get glow() { return 1 + 0.12 * Math.sin(this.uniforms.uTime.value * 5.3) + 0.08 * Math.sin(this.uniforms.uTime.value * 11.7) + this.blast * 1.6 }
 }
-const _HOT = new THREE.Color('#6a2110')
+const _HOT = new THREE.Color('#6a2110'), _e = new THREE.Vector3()

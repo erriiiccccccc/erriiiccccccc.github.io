@@ -288,6 +288,19 @@ class Sfx {
     this.noise({ d: 0.18, gain: 0.02, type: 'bandpass', f: 2400, q: 1.5, verb: 0.3 })
   }
 
+  /**
+   * A stepping stone in the lava takes his weight: a knock of stone on stone, the thick rock under it giving, and a
+   * soft note of its own (five of them, in the columns' key), so a crossing is a few notes long. `level`: 1 out in the flow.
+   */
+  stoneStep(n = 0, level = 1) {
+    if (!this._ok() || this._throttle('stone-step', 90)) return
+    const k = 0.45 + 0.55 * level, f = 440 * Math.pow(2, [0, 3, 5, 7, 10][((n % 5) + 5) % 5] / 12)
+    this.tone(150, { a: 0.002, d: 0.1, gain: 0.07 * k, to: 82, verb: 0.2 })
+    this.noise({ a: 0.001, d: 0.03, gain: 0.03 * k, type: 'bandpass', f: 1500, q: 1.1, verb: 0.2 })
+    if (level > 0.1) this.noise({ at: 0.03, a: 0.05, d: 0.3, gain: 0.03 * level, type: 'lowpass', f: 320, fTo: 130, q: 0.9, verb: 0.25 })   // (one set in the bank has no rock under it to give)
+    this._bell(f, { gain: 0.016 * k, d: 0.7, verb: 0.5 })
+  }
+
   /** One pull on the halyard: the block squeaks and the cloth snaps. */
   haul(n = 0) {
     if (!this._ok()) return
